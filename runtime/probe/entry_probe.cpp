@@ -173,9 +173,16 @@ int main(int argc, char** argv) {
         static Speaker speaker; // Static, so the summary is also printed when the viewer's closing ends the run.
         static std::unique_ptr<FramePacer> pacer;
         static bool quick_title = false; // BT2_QUICK_TITLE: the startup still in fast forward.
+        // Without a playback device (none set as default, disabled or unplugged) the run goes on in
+        // silence, paced by the clock alone as with the viewer; the log names the reason.
         if (std::getenv("BT2_AUDIO_DEVICE")) {
-            speaker.device = std::make_unique<AudioDevice>(AudioMixer::rate, 2, AudioMixer::rate / 4);
-            speaker.device->fillTo(AudioMixer::rate / 20); // The queue starts at its target level.
+            try {
+                speaker.device = std::make_unique<AudioDevice>(AudioMixer::rate, 2, AudioMixer::rate / 4);
+                speaker.device->fillTo(AudioMixer::rate / 20); // The queue starts at its target level.
+            } catch (const std::exception& error) {
+                speaker.device.reset();
+                std::cerr << "Sound off: " << error.what() << ". The game runs without sound." << std::endl;
+            }
         }
         // BT2_MASTER_VOLUME=<percent> (tool runs): the mix's volume, as the setting (0: the device paces the run in silence).
         if (const char* volume = std::getenv("BT2_MASTER_VOLUME")) runtime.audio_mixer.master_percent = static_cast<unsigned>(std::stoul(volume));
@@ -213,8 +220,13 @@ int main(int argc, char** argv) {
                 static bool was_fast = false;
                 const bool fast = pacer && pacer->freeRun();
                 if (speaker.device && !fast) {
-                    if (was_fast) speaker.device->fillTo(AudioMixer::rate / 20);
-                    speaker.device->write(pcm);
+                    try {
+                        if (was_fast) speaker.device->fillTo(AudioMixer::rate / 20);
+                        speaker.device->write(pcm);
+                    } catch (const std::exception& error) { // The device went away during the run: on in silence.
+                        std::cerr << "Sound off: " << error.what() << " after " << speaker.device->fields << " fields. The game runs on without sound." << std::endl;
+                        speaker.device.reset();
+                    }
                 }
                 was_fast = fast;
             };

@@ -1,10 +1,12 @@
 # Resume handoff
 
-Updated: 2026-11-17. Finished work: [November history](2026-11.md).
+Updated: 2026-11-28. Finished work: [November history](2026-11.md).
 
 ## State
 
-No pass is open. Last done (2026-11-17): **the guides rewritten for readers** (the player's guide, online, building) and a new **saves guide** (`docs/guides/release/SAVES.md`, packaged as `SAVES.txt` from the next release) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
+No pass is open. Last done (2026-11-28): **the game starts without a sound device** ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5): with no playback device the run goes on in silence and logs "Sound off"; the HD textures named in the report were not the cause) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
+
+Before it (2026-11-17): **the guides rewritten for readers** (the player's guide, online, building) and a new **saves guide** (`docs/guides/release/SAVES.md`, packaged as `SAVES.txt` from the next release) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
 
 Before it (2026-11-16, night): **voices at the original's level** (the CRI streams mixed as the original's driver does: each player's volume and pans; speech had been about 5 dB too quiet) with a **Voices** volume of their own ([sound plan](../plans/sound/SOUND_OUTPUT_PLAN.md), "Stream mixing"); the **PCSX2 comparison closed** at the user's decision ([plan](../plans/validation/PCSX2_COMPARISON_PLAN.md)); **grades by evidence** in PROG.md, the README and the status map; **release v0.2** ([notes](../guides/release/RELEASE_NOTES_v0.2.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
 

@@ -71,6 +71,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-11-28: the game starts without a sound device.** A player's game closed at once with code 1
+  ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5)). Windows reported no playback device, and the game
+  refused to start without one. It now runs without sound and writes "Sound off" and the reason in its log. The same
+  happens if the device goes away during play. The HD textures named in the report were not the cause.
 - **2026-11-16: v0.2 released.** Voices were far too quiet. They are now mixed the way the game's sound driver mixes
   them, with each voice's own volume and position, and they have their own volume slider. The release also adds the
   DualShock 4 and generic gamepads, and it was tested on several PCs and online.
