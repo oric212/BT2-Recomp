@@ -19,6 +19,8 @@ import overlay_programs
 import ee_rewrite
 from prepare_runtime import prepare_text, detach_generated_headers, route_data_cache, VU_QUIET, VU_FLAG_SETTING
 from map_gaps import program_view
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / 'work/bt2-generation/interpreter'
@@ -126,7 +128,7 @@ def main():
             address = BASE + n * 4
             out.writerow([f'FUN_{address:08X}', f'0x{address:08X}', f'0x{address + 4:08X}', 4])
     build = ROOT / 'build/ps2recomp-tools'
-    tool = build / 'ps2xRecomp/Debug/ps2_recomp.exe'
+    tool = build / f'ps2xRecomp/Debug/ps2_recomp{EXE}'
     provenance = json.loads((build / 'bt2-tool-provenance.json').read_text(encoding='utf-8'))
     if (provenance['lock_sha256'] != hashlib.sha256((ROOT / 'config/ps2recomp.lock.json').read_bytes()).hexdigest()
             or provenance['recompiler_sha256'] != hashlib.sha256(tool.read_bytes()).hexdigest()):

@@ -8,6 +8,8 @@ import subprocess
 import sys
 
 from capture_ee import ROOT, EXPECTED_SHA, MARKER, capture_trap
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 
 def validate_state(ee, iop):
@@ -111,7 +113,7 @@ def main():
         sys.path.insert(0, str(ROOT / 'tools/ps2recomp'))
         from run_pipeline import verify_generated
         verify_generated()
-        subprocess.run([str(ROOT / 'build/probe/Debug/bt2-rpc-bind-probe.exe'),
+        subprocess.run([str(ROOT / f'build/probe/Debug/bt2-rpc-bind-probe{EXE}'),
                         str(folder / 'rpc-bind-callback.bin')], cwd=ROOT, check=True)
 
 

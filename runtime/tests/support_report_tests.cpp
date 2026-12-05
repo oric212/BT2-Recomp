@@ -30,7 +30,12 @@ int main() {
     std::ofstream(root/"user"/"settings",std::ios::binary)<<"disc = game.iso\nonline_address = 192.168.1.7\n";
     std::string log;
     for(int n=0;n<500;++n)log+="line "+std::to_string(n)+"\n";
-    const std::string home=detail::environment(L"USERPROFILE");
+#ifdef _WIN32
+    const std::string home=detail::environment(L"USERPROFILE"),pc=detail::environment(L"COMPUTERNAME"),system="Windows ";
+#else
+    setenv("HOME","/home/ana",1);setenv("USER","ana",1);
+    const std::string home="/home/ana",pc=detail::personalNames()[2].first,system="Linux ";
+#endif
     log+="opened "+home+"\\game.iso\n";
     std::ofstream(root/"user"/"last-run.log",std::ios::binary)<<log;
     std::ofstream(root/"user"/"crash-2026-12-08-120000.dmp")<<"x";
@@ -41,7 +46,7 @@ int main() {
     check(report.parent_path()==root/"user" && report.filename().string().starts_with("report-") && report.extension()==".txt");
     std::ifstream in(report,std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(in)),{});
-    check(has(text,"BT2 Recomp report") && has(text,"Windows ") && has(text,"Processor: ") && has(text,"Graphics cards:\n  "));
+    check(has(text,"BT2 Recomp report") && has(text,system) && has(text,"Processor: ") && has(text,"Graphics cards:\n  "));
     check(has(text,"Disc image: game.iso"));
     check(has(text,"crash-2026-12-08-120000.dmp"));
     check(has(text,"online_address = (left out)") && !has(text,"192.168.1.7"));
@@ -50,7 +55,7 @@ int main() {
     check(has(text,"== The newest flight record (user\\record-2026-12-08-120000.txt)\nBT2 Recomp flight record: test.\n1 0 0.0 0.0 5 fight - - - 0 0.0\n"));
     check(!has(text,"older record"));
     if(!home.empty())check(!has(text,home));
-    if(const auto pc=detail::environment(L"COMPUTERNAME");pc.size()>1)check(!has(text,pc));
+    if(pc.size()>1)check(!has(text,pc));
     fs::remove_all(root,error);
     std::cout<<"support report: ok\n";
 }

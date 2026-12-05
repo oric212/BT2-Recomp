@@ -16,6 +16,7 @@ import argparse,difflib,json,os,re,shutil,subprocess,sys,time
 from pathlib import Path
 import overlay_programs
 import ee_rewrite
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 ROOT=Path(__file__).resolve().parents[2]
 FOLDER=ROOT/'work/bt2-generation'
 STEPS={'prepare_map.py':'rebuilding the map','generate_game.py':'regenerating C++','expand_startup.py':'binding new entries','prepare_runtime.py':'preparing sources','msvc.py':'building the Release probe','run_startup_probe.py':'running the game (Release)','inspect_blocker.py':'classifying the stop','analyze_game.py':'Ghidra discovery'}
@@ -223,7 +224,7 @@ def main():
         a.rounds=1
     elif a.rounds and (a.disc is None or a.frames is None):p.error('a run needs --disc and --frames')
     if a.disc:a.disc=a.disc.resolve()
-    a.build_stamp=lambda:ROOT/'build/probe/Release/bt2-entry-probe.exe'
+    a.build_stamp=lambda:ROOT/f'build/probe/Release/bt2-entry-probe{EXE}'
     a.pad=a.pad_script_file.read_text(encoding='utf-8').strip() if a.pad_script_file else a.pad_script
     a.log.parent.mkdir(parents=True,exist_ok=True)
     with open(a.log,'a',encoding='utf-8') as log:Loop(a,log).loop()

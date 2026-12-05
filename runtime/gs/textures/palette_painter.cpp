@@ -39,7 +39,7 @@ const char* refusal(const std::array<std::uint64_t,0x64>& regs,std::uint64_t pri
     if(field(test,0,1) && field(test,1,3)!=1)return "alpha test";
     if(field(test,14,1))return "destination alpha test";
     if(field(test,16,1) && field(test,17,2)!=1)return "Z test";
-    if(!field(regs[0x4E+context],32,1))return "Z written";
+    if(!field(regs[0x4E + context],32,1))return "Z written";
     if(field(prim,4,1)) {
         if(!field(prim,8,1))return "ST coordinates";
         const auto tex0=regs[0x06+context];

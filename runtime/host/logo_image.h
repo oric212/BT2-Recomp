@@ -49,4 +49,6 @@ struct LogoImage {
         return image;
     }
 };
+#else
+#include "host/linux/logo_image.h"
 #endif

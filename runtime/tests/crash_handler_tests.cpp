@@ -9,16 +9,38 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <random>
 #include <source_location>
 #include <stdexcept>
 #include <thread>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/wait.h>
+#endif
 
 namespace fs=std::filesystem;
 namespace {
 void check(bool ok,std::source_location at=std::source_location::current()) {
     if(!ok) {std::cerr<<"crash handler: check failed at line "<<at.line()<<'\n';std::exit(1);}
 }
-// Runs this program with `mode` and the dump folder; returns its exit code and its error output.
+// Runs this program with `mode` and the dump folder; returns its exit code (on Linux 128 and the signal's number for one
+// ended by a signal, as the game program counts it) and its error output.
+#ifndef _WIN32
+std::pair<std::uint32_t,std::string> child(const std::string& mode,const fs::path& folder) {
+    const fs::path out=folder/("messages-"+mode+".txt");
+    const pid_t process=::fork();
+    check(process>=0);
+    if(!process) {
+        const int file=::open(out.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0644);
+        ::dup2(file,STDERR_FILENO);
+        ::execl("/proc/self/exe","bt2-crash-handler-tests",mode.c_str(),folder.c_str(),static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+    int status=0;check(::waitpid(process,&status,0)==process);
+    std::ifstream in(out);
+    return {std::uint32_t(WIFSIGNALED(status)?128+WTERMSIG(status):WEXITSTATUS(status)),std::string(std::istreambuf_iterator<char>(in),{})};
+}
+#else
 std::pair<DWORD,std::string> child(const std::string& mode,const fs::path& folder) {
     char self[MAX_PATH]{};GetModuleFileNameA(nullptr,self,MAX_PATH);
     const fs::path out=folder/("messages-"+mode+".txt");
@@ -35,6 +57,8 @@ std::pair<DWORD,std::string> child(const std::string& mode,const fs::path& folde
     std::ifstream in(out);
     return {code,std::string(std::istreambuf_iterator<char>(in),{})};
 }
+#endif
+void wait(int milliseconds) {std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));}
 bool has(const std::string& text,const char* part) {return text.find(part)!=std::string::npos;}
 }
 
@@ -47,25 +71,33 @@ int main(int argc,char** argv) {
         if(mode=="stop")crash_handler::stopRun(stop_reasons::device_lost_exit_code,"a stop for the test","Line given by the stop.\n");
         if(mode=="stall" || mode=="paused") {
             stall_watchdog::start(std::chrono::seconds(1));
-            for(int field=0;field<20;++field) {stall_watchdog::beat();Sleep(20);}
-            if(mode=="paused") {const stall_watchdog::Paused waiting;Sleep(3000);return 0;}
-            Sleep(30000); // No more fields: the watchdog ends the run.
+            for(int field=0;field<20;++field) {stall_watchdog::beat();wait(20);}
+            if(mode=="paused") {const stall_watchdog::Paused waiting;wait(3000);return 0;}
+            wait(30000); // No more fields: the watchdog ends the run.
         }
         return 0;
     }
-    const fs::path folder=fs::temp_directory_path()/("bt2-crash-handler-test-"+std::to_string(GetCurrentProcessId()));
+    const fs::path folder=fs::temp_directory_path()/("bt2-crash-handler-test-"+std::to_string(std::random_device{}()));
     fs::remove_all(folder);fs::create_directories(folder);
     {
         const auto [code,messages]=child("access",folder);
+#ifdef _WIN32
         check(code==0xC0000005u);
         check(has(messages,"Crash: access violation (code 0xC0000005) at bt2-crash-handler-tests.exe+0x"));
         check(has(messages,"writing address 0x0"));
+#else
+        check(code==128+SIGSEGV);
+        check(has(messages,"Crash: access violation (signal 11), address 0x0"));
+        check(has(messages,"  bt2-crash-handler-tests+0x"));
+#endif
         check(has(messages,"call stack"));
         check(has(messages,"Extra line for the crash."));
+#ifdef _WIN32 // Linux writes no dump of its own.
         check(has(messages,"a crash dump was written"));
         bool dump=false;
         for(const auto& entry:fs::directory_iterator(folder))dump|=entry.path().extension()==".dmp" && fs::file_size(entry.path())>0;
         check(dump);
+#endif
     }
     {
         const auto [code,messages]=child("throw",folder);
@@ -78,14 +110,20 @@ int main(int argc,char** argv) {
         check(has(messages,"Stopped: a stop for the test"));
         check(has(messages,"Line given by the stop."));
         check(has(messages,"Extra line for the crash."));
+#ifdef _WIN32
         check(has(messages,"a crash dump was written"));
+#endif
     }
     {
         const auto [code,messages]=child("stall",folder);
         check(code==stop_reasons::stalled_exit_code);
         check(has(messages,"Stopped: the game thread stopped making progress"));
         check(has(messages,"Stall watchdog: no field for 1 s after field 20"));
+#ifdef _WIN32
         check(has(messages,"bt2-crash-handler-tests.exe+0x")); // The stalled thread's stack.
+#else
+        check(has(messages,"bt2-crash-handler-tests+0x"));
+#endif
     }
     {
         const auto [code,messages]=child("paused",folder);

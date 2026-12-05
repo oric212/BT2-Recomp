@@ -8,6 +8,7 @@
 #include "host/stall_watchdog.h"
 #include "host/online_screens.h"
 #include "host/player_session.h"
+#include "host/program_path.h"
 #include "host/settings.h"
 #include "host/upnp_port.h"
 #include "services/devices/pad_script.h"
@@ -44,9 +45,13 @@ struct Online {
 } online;
 
 void setSwitch(const char* name,const char* value) {
+#ifdef _WIN32
     // Both the C library's copy and the process's (BT2_CARD_FOLDER is read with GetEnvironmentVariableW).
     if(_putenv_s(name,value?value:"") || (!SetEnvironmentVariableA(name,value) && value))
         throw std::runtime_error(std::string("Online session: cannot set ")+name);
+#else
+    if(value?setenv(name,value,1):unsetenv(name))throw std::runtime_error(std::string("Online session: cannot set ")+name);
+#endif
 }
 
 // The session ended under a player's game (the other player left or fell silent, the games went apart): the reason goes to
@@ -90,10 +95,9 @@ std::vector<connection_code::Address> internetAddresses(unsigned port) {
 void waitInWindow(ViewerWindow& window,HostInput& input,const LockstepAddress& address) {
     using namespace std::chrono_literals;
     MenuHost host(window,input);
-    { // The launcher's logo (assets next to the program), as on the launcher's online page.
-        wchar_t path[MAX_PATH];
-        if(const DWORD length=GetModuleFileNameW(nullptr,path,MAX_PATH);length && length<MAX_PATH)host.setLogo(std::filesystem::path(path).parent_path()/"assets"/"logo.png");
-    }
+    try { // The launcher's logo (assets next to the program), as on the launcher's online page.
+        host.setLogo(programPath().parent_path()/"assets"/"logo.png");
+    } catch(const std::runtime_error&) {} // No logo.
     const auto start=std::chrono::steady_clock::now();
     const auto cancel=[&host]{host.finished=true;};
     const std::string home=address.host?UpnpPort::localAddress():std::string();
@@ -181,9 +185,8 @@ void waitInWindow(ViewerWindow& window,HostInput& input,const LockstepAddress& a
 
 // The running program, hashed: two different builds refuse each other.
 std::uint64_t programHash() {
-    wchar_t path[MAX_PATH];
-    const DWORD length=GetModuleFileNameW(nullptr,path,MAX_PATH);
-    if(!length || length==MAX_PATH)throw std::runtime_error("Online session: the program's path is not found");
+    std::filesystem::path path;
+    try {path=programPath();} catch(const std::runtime_error&) {throw std::runtime_error("Online session: the program's path is not found");}
     std::ifstream in(path,std::ios::binary);
     if(!in)throw std::runtime_error("Online session: the program cannot be read");
     std::uint64_t hash=lockstep_hash_start;

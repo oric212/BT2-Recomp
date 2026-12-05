@@ -1,4 +1,5 @@
 #include "host/upnp_port.h"
+#ifdef _WIN32
 #define NOMINMAX
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -24,6 +25,12 @@ template<class T> struct Com {
     T** out() {return &p;}
 };
 }
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 UpnpPort::UpnpPort(std::uint16_t port):port_(port),thread_([this]{run();}) {}
 
@@ -37,6 +44,7 @@ UpnpPort::State UpnpPort::state() const {std::lock_guard guard(lock_);return sta
 std::string UpnpPort::externalAddress() const {std::lock_guard guard(lock_);return external_;}
 std::string UpnpPort::failure() const {std::lock_guard guard(lock_);return failure_;}
 
+#ifdef _WIN32
 std::string UpnpPort::localAddress() {
     // A UDP socket "connected" to an internet address sends nothing; it only picks the local address a packet would leave from.
     WSADATA data;
@@ -90,3 +98,31 @@ void UpnpPort::run() {
     mappings.reset();nat.reset(); // Released before COM ends on this thread.
     if(com)CoUninitialize();
 }
+#else
+std::string UpnpPort::localAddress() {
+    // A UDP socket "connected" to an internet address sends nothing; it only picks the local address a packet would leave from.
+    std::string address;
+    const int s=::socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if(s>=0) {
+        sockaddr_in to{};to.sin_family=AF_INET;to.sin_port=htons(53);inet_pton(AF_INET,"8.8.8.8",&to.sin_addr);
+        sockaddr_in local{};socklen_t size=sizeof local;
+        if(!::connect(s,reinterpret_cast<sockaddr*>(&to),sizeof to) && !getsockname(s,reinterpret_cast<sockaddr*>(&local),&size)) {
+            char text[INET_ADDRSTRLEN]{};
+            if(inet_ntop(AF_INET,&local.sin_addr,text,sizeof text) && std::string(text)!="0.0.0.0")address=text;
+        }
+        ::close(s);
+    }
+    return address;
+}
+
+// Linux has no system UPnP client as Windows does (docs/plans/linux/LINUX_PORT_PLAN.md): the port is left to the
+// player, as with a router without UPnP; STUN and hole punching (host/net_lockstep.cpp) still connect most players.
+void UpnpPort::run() {
+    {
+        std::lock_guard guard(lock_);
+        state_=State::Failed;failure_="UPnP is not available on Linux yet (forward the port on the router if the other player cannot connect)";
+    }
+    std::unique_lock guard(lock_);
+    stop_signal_.wait(guard,[this]{return stop_;});
+}
+#endif

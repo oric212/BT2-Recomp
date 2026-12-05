@@ -12,6 +12,7 @@ import subprocess
 import sys
 import struct
 from generate_game import ROOT, LOCAL_CANDIDATE_SHA256
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 
 def run(command, log=None, check=True):
@@ -52,7 +53,7 @@ def verify_generated():
             or manifest["executable_sha256"] != LOCAL_CANDIDATE_SHA256
             or manifest["map_sha256"] != hashlib.sha256((folder / "candidates.csv").read_bytes()).hexdigest()
             or manifest["lock_sha256"] != hashlib.sha256((ROOT / "config/ps2recomp.lock.json").read_bytes()).hexdigest()
-            or manifest["recompiler_sha256"] != hashlib.sha256((ROOT / "build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp.exe").read_bytes()).hexdigest()):
+            or manifest["recompiler_sha256"] != hashlib.sha256((ROOT / f"build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp{EXE}").read_bytes()).hexdigest()):
         raise ValueError("Generation provenance differs; rerun generation.")
     generated = ROOT / "game/generated/bt2"
     actual = {entry.name for entry in os.scandir(generated) if entry.is_file() and Path(entry.name).suffix in (".cpp", ".h")}
@@ -509,12 +510,12 @@ def main():
         run([sys.executable, str(ROOT / "tools/ps2recomp/generate_kernel.py"), "--payload", "startup"])
         startup_kernel_generation = json.loads((ROOT / "work/kernel-generation-startup/generation.manifest.json").read_text(encoding="utf-8"))
     build = ROOT / "build/probe"
-    # The probe builds with Ninja inside the MSVC environment (tools/build/msvc.py).
+    # The probe builds with Ninja inside the MSVC environment (tools/build/msvc.py; on Linux the command as it is).
     msvc = [sys.executable, str(ROOT / "tools/build/msvc.py")]
     run(msvc + ["cmake", "-S", str(ROOT), "-B", str(build), "-G", "Ninja Multi-Config", "-DBT2_BUILD_GENERATED_PROBE=ON", "-DBT2_BUILD_KERNEL_PAYLOAD=" + ("ON" if timer_capture else "OFF"), "-DBT2_BUILD_STARTUP_KERNEL_PAYLOAD=" + ("ON" if osd_readback else "OFF")], folder / "configure.log")
     run(msvc + ["cmake", "--build", str(build), "--config", "Debug"], folder / "probe-build.log")
     run(["ctest", "--test-dir", str(build), "-C", "Debug", "--output-on-failure", "-R", "generated-bt2-probe|bootstrap-runtime|generated-kernel-handler|generated-buffer-fill|generated-timer-write|generated-copy-handler"], folder / "probe-test.log")
-    run([str(build / "Debug/bt2-generated-probe.exe")])
+    run([str(build / f"Debug/bt2-generated-probe{EXE}")])
     result = run(msvc + ["cmake", "--build", str(build), "--config", "Debug", "--target", "bt2-entry-probe"],
                  folder / "integration-build.log", check=False)
     entry_stop = None

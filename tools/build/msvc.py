@@ -2,6 +2,8 @@
 
 The Ninja build needs cl.exe, its headers and libraries in the environment:
     python tools/build/msvc.py cmake --build build/probe --config Release --target bt2-entry-probe
+On Linux the compiler needs no environment of its own (GCC or Clang on the PATH): the command runs as it is, so
+the tools that build through this script work unchanged on both systems.
 """
 import os,subprocess,sys
 from pathlib import Path
@@ -33,5 +35,5 @@ def environment():
     return env
 def main():
     if len(sys.argv)<2:raise SystemExit(__doc__)
-    sys.exit(subprocess.run(sys.argv[1:],env=environment()).returncode)
+    sys.exit(subprocess.run(sys.argv[1:],env=environment() if os.name=='nt' else None).returncode)
 if __name__=='__main__':main()

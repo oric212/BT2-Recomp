@@ -10,7 +10,9 @@
 #include <iostream>
 #include <random>
 #include <utility>
+#ifdef _MSC_VER
 #pragma fenv_access(on)
+#endif // GCC and Clang: -frounding-math (CMakeLists.txt).
 
 namespace {
 float normalize(float value) {

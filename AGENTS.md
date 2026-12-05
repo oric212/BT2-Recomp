@@ -9,7 +9,7 @@ Use this repository as the project root.
 
 ## Goal and architecture
 
-BT2-Recomp is a native Windows x64 port of *Dragon Ball Z: Budokai Tenkaichi 2* (SLUS-21441) with a minimal compatibility layer, not a PS2 emulator.
+BT2-Recomp is a native Windows x64 port of *Dragon Ball Z: Budokai Tenkaichi 2* (SLUS-21441) with a minimal compatibility layer, not a PS2 emulator. It also builds for Linux x86-64 ([Linux port plan](docs/plans/linux/LINUX_PORT_PLAN.md)): the same runtime, with the host layer's Linux versions in `runtime/host/linux/`.
 
 - **Recompiled game code is the base.** EE code runs as generated native C++ (the main executable and the `DBZP.BIN` overlay). Replace individual functions with hand-written C++ only where it pays off. No full decompilation or full-system emulation. An EE interpreter runs only as a logged bridge for code the map does not hold yet: what it runs is compiled natively at the next build, and the gate runs interpret nothing ([whole-game coverage plan](docs/plans/ee/WHOLE_GAME_COVERAGE_PLAN.md), decided 2026-10-18).
 - **Native services over emulation.** PS2 services are answered by host code at the highest boundary BT2's evidence supports: SIF RPC services (disc, files, sound, controller, memory card, CRI) instead of IOP modules and hardware. No IOP code runs. Emulate only what the game drives directly: EE DMA, GIF and VIF packets, VU1 microprograms, the IPU, the EE kernel.
@@ -49,7 +49,8 @@ Never download or commit proprietary game/BIOS content, retail executables, disc
 - **New code the game reaches:** `python tools/ps2recomp/discovery_loop.py` runs, discovers, regenerates and rebuilds until the run passes or a stop needs a decision.
 - **Headers reached by generated code** (`ps2_runtime.h`, `ps2_runtime_macros.h`, `ps2_fpu.h`) hold only the CPU context and the entry points generated code calls; an edit recompiles every generated unit (about 6 minutes). Runtime state goes in `ee_runtime.h` (`EeRuntime`), implementation in focused `.cpp` files. A new entry point for generated code is declared in `ps2_runtime.h` and forwarded in `guest_interface.cpp`.
 - **One at a time:** no concurrent native builds or probe runs. Exception: a sweep tool's own parallel runs (`--jobs`, the user's decision of 2026-10-19), with nothing else building or running, and at most 6 at a time: the user keeps using the PC (4 of its 10 cores stay free).
-- **Long-running commands:** make them write a timestamped log, and each time one starts give the user a working command to follow it, with the absolute path, for PowerShell and for cmd.
+- **On Linux** the same commands run with GCC or Clang (`python3`; `tools/build/msvc.py` passes its command through), and programs have no `.exe`.
+- **Long-running commands:** make them write a timestamped log, and each time one starts give the user a working command to follow it, with the absolute path, for the user's shell (PowerShell and cmd on Windows; `tail -f` on Linux).
 - **Writing files from a shell:** shell heredocs in this environment corrupt backslash escapes. Write or edit files that contain backslashes with the file tools, or with a script file created that way.
 - **After a pass,** keep only intentional build outputs and required diagnostic artifacts; delete temporary residue, stale logs, abandoned builds, old dumps and backups. Never delete source inputs, probe inputs, reference data or test artifacts without verifying they are unused.
 

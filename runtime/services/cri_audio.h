@@ -173,7 +173,7 @@ private:
         if(!players_.count(player) && destroyed_.count(player)) {++commands_for_destroyed_players;return nullptr;}
         return &known(players_,player,error);
     }
-    template<class Map> static auto& known(Map& map,std::uint32_t handle,const char* error) {
+    template<class Map> static typename Map::mapped_type& known(Map& map,std::uint32_t handle,const char* error) {
         const auto found=map.find(handle);
         if(found==map.end())throw std::runtime_error(std::string(error)+" "+std::to_string(handle));
         return found->second;

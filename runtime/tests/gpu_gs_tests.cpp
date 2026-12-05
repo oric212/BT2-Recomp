@@ -156,7 +156,7 @@ void nativeAlphaFill(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     gpu.flush();gpu.keepState(1);
@@ -190,7 +190,7 @@ void nativeInkEdges(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     passes("none");GpuGsBackend emulated;emulated.initShared(gpu);
@@ -244,7 +244,7 @@ void nativeGlow(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     passes("none");GpuGsBackend emulated;emulated.initShared(gpu,16);
@@ -329,7 +329,7 @@ void nativeFighters(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     std::vector<std::uint8_t> upload=packet({{0x50,(0x100ull<<32)|(1ull<<48)},{0x51,0},{0x52,8|(8ull<<32)},{0x53,0}});
@@ -401,7 +401,7 @@ void nativeScreenLayers(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     const auto xyz=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
@@ -439,7 +439,7 @@ void sameWithNativePass(GpuGsBackend& gpu,const char* name,unsigned rate,unsigne
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     const std::string what="Native "+std::string(name)+" at "+std::to_string(rate)+"x: ";
@@ -534,7 +534,7 @@ void nativeUnderwater(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     passes("none");GpuGsBackend emulated;emulated.initShared(gpu,16);
@@ -581,7 +581,7 @@ void nativeInkBand(GpuGsBackend& gpu) {
 #ifdef _WIN32
         _putenv_s("BT2_NATIVE_PASSES",value);
 #else
-        setenv("BT2_NATIVE_PASSES",value,1);
+        if(*value)setenv("BT2_NATIVE_PASSES",value,1);else unsetenv("BT2_NATIVE_PASSES"); // As _putenv_s: empty removes it.
 #endif
     };
     // With ink-edges, as in a run (the band follows the outline "Fine" only with it); the passes read once at the start.

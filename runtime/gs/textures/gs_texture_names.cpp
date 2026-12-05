@@ -383,7 +383,7 @@ void GsTextureNames::noteDraw(unsigned context,int x0,int y0,int x1,int y1) {
             for(int px=x0/int(page_w);px<=x1/int(page_w);++px)
                 page_any_drawn_[(base_page+unsigned(py)*std::max(width,1u)+unsigned(px))%512]=generation_;
     };
-    const auto frame=regs_[0x4C+context],zbuf=regs_[0x4E+context];
+    const auto frame=regs_[0x4C+context],zbuf=regs_[0x4E + context];
     mark(unsigned(frame&0x1FF),unsigned((frame>>16)&63),unsigned((frame>>24)&63));
     if(!((zbuf>>32)&1))mark(unsigned(zbuf&0x1FF),unsigned((frame>>16)&63),unsigned(((zbuf>>24)&15)|0x30));
 }

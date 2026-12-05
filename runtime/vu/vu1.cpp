@@ -19,8 +19,10 @@
 // The float settings come before this project's headers: the compiler does not inline a function
 // into code compiled under other float settings, and the small helpers of vu1.h and vu1_simd.h are
 // used in every instruction.
+#ifdef _MSC_VER
 #pragma fenv_access(on)
 #pragma fp_contract(off)
+#endif // GCC and Clang: -frounding-math and -ffp-contract=off (CMakeLists.txt).
 #include "vu1.h"
 #include "vu1_program.h"
 #include "vu1_simd.h"

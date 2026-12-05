@@ -2,10 +2,12 @@
 
 import json
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 
 def run(*args, cwd=ROOT):
@@ -32,11 +34,15 @@ def main():
     dependencies = {name: checkout(name, record) for name, record in lock["dependencies"].items()}
     build = ROOT / "build" / "ps2recomp-tools"
     options = [f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={path}" for name, path in dependencies.items()]
-    run("cmake", "-S", source, "-B", build, "-G", "Visual Studio 17 2022", "-A", "x64",
+    # Visual Studio on Windows; elsewhere Ninja's multi-configuration generator, which puts the tool in the same
+    # Debug folder.
+    generator = ["-G", "Visual Studio 17 2022", "-A", "x64"] if os.name == "nt" else ["-G", "Ninja Multi-Config"]
+    run("cmake", "-S", source, "-B", build, *generator,
         "-DPS2X_BUILD_RECOMP=ON", "-DPS2X_BUILD_ANALYZER=ON", "-DPS2X_BUILD_RUNTIME=OFF",
         "-DPS2X_BUILD_TEST=OFF", "-DPS2X_BUILD_STUDIO=OFF", *options)
-    run("cmake", "--build", build, "--config", "Debug", "--target", "ps2_recomp", "ps2_analyzer", "--parallel", "1", "--", "/nodeReuse:false")
-    tool = build / "ps2xRecomp" / "Debug" / "ps2_recomp.exe"
+    msbuild = ["--", "/nodeReuse:false"] if os.name == "nt" else []
+    run("cmake", "--build", build, "--config", "Debug", "--target", "ps2_recomp", "ps2_analyzer", "--parallel", "1", *msbuild)
+    tool = build / "ps2xRecomp" / "Debug" / f"ps2_recomp{EXE}"
     provenance = {"lock_sha256": hashlib.sha256((ROOT / "config" / "ps2recomp.lock.json").read_bytes()).hexdigest(),
                   "recompiler_sha256": hashlib.sha256(tool.read_bytes()).hexdigest()}
     (build / "bt2-tool-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")

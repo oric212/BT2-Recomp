@@ -11,6 +11,8 @@ import subprocess
 import uuid
 
 import ee_rewrite
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL_CANDIDATE_SHA256 = "f7e5ba8e74657b8533c3a0fedff45de0d052be3a23fe4c475059ef888a81f03e"
@@ -84,7 +86,7 @@ def main():
                     or manifest["language"] != "r5900:LE:32:default"):
                 raise ValueError("Candidate map provenance does not match.")
         build = ROOT / "build" / "ps2recomp-tools"
-        tool = build / "ps2xRecomp" / "Debug" / "ps2_recomp.exe"
+        tool = build / "ps2xRecomp" / "Debug" / f"ps2_recomp{EXE}"
         provenance = json.loads((build / "bt2-tool-provenance.json").read_text(encoding="utf-8"))
         if provenance["lock_sha256"] != hashlib.sha256((ROOT / "config" / "ps2recomp.lock.json").read_bytes()).hexdigest() or provenance["recompiler_sha256"] != hashlib.sha256(tool.read_bytes()).hexdigest():
             raise ValueError("Tool provenance does not match the lock file; rebuild with build_tools.py.")

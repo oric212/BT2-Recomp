@@ -8,6 +8,7 @@
 #include <memory>
 #include <algorithm>
 #include <source_location>
+#include "tests/large_stack.h"
 
 namespace {
 void require(bool value,const std::source_location where=std::source_location::current()) { if (!value) {std::cerr<<"Failed assertion line "<<where.line()<<"\n";throw std::runtime_error("Bootstrap helper test failed");} }
@@ -90,7 +91,7 @@ void vblank_bad_fixture(std::uint8_t* ram, R5900Context* ctx, PS2Runtime* guest)
     auto c=*ctx;c.r[3].low=0x29;c.r[4].low=0;c.r[5].low=1;runtime->handleSyscall(ram,&c,0); // Thread-context call.
 }
 }
-int main() {
+int testMain() {
     {
         // Trapping 32-bit add: overflow only when equal-signed operands give the other sign.
         std::uint32_t sum=0;bool overflow=true;
@@ -1942,3 +1943,4 @@ int main() {
     catch (const UnsupportedGuestMemory& m) { std::cerr << "Unsupported guest memory 0x" << std::hex << m.address << " (" << std::dec << m.size << " bytes)\n"; return 1; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
+int main() {return runOnLargeStack(testMain);}

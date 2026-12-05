@@ -9,9 +9,18 @@
 #include <cmath>
 #include <cstdint>
 #include <immintrin.h>
-#include <intrin.h>
 #include <utility>
+#ifdef _MSC_VER
+#include <intrin.h>
 #pragma fenv_access(on)
+#define BT2_NOINLINE __declspec(noinline)
+#define BT2_FMA_CODE
+#else
+// GCC and Clang: the rounding mode is respected by -frounding-math (CMakeLists.txt), as fenv_access does for MSVC.
+#include <cpuid.h>
+#define BT2_NOINLINE [[gnu::noinline]]
+#define BT2_FMA_CODE [[gnu::target("fma")]] // They allow the FMA instruction only in code compiled for it.
+#endif
 
 namespace {
 float normalize(float value) {
@@ -45,7 +54,7 @@ bool chopFromNearest(float rounded, float error, std::uint32_t smallest, float& 
     return true;
 }
 // A product through chop, out of line: inlined, its captured operands kept the fast path's values on the stack.
-__declspec(noinline) float chopMul(float a, float b) {return chop([&] { return a * b; });}
+BT2_NOINLINE float chopMul(float a, float b) {return chop([&] { return a * b; });}
 float addTowardZero(float a, float b) {
     // Fast2Sum: with |a| >= |b|, b - (s - a) is the exact error of s = a + b. The magnitudes compare as integers (the
     // operands are normalized: no infinities or NaNs); std::fabs was a call under fenv_access.
@@ -58,13 +67,23 @@ float addTowardZero(float a, float b) {
     // signed zero; a sum rounded to an infinity was beyond the largest magnitude, which toward zero gives.
     return normalize(s);
 }
+#ifdef _MSC_VER
+unsigned cpuidFeatures() {int registers[4];__cpuid(registers, 1);return unsigned(registers[2]);}
+unsigned long long systemSavedState() {return _xgetbv(0);}
+#else
+unsigned cpuidFeatures() {unsigned a = 0, b = 0, c = 0, d = 0;return __get_cpuid(1, &a, &b, &c, &d) ? c : 0u;}
+unsigned long long systemSavedState() {unsigned low, high;__asm__ volatile("xgetbv" : "=a"(low), "=d"(high) : "c"(0));return (unsigned long long)high << 32 | low;}
+#endif
 const bool has_fma = [] {
-    int registers[4];
-    __cpuid(registers, 1);
+    const unsigned features = cpuidFeatures();
     // FMA3, and the system saving the AVX registers (OSXSAVE, then XCR0's SSE and AVX state).
-    if ((registers[2] & (1 << 12)) == 0 || (registers[2] & (1 << 27)) == 0) return false;
-    return (_xgetbv(0) & 6u) == 6u;
+    if ((features & (1u << 12)) == 0 || (features & (1u << 27)) == 0) return false;
+    return (systemSavedState() & 6u) == 6u;
 }();
+// The exact error of `product` = a * b, rounded to nearest: a fused multiply-add of a * b - product.
+BT2_FMA_CODE float productError(float a, float b, float product) {
+    return _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(-product)));
+}
 // The EE FPU's adder keeps a single guard bit: the operand of the smaller exponent loses its low (difference - 1)
 // bits before the addition, and becomes a signed zero from a difference of 25 (PCSX2's FPU recompiler, FPU_ADD_SUB;
 // the CPU opponent's sums against PCSX2, docs/plans/ee/AI_VERIFICATION_PLAN.md). Then the sum rounds toward zero.
@@ -111,7 +130,7 @@ float ps2_fpu_mul(float left, float right) {
     if (has_fma) {
         // The product's exact error from a fused multiply-add.
         const float product = a * b;
-        const float error = _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(-product)));
+        const float error = productError(a, b, product);
         float result;
         if (chopFromNearest(product, error, 0x0C800000u, result)) return result;
     }

@@ -44,7 +44,8 @@ bool EeRuntime::dispatchGuestBranch(std::uint8_t* rdram, R5900Context* context, 
         if(!(std::fabs(value)<=float_watch_limit)) {
             char text[360];std::snprintf(text,sizeof text,"Float watch 0x%X: %g before the call 0x%X -> 0x%X (previous call 0x%X -> 0x%X, thread %u; v0 0x%X v1 0x%X a0 0x%X a1 0x%X s0 0x%X s1 0x%X s2 0x%X ra 0x%X)",
                 float_watch_address,value,source,target,last_branch_source_,last_branch_target_,current_thread_id,
-                context->r[2].low,context->r[3].low,context->r[4].low,context->r[5].low,context->r[16].low,context->r[17].low,context->r[18].low,context->r[31].low);
+                unsigned(context->r[2].low),unsigned(context->r[3].low),unsigned(context->r[4].low),unsigned(context->r[5].low),
+                unsigned(context->r[16].low),unsigned(context->r[17].low),unsigned(context->r[18].low),unsigned(context->r[31].low));
             float_watch_address=0;throw std::runtime_error(text);
         }
     }

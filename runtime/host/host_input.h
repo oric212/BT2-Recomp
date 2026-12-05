@@ -135,4 +135,6 @@ private:
     const bool timing_=std::getenv("BT2_PAD_TIMING")!=nullptr;
     unsigned reads_=0,old_reads_=0;double age_sum_=0,age_max_=0;
 };
+#else
+#include "host/linux/host_input.h"
 #endif
