@@ -40,6 +40,18 @@ std::optional<float> TextureColours::distance(const TextureColours& a,const Text
     return std::sqrt(sum/float(n));
 }
 
+std::optional<float> TextureColours::detailDistance(const TextureColours& game,const TextureColours& variant) {
+    constexpr float covered=1.0f/16;
+    float g=0,v=0;unsigned n=0;
+    for(unsigned c=0;c<cells;++c) {
+        if(game.cover[c]<covered || variant.cover[c]<covered)continue;
+        g+=game.spread[c];v+=variant.spread[c];++n;
+    }
+    if(!n)return std::nullopt;
+    g/=float(n);v/=float(n);
+    return v>=g?v-g:3*(g-v);
+}
+
 namespace {
 // A block's 16 pixels as RGBA, alpha 0 to 255 (the public BC1 to BC3 layouts).
 void colourBlock(const std::uint8_t* b,bool four_colours_always,std::array<std::array<std::uint8_t,4>,16>& out) {

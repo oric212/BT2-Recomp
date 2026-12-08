@@ -362,5 +362,22 @@ int main() {
         require(*TextureColours::distance(drawn,lined)<*TextureColours::distance(drawn,plain)); // ...but the lined one is chosen.
         require(*TextureColours::distance(drawn,drawn)==0.0f && *TextureColours::distance(lined,plain)>40);
     }
+    {
+        // A body lit anew, or with its lines fading in (Frieza's tail at flip 6,640 of the user's fight): the game's
+        // lines are fainter than the lined variant's, and its colour is a little nearer the plain one, so the
+        // colour alone chose the plain one. Detail first keeps the lines; a texture the game draws plain still
+        // takes the plain variant.
+        const auto body=[](float r,float g,float b,float line) {
+            TextureColours c;c.width=64;
+            for(unsigned cell=0;cell<TextureColours::cells;++cell) {c.add(cell,r,g,b,1,200);c.add(cell,line,line*0.6f,line*0.6f,1,56);}
+            c.finish();return c;
+        };
+        const auto lined=body(230,120,140,40),plain=body(230,120,140,230),drawn=body(250,130,150,140),flat=body(205,105,125,205);
+        require(*TextureColours::distance(drawn,plain)<*TextureColours::distance(drawn,lined)); // Colour alone: plain.
+        require(*TextureColours::detailDistance(drawn,lined)<*TextureColours::detailDistance(drawn,plain)); // Detail: lined.
+        require(*TextureColours::detailDistance(flat,plain)<*TextureColours::detailDistance(flat,lined));
+        require(*TextureColours::detailDistance(lined,lined)==0.0f);
+        require(*TextureColours::detailDistance(lined,plain)>*TextureColours::detailDistance(plain,lined)); // Missing detail weighs more.
+    }
     std::cout<<"Texture name checks passed."<<std::endl;
 }

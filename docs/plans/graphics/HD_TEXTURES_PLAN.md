@@ -157,6 +157,22 @@ fps, HD outline, light depth of field).
     these quads from the camera's aspect, patched to scale x only (a code word for `game_patches.json`). Not found
     yet: the battle projection's record is at 0x386DD8 (aspect 16 bytes before it), and its pointer is taken at
     0x2C2F68, 0x2D0F34, 0x2D113C, 0x2D2434 and 0x2D2568.
+- **The user: the guard break looks right; the fault is body parts without their texture (2026-12-08).** Their
+  picture: Frieza's tail, legs and an arm plain pink, without the lines, in one frame and lined in the next. In the
+  replay (flip 6,640): plain only with HD textures (1x HD, 16x HD, 16x HD 60 fps); at 1x and 16x without HD the
+  lines are there. **Cause:** step 9's lit variants. The pack holds most fighter body textures twice or more,
+  with their lines and plain (lines hidden by the palette, as the game draws them when it fades them); a palette
+  the game lit anew has no file, and the closest colour chose among both kinds. When the game's lines sit between
+  the two (lit differently, or fading in), the colours of both are about as far (the tail: 20.6 and 18.0), and the
+  plain one won in many frames. Measured over the user's fight (3,668 variant choices, 64 textures of Frieza,
+  Raditz and Goku): 412 choices drew a plain variant for a texture with clear lines (cell spread 8 or more, a
+  variant with lines at hand), 18 textures, up to 49 times each; the choice switched between plain and lined 310
+  times. **Fixed** for every fighter (`HdTexturePack::closest`, `TextureColours::detailDistance`): the amount of
+  detail first (the variant's mean cell spread against the game's, a shortfall counting three times an excess),
+  then the colour among the variants within 10 % (at least 2) of the best detail. On the same choices: 36 such
+  draws, 183 switches; the rest follow the game's own fades. The replay at the user's settings draws the tail and
+  legs lined at flips 6,635, 6,640 and 6,645. **The user confirmed the pictures (2026-12-08): "it looks good"** (pictures of
+  the replay, not their own play yet). The widescreen glow above is a separate, smaller matter, left open.
 
 ## Open: characters under water not in HD (the user, 2026-11-12)
 

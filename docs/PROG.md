@@ -117,8 +117,9 @@ Problems that players reported and that are not fixed yet:
   ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
 - With HD textures, **Frieza over the ocean** shows a doubled outline, broken lines and blocky water
   ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
-- **Fighters in fast movement** (Frieza and others, the user, 2026-12-08): the body pale and the outline doubled,
-  offset from the body; probably the same fault as the one above (same plan).
+- **Fighters' bodies without their lines** with HD textures (Frieza's tail and legs plain pink in some frames, and
+  other fighters): fixed 2026-12-08 by choosing the pack's lit variants by their detail first; the user
+  confirmed the pictures, their play not yet. With widescreen, the game's glows (a guard break) are drawn a third too large; open (same plan).
 - With HD textures, **characters under water** are drawn without them (same plan).
 - At 60 fps, **one tear** in the user's fight of 2026-12-08 after the in-between pictures were made for more frames
   (a scene-change limit of 9%); when and where not yet known ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), 4h;
