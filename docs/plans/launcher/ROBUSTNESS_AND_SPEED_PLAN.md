@@ -51,6 +51,25 @@ story fight `BT2_START_EPISODE=0,0,marker:14`, 5,000 flips:
   Epic's and Rockstar's overlays. Overlays can change how pictures are presented; one run with them turned off
   separates their part (D7).
 
+**D6 looked into (2026-12-08, the user chose the shader stalls first):**
+
+- **The driver already keeps compiled shaders on disk, across builds.** The first run at 16x with HD (after a build)
+  had 34 stalled compiles, up to 130 ms; the same settings after another build had none; the first run after a build
+  at other settings had none either. So a pipeline cache file of the port's own (Granite's `init_pipeline_cache` and
+  `get_pipeline_cache_data`, unused today) would add little on AMD's driver; it may still help drivers without such a
+  cache.
+- **paraLLEl-GS already compiles its ubershader's variants ahead of time,** on half the processor's threads, when the
+  renderer starts (`GSRenderer::kick_compilation_tasks`: sampling rates, variant flags and formats). A draw that needs a
+  variant before its background compile finished compiles it again on the game's path (Granite's
+  `build_compute_pipeline` does not wait for the one in flight): that matches the two long stalls during the quick
+  start (129 and 106 ms). The others may be pipelines outside that list (the port's native passes, other programs).
+- **So the stalls come once per PC** for each new pipeline, after a driver update or a release that changes shaders.
+  In the user's 12 minutes they were 6 of 245 late fields; the fights' other late fields are not from compiles.
+- **To go further:** find which pipelines stall, which needs a cold driver cache. AMD's "Reset Shader Cache"
+  (Adrenalin, Graphics) empties it for every game on the PC (each recompiles once): the user's decision. Then: name the
+  stalled pipelines (their programs), add the missing ones to the start-up compile, and make a draw wait for a compile
+  already in flight instead of compiling it twice (a patch to the pinned paraLLEl-GS, `tools/graphics/gpu/`).
+
 So in a window on this PC the fight holds 60 fps once warm. Next: the user's own fight in fullscreen with the drop
 summary (D2), to separate first use (D6), the fight's heavy opening fields (D4) and the presenter in fullscreen (D7).
 

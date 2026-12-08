@@ -112,6 +112,24 @@ Reported only; not investigated yet. The user's screenshot (kept locally, `work/
 - **Not known:** whether it shows without HD textures, without 60 fps (an in-between picture) or with the light depth of field off; whether it lasts or appears as the textures first stream in; which stage and character variant; whether PCSX2 with the same pack shows the same.
 - **First checks when taken up:** the same fight headless (`BT2_START_BATTLE` with Frieza's first form on the ocean stage) with and without `BT2_HD_TEXTURES`, `BT2_SIXTY_FPS` and the depth of field, pictures in `work/frames/hd-textures/`; the run's HD line (files not ready at their first draw, drawn palettes left original); then the user's look.
 
+### The same look in fast movement (the user's picture, 2026-12-08)
+
+Reported only; not investigated yet. The user: with Frieza and other characters, when they move fast, the texture
+"gets weird". Their screenshot (given in the conversation, not kept as a file): Frieza (final form) dashing on Earth's
+plains at night, close up, speed lines drawn by the game behind him; their usual settings (16x, HD, widescreen, 60
+fps, HD outline, light depth of field).
+
+- **What shows:** the body pale and washed out, a second grey-blue outline offset down and to the left of the body
+  (as in the ocean picture above), and the dark edges doubled around the head, the arms and the tail.
+- **Likely places to look, in order:** the game's own afterimage of a fast fighter (a translucent copy drawn another
+  way; the 60 fps plan's item 4f fixed one such pairing in the in-between pictures, so a check with `BT2_SIXTY_FPS`
+  off comes first); the HD outline's native pass on the copy; the HD texture of the copy, drawn with the fighter's
+  palette lit differently. That it follows fast movement and shows on several characters points away from the
+  streaming of one texture.
+- **First checks when taken up:** a CPU fight with fast dashes (`BT2_START_BATTLE`) at the user's settings, pictures
+  of the dash with and without 60 fps, HD textures and the HD outline (`BT2_NATIVE_PASSES=-ink-edges`); with
+  60 fps, the in-between picture against its two frames; then PCSX2 with the same pack at the same moment.
+
 ## Open: characters under water not in HD (the user, 2026-11-12)
 
 Reported only; not investigated yet. With HD textures on, a fighter under water (on the stages with water a fighter can dive into) is drawn with the original textures, not the pack's.
