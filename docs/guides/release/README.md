@@ -81,9 +81,11 @@ tested the most. The rest has been played less.
 
 - Story mode has only been partly tested. Please tell us if something goes
   wrong in it.
-- With 60 fps battles on, the destroyed Namek stage can flicker.
-- With HD textures on, fighters under water are not shown in HD. A texture
-  can also look wrong for a moment in the first fight.
+- With 60 fps battles on, the destroyed Namek stage can flicker when the
+  camera swings fast.
+- With HD textures on, fighters under water are not shown in HD.
+- With widescreen on, some glows (a guard break, for example) are drawn
+  larger than on the PS2.
 - In online battles, the "press O to recover" message sometimes does not
   appear.
 

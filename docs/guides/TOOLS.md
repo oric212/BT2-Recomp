@@ -984,6 +984,12 @@ game's title logo), empty `data` folders with notes for the player's disc and HD
 `docs/guides/release/` as text files, the license and the third-party notices. It refuses game or console files by
 name ([release plan](../plans/launcher/RELEASE_PLAN.md)). Nothing is published until the project owner decides to.
 
+**The release smoke test.** `python tools/build/smoke_package.py --package dist/BT2-Recomp-<version> --disc <iso>
+[--seconds 40] [--settings <older settings file>] [--keep]` copies the package to a new folder at the disc drive's
+`bt2-smoke` (outside the repository, where the runtime would find the developer's `user` folder), links the disc into
+its `data`, starts `bt2-game.exe` with settings that name the disc, closes the game's window after the given time as a
+player would, and fails on an early end, a missing `user/last-run.log` or a log line naming an error, a crash or a stop.
+
 ## The startup capture record
 
 Before the port could boot on its own, its startup was brought up one step at a time against captures from PCSX2. The
