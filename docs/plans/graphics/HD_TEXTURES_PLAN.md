@@ -141,12 +141,12 @@ fps, HD outline, light depth of field).
   Dragon Dash, a teleport, a rush) and whether it stays with 60 fps off or the light depth of field off.
 - **Reproduced and traced to the widescreen patch (2026-12-08).** The user played a fight (recorded,
   `work/pad/frieza-play.txt`, replays exactly; Raditz against Frieza, first form, on Namek; fighter 30 on stage 13
-  for the first part): Frieza's teleport glow (flip 6,620) and knocked-back afterimage (6,665). The pale copy
+  for the first part): Frieza's guard break (the light blue-white effect, named by the user; flip 6,620) and knocked-back afterimage (6,665). The pale copy
   itself is the game's own effect (also at plain 1x). Switching settings one at a time at flip 6,620: 1x, HD at
   1x, 4x, 16x, 16x without native passes, 16x without super-sampled textures, depth of field 25 and 60 fps all
   draw Frieza alike; only `BT2_GAME_PATCHES=widescreen` makes him whiter, with the glow wider than his body. Not
   a texture or HD matter: the HD plan is the wrong home, kept here because the report started here.
-  - The glow is 27 additive quads (TEX 0x2C78 and 0x2C98, ALPHA 0201). With the patch they are 4/3 larger in
+  - The guard break's glow is 27 additive quads (TEX 0x2C78 and 0x2C98, ALPHA 0201). With the patch they are 4/3 larger in
     both directions (49 x 57 to 66 x 77 pixels; the 3D scene only narrows to 3/4), so they cover more of the
     fighter.
   - Leaving out one patch word at a time: only 0x386DC8 (an aspect, 7/6 to 14/9) sets their size (without it
