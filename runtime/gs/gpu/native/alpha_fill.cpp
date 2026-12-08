@@ -25,6 +25,9 @@ bool wholePixelSprite(const NativeRenderPass& pass,std::uint32_t n) {
 
 // A flat sprite without texture, fog, alpha or destination alpha test into a PSMCT32 frame with all but the alpha
 // byte masked. Blending may be on: it changes only the colour, which is masked; the alpha written is the source's.
+// Its program (also made when the passes start: gpu/pipeline_warmup.h).
+void alphaFillPrepare(Vulkan::Device& device) {nativeComputeProgram(device,alpha_fill_spv,1,sizeof(Push));}
+
 bool alphaFillDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
     const auto& ctx=registers.ctx[prim.CTXT];
@@ -66,7 +69,7 @@ bool alphaFill(const NativeRenderPass& pass,NativeContext& context) {
     Push push{{std::uint32_t(lo_x),std::uint32_t(lo_y)},{std::uint32_t(hi_x-lo_x+1),std::uint32_t(hi_y-lo_y+1)},
               inst.fb.frame.desc.FBP*32u,inst.fb.frame.desc.FBW,gs.get_vram_size()/4u,(alpha|fba)&0xFFu,
               1u<<(inst.sampling_rate_x_log2+inst.sampling_rate_y_log2),pass.super_sample_reference?1u:0u};
-    auto* program=nativeComputeProgram(context.device,alpha_fill_spv,1,sizeof push);
+    auto* program=nativeComputeProgram(context.device,alpha_fill_spv,1,sizeof push); // As alphaFillPrepare.
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());

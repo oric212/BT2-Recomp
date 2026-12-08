@@ -24,6 +24,8 @@ struct NativePass {
     enum Default {Off,On,WithLighterDof} on_by_default;
     bool (*draws)(const ParallelGS::RegisterState& registers);
     bool (*run)(const NativeRenderPass& pass,NativeContext& context);
+    // Makes its compute programs, so the pipelines known to be needed can be compiled before the first frame.
+    void (*prepare)(Vulkan::Device& device);
 };
 
 // A compute program of one of the passes' shaders: `buffers` storage buffers at set 0, bindings 0 on, then
@@ -34,14 +36,20 @@ Vulkan::Program* nativeComputeProgram(Vulkan::Device& device,std::span<const std
 // The passes (one file each).
 bool alphaFillDraw(const ParallelGS::RegisterState& registers); // alpha_fill.cpp
 bool alphaFill(const NativeRenderPass& pass,NativeContext& context);
+void alphaFillPrepare(Vulkan::Device& device);
 bool inkEdgesDraw(const ParallelGS::RegisterState& registers); // ink_edges.cpp
 bool inkEdges(const NativeRenderPass& pass,NativeContext& context);
+void inkEdgesPrepare(Vulkan::Device& device);
 bool glowDraw(const ParallelGS::RegisterState& registers); // glow.cpp
 bool glow(const NativeRenderPass& pass,NativeContext& context);
+void glowPrepare(Vulkan::Device& device);
 bool fightersDraw(const ParallelGS::RegisterState& registers); // fighters.cpp
 bool fighters(const NativeRenderPass& pass,NativeContext& context);
+void fightersPrepare(Vulkan::Device& device);
 bool dofWeightDraw(const ParallelGS::RegisterState& registers); // dof_weight.cpp
 bool dofWeight(const NativeRenderPass& pass,NativeContext& context);
+void dofWeightPrepare(Vulkan::Device& device);
 std::uint32_t dofStrength(); // In 256ths of the game's weights (dof_weight.cpp).
 bool underwaterDraw(const ParallelGS::RegisterState& registers); // underwater.cpp
 bool underwater(const NativeRenderPass& pass,NativeContext& context);
+void underwaterPrepare(Vulkan::Device& device);

@@ -25,6 +25,9 @@ constexpr std::uint32_t copyWidth=512,copyRows=224;
 // Textured triangle strips without blending into an unmasked PSMCT32 frame 512 pixels wide, from a PSMCT32 texture of
 // the same width held to the copy's region; MODULATE, the alpha from the vertex (TCC 0), bilinear, one level, texture
 // coordinates in texels (FST); no fog, antialiasing, alpha or destination alpha test, no depth writes.
+// Its program (also made when the passes start: gpu/pipeline_warmup.h).
+void underwaterPrepare(Vulkan::Device& device) {nativeComputeProgram(device,underwater_spv,3,sizeof(Push));}
+
 bool underwaterDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
     const auto& ctx=registers.ctx[prim.CTXT];
@@ -103,7 +106,7 @@ bool underwater(const NativeRenderPass& pass,NativeContext& context) {
     const auto buffer=device.create_buffer(info,triangles.data());
     Push push{frame.FBP*32u,frame.FBW,gs.get_vram_size()/4u,side,{width,height},0,std::uint32_t(triangles.size()),
               {float(copyWidth),float(copyRows)},colour,0};
-    auto* program=nativeComputeProgram(device,underwater_spv,3,sizeof push);
+    auto* program=nativeComputeProgram(device,underwater_spv,3,sizeof push); // As underwaterPrepare.
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());

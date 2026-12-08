@@ -1,4 +1,5 @@
 #include "gs/gpu/gpu_gs_mirror.h"
+#include "gs/gpu/pipeline_warmup.h"
 #include "host/thread_priority.h"
 #include <iostream>
 
@@ -86,5 +87,6 @@ GpuGsMirror::~GpuGsMirror() {
     thread_.reset();
     if(const auto hd=gpu_.hdTextureSummary();!hd.empty())std::cerr<<hd<<std::endl;
     if(const auto native=gpu_.nativePassSummary();!native.empty())std::cerr<<native<<std::endl;
+    if(const auto pipelines=pipeline_warmup::summary();!pipelines.empty())std::cerr<<pipelines<<std::flush;
     if(const auto times=gpu_.timestampSummary();!times.empty())std::cerr<<times<<std::endl;
 }

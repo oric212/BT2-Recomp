@@ -12,24 +12,24 @@ namespace {
 constexpr std::array passes{
     // The flat alpha byte written over a rectangle of a frame (the groundwork's check of the hook; the ink chain
     // starts with one): off by default.
-    NativePass{"alpha-fill",NativePass::Off,alphaFillDraw,alphaFill},
+    NativePass{"alpha-fill",NativePass::Off,alphaFillDraw,alphaFill,alphaFillPrepare},
     // The ink outline's edges per sample: the game's at 1x, its thickness with smooth edges with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 2); on, the look the user chose on 2026-10-27.
-    NativePass{"ink-edges",NativePass::On,inkEdgesDraw,inkEdges},
+    NativePass{"ink-edges",NativePass::On,inkEdgesDraw,inkEdges,inkEdgesPrepare},
     // A super attack's glow and the blended layers between its quads, shaded once per game pixel with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3); on (the user's decision of 2026-10-27).
-    NativePass{"glow",NativePass::On,glowDraw,glow},
+    NativePass{"glow",NativePass::On,glowDraw,glow,glowPrepare},
     // The fighters' render passes by the GPU's rasterizer (docs/plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md step 1):
     // off by default (the user's decision of 2026-11-03). It needs the graphics queue, so with 60 fps it kept the
     // in-between renderer there, ahead of every main picture's work on a GPU with one graphics queue: a main picture
     // on screen 16.7 ms after its flip against 6.9 without it, for about 1 ms of the main renderer's GPU time.
-    NativePass{"fighters",NativePass::Off,fightersDraw,fighters},
+    NativePass{"fighters",NativePass::Off,fightersDraw,fighters,fightersPrepare},
     // The depth of field's weights scaled by the user's setting "Depth of field" (docs/plans/graphics/IMAGE_QUALITY_PLAN.md
     // step 5b); at the game's strength the renderer draws the pass.
-    NativePass{"dof-weight",NativePass::WithLighterDof,dofWeightDraw,dofWeight},
+    NativePass{"dof-weight",NativePass::WithLighterDof,dofWeightDraw,dofWeight,dofWeightPrepare},
     // The picture under water drawn back through the game's wave from the frame's samples instead of its half-height copy
     // (underwater.cpp); with super-sampling only, on (the user, 2026-11-12: the underwater render low resolution).
-    NativePass{"underwater",NativePass::On,underwaterDraw,underwater},
+    NativePass{"underwater",NativePass::On,underwaterDraw,underwater,underwaterPrepare},
 };
 
 // BT2_NATIVE_PASSES: the passes named (comma-separated), "none", or without it those on by default; names written
@@ -106,6 +106,11 @@ NativePasses::NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device):s
         return 0;
     };
     state_->hooked=&gs;
+}
+
+void NativePasses::preparePrograms(Vulkan::Device& device) {
+    const auto on=enabledPasses();
+    for(std::size_t n=0;n<passes.size();++n)if(on[n])passes[n].prepare(device);
 }
 
 NativePasses::~NativePasses() {

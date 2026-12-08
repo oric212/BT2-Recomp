@@ -667,6 +667,18 @@ left out to keep a steady 30. It counts the pictures the graphics card took long
 worst late fields with their flip and game calls. A crash prints the same summary. A player's `user/last-run.log` holds
 it, so a report of drops comes with its numbers.
 
+### Shader compiles
+
+Every run with the GPU renderer ends with a "Pipelines:" line: how many of the listed compute pipelines were compiled
+before the first frame, and how many were still compiled while drawing (`gs/gpu/pipeline_warmup.h`; the
+[robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D6). A compile that held up a draw over
+5 ms also shows as Granite's "Stalled compile" line. When a shader changes (a new paraLLEl-GS patch, a native pass),
+record the list again: `BT2_PIPELINE_RECORD=<absolute path of runtime/gs/gpu/pipeline_list.inc>` on runs that cover
+what the game draws (a story fight at 16x, the CPU fight at 1x, 2x, 4x and 8x with 60 fps, the start and menus at 16x),
+then rebuild. Recording turns the compile ahead off, so every pipeline a draw needs is compiled then and kept; the file
+keeps what it held. A real check of the stalls needs an empty driver cache (AMD: Adrenalin, Graphics, Reset Shader
+Cache).
+
 ### GPU time
 
 - **`BT2_GPU_TIMESTAMPS=1`** times the renderer's work on the graphics card by stage and prints the milliseconds per

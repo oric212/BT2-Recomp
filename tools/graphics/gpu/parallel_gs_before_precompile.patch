@@ -1,0 +1,27 @@
+diff --git a/gs/gs_interface.hpp b/gs/gs_interface.hpp
+index 68c7201..639a719 100644
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -212,6 +212,9 @@ struct GSOptions
+ 	// BT2 Recomp patch: the rendering work goes to the device's async compute queue (the scanout stays on the
+ 	// graphics queue, after the work by a semaphore), so a second interface runs beside one on the graphics queue.
+ 	bool compute_queue = false;
++	// BT2 Recomp patch: called once the shaders exist, just before the start-up compile of the shaders' variants
++	// begins, so the pipelines the program knows it needs can be compiled first.
++	std::function<void ()> before_precompile;
+ };
+ 
+ // Pragmatic hacks which may or may not be useful.
+diff --git a/gs/gs_renderer.cpp b/gs/gs_renderer.cpp
+index 10068c0..ecccc4a 100644
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -850,6 +850,8 @@ bool GSRenderer::init(Vulkan::Device *device_, const GSOptions &options)
+ 	descriptor_timeline = device->request_semaphore(VK_SEMAPHORE_TYPE_TIMELINE);
+ 	init_luts();
+ 
++	if (options.before_precompile) // BT2 Recomp patch (GSOptions::before_precompile).
++		options.before_precompile();
+ 	kick_compilation_tasks();
+ 
+ 	// Reserve 1/3 of our budget to slab-allocate image handles.

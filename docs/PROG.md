@@ -71,6 +71,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-08: no more shader stutter after a driver update.** The first fight after a new graphics driver or a new
+  release used to freeze for up to 0.7 s at a time while shaders compiled (54 times in one fight), and the renderer's
+  own background compile slowed the whole fight. The shaders BT2 uses are now compiled in about a second before the
+  first picture: the same fight on an empty shader cache had 3 short stalls and played at a steady 60 fps.
 - **2026-12-08: crash reports and a frame-drop log.** When the game stops by itself, it now says why in plain words:
   a crash, a missing graphics driver, Smart App Control, a wrong disc, a folder it cannot write in. A crash leaves its
   details and a small crash file in the user folder. The launcher's Settings, Help, **Make a report** writes one text

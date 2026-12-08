@@ -52,6 +52,11 @@ std::uint32_t blendFields(std::uint32_t mode,std::uint32_t fix) {
 
 // A sprite into a PSMCT16 frame, flat or with a T8H texture through a PSMCT32 palette in CSM1 order at its start;
 // no antialiasing, fog, alpha or destination alpha test.
+// Its programs (also made when the passes start: gpu/pipeline_warmup.h).
+void inkEdgesPrepare(Vulkan::Device& device) {
+    nativeComputeProgram(device,ink_edges_spv,2,0,1);nativeComputeProgram(device,ink_edges_resolve_spv,2,sizeof(ResolvePush));
+}
+
 bool inkEdgesDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
     const auto& ctx=registers.ctx[prim.CTXT];
@@ -176,7 +181,7 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
                            plane_words*2u,samples,reference};
 
     auto* edges=nativeComputeProgram(context.device,ink_edges_spv,2,0,1);
-    auto* resolve=nativeComputeProgram(context.device,ink_edges_resolve_spv,2,sizeof push);
+    auto* resolve=nativeComputeProgram(context.device,ink_edges_resolve_spv,2,sizeof push); // As inkEdgesPrepare.
     const auto& scratch=context.scratch(VkDeviceSize(width)*height*samples*4u);
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(edges);

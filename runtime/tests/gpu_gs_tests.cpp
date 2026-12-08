@@ -2,6 +2,7 @@
 #include "gs/gpu/gpu_gs_backend.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/hd_texture_pack.h"
+#include "gs/gpu/pipeline_warmup.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
 #include <algorithm>
@@ -419,6 +420,12 @@ int main() try {
     nativeUnderwater(gpu);
     ct24Upload(gpu);
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
+    // The pipelines BT2 draws with were compiled when the renderer started, each found in this build (the list matches the
+    // build's shaders; another card leaves out only the ones recorded for its subgroup sizes).
+    const auto pipelines=pipeline_warmup::summary();
+    unsigned ahead=0,listed=0;
+    if(std::sscanf(pipelines.c_str(),"Pipelines: %u of %u listed",&ahead,&listed)!=2 || listed==0 || ahead==0)
+        throw std::runtime_error("The listed pipelines were not compiled ahead: "+pipelines);
     std::cout<<"GPU GS draws the sprite and the strip as expected; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

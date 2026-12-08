@@ -27,6 +27,9 @@ std::uint32_t dofStrength() {
 
 // Sprites with a T8H texture through a PSMCT32 palette in CSM1 order, DECAL with the texture's alpha, writing only the
 // alpha of a PSMCT32 frame, without depth test or writes: the weight pass, when its texture is the depth buffer (run).
+// Its program (also made when the passes start: gpu/pipeline_warmup.h).
+void dofWeightPrepare(Vulkan::Device& device) {nativeComputeProgram(device,dof_weight_spv,1,sizeof(Push),0,0,1);}
+
 bool dofWeightDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
     const auto& ctx=registers.ctx[prim.CTXT];
@@ -75,7 +78,7 @@ bool dofWeight(const NativeRenderPass& pass,NativeContext& context) {
     const std::uint32_t samples=1u<<(pass.sampling_rate_x_log2+pass.sampling_rate_y_log2);
     Push push{{std::uint32_t(x0),std::uint32_t(y0),width,height},{frame.FBP*32u,frame.FBW,tex0.TBP0,tex0.TBW},
               {std::uint32_t(offset_x),std::uint32_t(offset_y),tex0.CBP,strength},{gs.get_vram_size()/4u,pass.super_sample_reference?1u:0u,0,0}};
-    auto* program=nativeComputeProgram(context.device,dof_weight_spv,1,sizeof push,0,0,1);
+    auto* program=nativeComputeProgram(context.device,dof_weight_spv,1,sizeof push,0,0,1); // As dofWeightPrepare.
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_specialization_constant_mask(1);

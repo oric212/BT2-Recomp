@@ -35,6 +35,9 @@ std::uint32_t mode(std::uint32_t blend_mode,int offset,int bits) {return (blend_
 
 // A triangle, strip or fan with a texture, blended, depth-tested, into a PSMCT32 frame with the depth buffer masked; no fog,
 // antialiasing, alpha or destination alpha test; blending (Cs - 0 or Cd) x (As or FIX) / 128 + Cd, MODULATE, one mip level.
+// Its program (also made when the passes start: gpu/pipeline_warmup.h).
+void glowPrepare(Vulkan::Device& device) {nativeComputeProgram(device,glow_spv,2,0,1,slotCount,1);}
+
 bool glowDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
     const auto& ctx=registers.ctx[prim.CTXT];
@@ -157,7 +160,7 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
     uniforms.buffers[0]=frame.FBP*32u;uniforms.buffers[1]=frame.FBW;uniforms.buffers[2]=zbuf.ZBP*32u;uniforms.buffers[3]=frame.FBW;
     uniforms.memory[0]=gs.get_vram_size()/4u;uniforms.memory[1]=1u<<(pass.sampling_rate_x_log2+pass.sampling_rate_y_log2);
     uniforms.memory[2]=1;uniforms.memory[3]=1; // Reference planes present; a 24-bit depth buffer.
-    auto* program=nativeComputeProgram(device,glow_spv,2,0,1,slotCount,1);
+    auto* program=nativeComputeProgram(device,glow_spv,2,0,1,slotCount,1); // As glowPrepare.
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
         cmd.set_specialization_constant_mask(1);

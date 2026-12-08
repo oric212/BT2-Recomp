@@ -68,6 +68,9 @@ void layout(Vulkan::CommandBuffer& cmd,const Vulkan::Image& image,VkImageLayout 
 // A triangle, strip or fan with a texture, depth-tested (greater or equal, or greater) into a PSMCT32 frame over a
 // 24-bit depth buffer: MODULATE or DECAL, one mip level, no fog, antialiasing, alpha or destination alpha test, the
 // frame written whole or without its alpha; blended as the fighters' two layers are.
+// Its compute program (also made when the passes start: gpu/pipeline_warmup.h; the graphics ones need a render pass).
+void fightersPrepare(Vulkan::Device& device) {nativeComputeProgram(device,fighters_store_spv,1,sizeof(MemoryPush),0,2);}
+
 bool fightersDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
     const auto& ctx=registers.ctx[prim.CTXT];

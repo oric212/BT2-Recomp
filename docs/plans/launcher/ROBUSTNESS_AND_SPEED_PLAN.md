@@ -75,7 +75,18 @@ story fight `BT2_START_EPISODE=0,0,marker:14`, 5,000 flips:
     programs one each: paraLLEl-GS pipelines outside its start-up list.
   - The port's own passes: `glow` 577 ms (at 31 s, in the fight), `dof_weight` 114 ms, `ink_edges` and its resolve
     123 ms, `present_scale` 36 ms.
-- **The fix (proposed):** (1) the port's native passes and the presenter create their pipelines when they start,
+- **Built (2026-12-08):** a Granite patch (`tools/graphics/gpu/granite_compile_once.patch`: a compute pipeline is
+  compiled once; a draw waits for a compile in flight, a background compile leaves it; a hook reports each pipeline
+  built), a paraLLEl-GS patch (`parallel_gs_before_precompile.patch`: a call before its start-up compile), the native
+  passes' programs made at start, and `runtime/gs/gpu/pipeline_warmup.*` with `pipeline_list.inc` (111 pipelines
+  recorded at 1x to 16x). The list is compiled on most threads before the first frame, and paraLLEl-GS's own
+  start-up compile is skipped while there is a list. **Measured, the same story fight on an empty driver cache (the
+  user reset it before each run):** before, 54 stalls (8.6 s), 1,013 of 9,598 fight fields late, 4,325 of 4,775
+  in-between pictures; with the list but the start-up compile kept, 5 stalls (0.6 s) but still 1,039 late (the start-up
+  compile held the game up); with it skipped, 3 stalls (48 ms), 22 late, all 4,774 shown; the list compiled in 0.9 s.
+  Warm cache: 3 ms, 14 late. Left: the window scaler's program (one 20 to 40 ms compile), two graphics pipelines; on
+  cards with other subgroup sizes the pipelines recorded for AMD's are left out (they compile on first use, once).
+- **The fix as proposed:** (1) the port's native passes and the presenter create their pipelines when they start,
   on a background thread; (2) a list of the pipelines BT2 uses (program and specialization constants, numbers only,
   recorded from runs) compiled first, before the game's first picture, with paraLLEl-GS's full list after it; (3) a
   draw that needs a pipeline already being compiled waits for that compile instead of compiling it again (a patch to

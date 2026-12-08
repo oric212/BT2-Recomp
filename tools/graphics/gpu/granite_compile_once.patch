@@ -1,0 +1,88 @@
+diff --git a/Granite/vulkan/command_buffer.cpp b/Granite/vulkan/command_buffer.cpp
+index 9f2534d..4085ea6 100644
+--- a/Granite/vulkan/command_buffer.cpp
++++ b/Granite/vulkan/command_buffer.cpp
+@@ -1068,8 +1068,40 @@ static void log_compile_time(const char *tag, Hash hash,
+ 	}
+ }
+ 
++// BT2 Recomp patch: each compute pipeline is compiled once. A pipeline already built is returned; one being compiled
++// on another thread is waited for by a draw and left to it by a background compile, so a draw never compiles it a
++// second time beside a background compile (paraLLEl-GS's start-up compiles, a second renderer's).
+ Pipeline CommandBuffer::build_compute_pipeline(Device *device, const DeferredPipelineCompile &compile,
+                                                CompileMode mode)
++{
++	{
++		std::unique_lock<std::mutex> holder{device->bt2_compiling_lock};
++		for (;;)
++		{
++			auto existing = compile.program->get_pipeline(compile.hash);
++			if (existing.pipeline != VK_NULL_HANDLE)
++				return existing;
++			if (device->bt2_compiling.emplace(compile.hash, true).second)
++				break;
++			if (mode != CompileMode::Sync)
++				return {};
++			device->bt2_compiling_done.wait(holder);
++		}
++	}
++
++	auto pipeline = build_compute_pipeline_once(device, compile, mode);
++	{
++		std::lock_guard<std::mutex> holder{device->bt2_compiling_lock};
++		device->bt2_compiling.erase(compile.hash);
++	}
++	device->bt2_compiling_done.notify_all();
++	if (pipeline.pipeline != VK_NULL_HANDLE && device->on_compute_pipeline_built)
++		device->on_compute_pipeline_built(compile, mode);
++	return pipeline;
++}
++
++Pipeline CommandBuffer::build_compute_pipeline_once(Device *device, const DeferredPipelineCompile &compile,
++                                                    CompileMode mode)
+ {
+ 	// This can be called from outside a CommandBuffer content, so need to hold lock.
+ 	Util::RWSpinLockReadHolder holder{device->lock.read_only_cache};
+diff --git a/Granite/vulkan/command_buffer.hpp b/Granite/vulkan/command_buffer.hpp
+index 4c631f9..409feb1 100644
+--- a/Granite/vulkan/command_buffer.hpp
++++ b/Granite/vulkan/command_buffer.hpp
+@@ -860,6 +860,11 @@ public:
+ 	};
+ 	static Pipeline build_graphics_pipeline(Device *device, const DeferredPipelineCompile &compile, CompileMode mode);
+ 	static Pipeline build_compute_pipeline(Device *device, const DeferredPipelineCompile &compile, CompileMode mode);
++	// BT2 Recomp patch: a compute pipeline's hash from its state, for a compile prepared outside a command buffer.
++	static void hash_compute_pipeline(DeferredPipelineCompile &compile)
++	{
++		update_hash_compute_pipeline(compile);
++	}
+ 	bool flush_pipeline_state_without_blocking();
+ 
+ 	VkPipeline get_current_compute_pipeline();
+@@ -989,6 +994,7 @@ private:
+ 
+ 	static void update_hash_graphics_pipeline(DeferredPipelineCompile &compile, uint32_t *active_vbos);
+ 	static void update_hash_compute_pipeline(DeferredPipelineCompile &compile);
++	static Pipeline build_compute_pipeline_once(Device *device, const DeferredPipelineCompile &compile, CompileMode mode); // BT2 Recomp patch.
+ 	void set_surface_transform_specialization_constants();
+ 
+ 	void set_program_layout(const PipelineLayout *layout);
+diff --git a/Granite/vulkan/device.hpp b/Granite/vulkan/device.hpp
+index babbab2..59436bc 100644
+--- a/Granite/vulkan/device.hpp
++++ b/Granite/vulkan/device.hpp
+@@ -321,6 +321,14 @@ public:
+ 	// Request shaders and programs. These objects are owned by the Device.
+ 	Shader *request_shader(const uint32_t *code, size_t size, const ResourceLayout *layout = nullptr);
+ 	Shader *request_shader_by_hash(Util::Hash hash);
++
++	// BT2 Recomp patch: the compute pipelines being compiled (CommandBuffer::build_compute_pipeline compiles each
++	// once: a draw waits for a compile in flight), and a hook told of each compute pipeline built and in which mode.
++	std::mutex bt2_compiling_lock;
++	std::condition_variable bt2_compiling_done;
++	std::unordered_map<Util::Hash, bool> bt2_compiling;
++	std::function<void (const DeferredPipelineCompile &, CommandBuffer::CompileMode)> on_compute_pipeline_built;
++
+ 	Program *request_program(const uint32_t *task_data, size_t task_size,
+ 	                         const uint32_t *mesh_data, size_t mesh_size,
+ 	                         const uint32_t *fragment_data, size_t fragment_size,

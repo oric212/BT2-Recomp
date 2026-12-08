@@ -21,6 +21,8 @@ public:
     NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device);
     ~NativePasses();
     std::string summary() const; // How often each pass ran; empty when none did.
+    // Makes the enabled passes' compute programs on `device` (before the start-up compile: gpu/pipeline_warmup.h).
+    static void preparePrograms(Vulkan::Device& device);
 private:
     struct State;
     std::unique_ptr<State> state_;

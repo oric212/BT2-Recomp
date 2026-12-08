@@ -124,6 +124,8 @@ and draws nothing. Its GS memory layout functions are the reference for the text
 - `gs_render_thread.*`: the GS threads' ordered queue of GS data and tasks.
 - `hd_texture_pack.*` and `hd_texture_image.*`: HD texture packs, and the GPU images of loaded replacements.
 - `gpu_window_presenter.*`: shows pictures in the window through a swapchain, behind `host/window_presenter.h`.
+- `pipeline_warmup.*` and `pipeline_list.inc`: the compute pipelines BT2 draws with, compiled before the first frame
+  so no draw waits for a shader compile; the list is recorded with `BT2_PIPELINE_RECORD`.
 - `in_between_frames.*`: the in-between pictures of 60 fps battles, drawn by a second renderer from the game's
   recorded commands.
 
