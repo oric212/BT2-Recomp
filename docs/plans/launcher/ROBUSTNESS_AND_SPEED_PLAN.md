@@ -347,7 +347,7 @@ These are smaller and come after the items above, each only if the user wants it
 2. **Fork part 1, Linux** (closes issue 2), then **R10, CI**, so that Linux and Windows stay built.
 3. **D3 with P1 and fork part 2**, measured on Windows; then **D4**; then **D5 to D7** where D2 points.
 4. **R12** (two controllers, not urgent for the user), **R4 and R5**, then **R6 and R7** (R7 depends on the replay check).
-5. **R8 and R9**, the updater with fork part 3, then **R11**.
+5. **R8 and R9**, the updater with fork part 3. (**R11** built 2026-12-08, with release v0.3.)
 6. **P2 to P5**, each after its measurement.
 7. **Fork part 4** (picture settings) and the later features, as the user chooses.
 

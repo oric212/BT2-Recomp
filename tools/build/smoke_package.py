@@ -114,7 +114,10 @@ def main():
     # test does not take the screen); or an older version's settings file, to check it still reads.
     (folder / 'user').mkdir(exist_ok=True)
     if args.settings:
-        shutil.copy2(args.settings, folder / 'user' / 'settings')
+        # Always in a window: a fullscreen test takes the screen of whoever uses the PC.
+        lines = [line for line in args.settings.read_text(encoding='utf-8').splitlines()
+                 if not line.startswith('fullscreen')]
+        (folder / 'user' / 'settings').write_text('\n'.join(lines + ['fullscreen = 0']) + '\n', encoding='utf-8')
     else:
         (folder / 'user' / 'settings').write_text(f'disc = {args.disc.name}\nfullscreen = 0\n', encoding='utf-8')
     print(f'Test folder: {folder}')
