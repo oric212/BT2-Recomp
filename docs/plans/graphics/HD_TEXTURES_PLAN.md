@@ -139,6 +139,24 @@ fps, HD outline, light depth of field).
   64, blurred and drawn back added, then a 256 x 224 copy drawn back into alpha only; all filtered (TEX1 0x60).
   So the look needs a move or state these runs did not reach. Asked of the user: which move (a dash from far,
   Dragon Dash, a teleport, a rush) and whether it stays with 60 fps off or the light depth of field off.
+- **Reproduced and traced to the widescreen patch (2026-12-08).** The user played a fight (recorded,
+  `work/pad/frieza-play.txt`, replays exactly; Raditz against Frieza, first form, on Namek; fighter 30 on stage 13
+  for the first part): Frieza's teleport glow (flip 6,620) and knocked-back afterimage (6,665). The pale copy
+  itself is the game's own effect (also at plain 1x). Switching settings one at a time at flip 6,620: 1x, HD at
+  1x, 4x, 16x, 16x without native passes, 16x without super-sampled textures, depth of field 25 and 60 fps all
+  draw Frieza alike; only `BT2_GAME_PATCHES=widescreen` makes him whiter, with the glow wider than his body. Not
+  a texture or HD matter: the HD plan is the wrong home, kept here because the report started here.
+  - The glow is 27 additive quads (TEX 0x2C78 and 0x2C98, ALPHA 0201). With the patch they are 4/3 larger in
+    both directions (49 x 57 to 66 x 77 pixels; the 3D scene only narrows to 3/4), so they cover more of the
+    fighter.
+  - Leaving out one patch word at a time: only 0x386DC8 (an aspect, 7/6 to 14/9) sets their size (without it
+    60 x 70, the 4:3 size); but it is also the battle camera's aspect (without it the whole view zooms out), so it
+    stays. The unpatched copies of 433 (0x385800, 0x386E2C) and 7/6 (0x386D84, 0x386E1C) do not change the glow
+    (0x385800 moves the battle camera). PCSX2's patch has the same words, so PCSX2 with it should show the same.
+  - The right size in 16:9 is 3/4 of the 4:3 width at the same height (45 x 70). That needs the code that sizes
+    these quads from the camera's aspect, patched to scale x only (a code word for `game_patches.json`). Not found
+    yet: the battle projection's record is at 0x386DD8 (aspect 16 bytes before it), and its pointer is taken at
+    0x2C2F68, 0x2D0F34, 0x2D113C, 0x2D2434 and 0x2D2568.
 
 ## Open: characters under water not in HD (the user, 2026-11-12)
 
