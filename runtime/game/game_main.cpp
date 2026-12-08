@@ -76,6 +76,7 @@ DWORD runGame(const fs::path& root,const fs::path& settings_path,const Settings&
     SetEnvironmentVariableA("BT2_SIXTY_FPS",settings.sixty_fps?"1":nullptr); // gs/gpu/in_between_frames.h
     SetEnvironmentVariableA("BT2_NATIVE_PASSES",settings.hd_outline?nullptr:"-ink-edges"); // gs/gpu/native/native_passes.h
     SetEnvironmentVariableA("BT2_DOF_STRENGTH",settings.light_depth_of_field?"25":nullptr); // gs/gpu/native/dof_weight.cpp
+    SetEnvironmentVariableA("BT2_EDGE_FILTER",settings.edge_smoothing?"1":nullptr); // gs/gpu/gpu_window_presenter.cpp
     SetEnvironmentVariableA("BT2_FAST_LOADING",settings.fast_loading?"1":nullptr); // host/loading_skip.h
     // Quick start (probe/quick_start.h): not for an online battle; the return to the title (BT2_QUICK_TITLE) keeps the title.
     SetEnvironmentVariableA("BT2_QUICK_START",settings.quick_start && online.empty()?"1":nullptr);

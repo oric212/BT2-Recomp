@@ -198,6 +198,20 @@ inline MenuEntry number(std::string label,unsigned& value,unsigned low,unsigned 
     MenuEntry e=menuNumber(std::move(label),value,low,high,step,std::move(unit),std::move(note));
     const auto adjust=e.adjust;e.adjust=[adjust,changed](int direction){adjust(direction);changed();};return e;
 }
+// A super-sampling choice with the resolution the game is drawn at (the user, 2026-12-09: show the real rendering
+// resolution). The game draws 640 x 448; 4 samples are 2 x 2 per pixel, 16 are 4 x 4 (gs/gpu/gpu_gs_backend.h); 2 and 8
+// add samples for smoother edges at the resolution of 1 and 4. At 16 the picture is 2,560 x 1,792 when the window
+// shows it taller than 896 lines (a fullscreen 1440p or 4K screen), else 1,280 x 896.
+inline std::string superSamplingName(unsigned samples) {
+    switch(samples) {
+    case 1:return "Off, 640 x 448";
+    case 2:return "2x, 640 x 448";
+    case 4:return "4x, 1280 x 896";
+    case 8:return "8x, 1280 x 896";
+    case 16:return "16x, 2560 x 1792";
+    default:return std::to_string(samples)+"x";
+    }
+}
 // The settings, grouped (the user, 2026-11-12: the launcher felt bloated; their choice of Play / Online / Settings):
 // Graphics (the five main choices, the rest under More), Controls, Sound and Game files, from the launcher's Settings
 // and the in-game menu alike. What the game takes at its start says "From the next start" in its note.
@@ -217,6 +231,7 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
     screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
+    screen.entries.push_back(toggle("Edge smoothing",s.edge_smoothing,changed,"Smooths stepped edges on the finished picture (the outlines, 2D screens, any edge super-sampling leaves). A little softer overall. From the next start."));
     MenuEntry buttons;buttons.label="Button art";
     buttons.value=[&s]{return std::string(s.playstation_buttons?"PlayStation":"Xbox");};
     buttons.adjust=[&s,changed](int){s.playstation_buttons=!s.playstation_buttons;changed();};
@@ -242,11 +257,11 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
     }
     screen.entries.push_back(hd);
     MenuEntry samples;samples.label="Super-sampling";
-    samples.value=[&s]{return s.super_sampling==1?std::string("Off"):std::to_string(s.super_sampling)+"x";};
+    samples.value=[&s]{return superSamplingName(s.super_sampling);};
     samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, round.
         s.super_sampling=direction<0?(s.super_sampling==1?16:s.super_sampling/2):(s.super_sampling==16?1:s.super_sampling*2);changed();
     };
-    samples.note="Smoother edges, finer textures; 16x is the sharpest. From the next start.";
+    samples.note="The resolution the game is drawn at (its own is 640 x 448). 2x and 8x smooth edges at the size before them; 16x is the sharpest. From the next start.";
     screen.entries.push_back(samples);
     screen.entries.push_back(toggle("Widescreen",s.widescreen,changed,"16:9: the game draws a wider view. Menus and the HUD are stretched. From the next start."));
     screen.entries.push_back(toggle("60 fps battles",s.sixty_fps,changed,"A picture between each two of the fight's 30 frames per second; the fight itself is unchanged. From the next start."));

@@ -521,6 +521,9 @@ Each of these is also a player setting in the launcher.
   than twice with Lanczos-2 (`runtime/gs/gpu/native/shaders/present_scale.comp`); `BT2_SHARP_SCALING=0` uses a
   plain bilinear stretch instead, to compare. `BT2_VIEWER_FULLSCREEN=1` gives a test run the player's fullscreen
   layout. `BT2_VIEWER_CLOSE=1` closes the window at the end of the run instead of waiting.
+  `BT2_EDGE_FILTER=1` (the setting "Edge smoothing") smooths the picture's edges before it is scaled
+  (`runtime/gs/gpu/native/shaders/edge_filter.comp`); `BT2_EDGE_FILTER_SAVE=<picture>:<path prefix>` writes the
+  window's n-th renderer picture before and after the filter to `<prefix>-before.ppm` and `<prefix>-after.ppm`.
 
 ### Textures
 

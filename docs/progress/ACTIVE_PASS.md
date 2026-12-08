@@ -4,7 +4,9 @@ Updated: 2026-12-08. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-12-08, late night): **release v0.3** (tag on `bb7b8e6`, notes `docs/guides/release/RELEASE_NOTES_v0.3.md`) and the **release smoke test** `tools/build/smoke_package.py` (robustness plan R11).
+No pass is open. Last done (2026-12-09): **the edge filter** (setting "Edge smoothing", Graphics, More; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md) step 7), tuned after the user saw the ground shimmer in its first version, and **super-sampling shows the resolution drawn** (Off 640 x 448 to 16x 2,560 x 1,792). Rendering above 16x for a 4K screen is step 8, written down and not started (64 samples, four times the work). The destroyed Namek's 60 fps flicker is put back for a later pass (the user). The Vulkan SDK 1.4.363.1 is installed at `C:\VulkanSDK\1.4.363.1` (glslc for the shaders; it reproduces the existing headers).
+
+Before it (2026-12-08, late night): **release v0.3** (tag on `bb7b8e6`, notes `docs/guides/release/RELEASE_NOTES_v0.3.md`) and the **release smoke test** `tools/build/smoke_package.py` (robustness plan R11).
 
 Before it (2026-12-08, night): **fighters' HD bodies keep their lines** (the pack's lit variants chosen by their detail first, then colour; the user's recorded fight `work/pad/frieza-play.txt`; [HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md), "The same look in fast movement"); the destroyed Namek's 60 fps lava narrowed, not fixed ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Reproduced and narrowed").
 
@@ -46,6 +48,8 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 
 ## Waiting for the user
 
+- **Edge smoothing (2026-12-09):** their look in play with the tuned filter (the first version made the ground shimmer); pictures `work/frames/edge-filter/` (`zoom-16x.png`: before and after). Whether to go above 16x for 4K (image quality plan step 8).
+- **Base Goku stretched as he kicked (2026-12-09):** seen in the edge filter's test window (CPU fight, 30 fps, 16x, widescreen; no 60 fps). Not looked at yet: when in the fight, and whether it is seen in their own play.
 - **Shader stalls (2026-12-08):** fixed (plan D6): on an empty driver cache the story fight went from 54 stalls and 1,013 late fight fields to 3 stalls and 22. Their play after the next driver update or release will show it.
 - **Fighters' lines with HD (2026-12-08):** their play with the fix: bodies (Frieza's tail and legs, others) keep their lines from frame to frame. The widescreen guard-break glow a third too large is open.
 - **Frame drops (2026-12-08):** in fights (their answer); which stages, then one fight of their play in fullscreen: its `user\last-run.log` ends with the drop summary (plan step D2). Also their try of Settings, Help, Make a report.
@@ -76,6 +80,7 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 - **GS memory against PCSX2:** `session.py ... --site "@102ED8:300:1:1" --site "@102F08:300:1:1" --save-state "@102ED8" --save-state "@102F08" --until "@102F08"`, then `gs_compare.py --session <name> --call "@102ED8-300-before" --settled "@102F08-300-before"` (about 1 minute; pictures in `work/frames/pcsx2-compare/`). Compare at the frame's end: PCSX2's GS may still be drawing just after the kick.
 - **The port along PCSX2's route:** `BT2_CARD_FOLDER=<absolute copy of work/pcsx2-compare/card-pcsx2>`, `BT2_EE_CALL_SET="%101A60:1:a0=0,a1=23,a2=0,a3=1;%101AB0:1:a2=0;%101AF8:1:a1=72,a2=0,a3=0,t0=0,t1=0,t2=1,t3=1;%101AF8:2:a1=1080,a2=0,t0=0,t1=0,t2=1,t3=1;%24AF50:1:a0=9"`, `BT2_EE_CALL_RAM=<absolute file>:102ef8:1`, `run_startup_probe.py --config Release --frames 14000 "--pad-script="` (the call comes at field 11,199); then `loaded_data.py --pcsx2 work/pcsx2-compare/loaded/step-b-1-before --port <file>`.
 - **Loaded data:** the port's RAM with `BT2_EE_CALL_RAM=<absolute file>:102ef8:1` and the starter's battle (`BT2_START_BATTLE=8,120,9,23 BT2_START_BATTLE_PLAYER=1`, field 531); `loaded_data.py --pcsx2 work/pcsx2-compare/loaded/step-b-1-before --port <file>`. In PowerShell an empty pad script is `"--pad-script="`.
+- **Test windows:** `--viewer` waits at the end of the run until the window is closed; `BT2_VIEWER_CLOSE=1` closes it.
 - **Pictures:** `BT2_GPU_GS_SNAPSHOT="<flip>:<absolute path>.ppm;…"`; 60 fps: `BT2_SIXTY_FPS_SNAPSHOT`, `BT2_SIXTY_FPS=check`. Other tools: [TOOLS.md](../guides/TOOLS.md).
 
 ## Rules learned the hard way

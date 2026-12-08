@@ -123,3 +123,7 @@ Next: read the framebuffer's alpha just before the dark layer's first draw in th
 main one (a GS readback at a GIF position, as `BT2_GS_PEEK` does for the main renderer, for the second renderer), to
 see which draw sets alpha in the patch. Note for the comparison: the in-between picture of flip F draws into the
 buffer of the main dump's flip F - 1 (FRAME 0x0 at 912), so its newer frame is that one.
+
+**Put back (2026-12-09, the user: not important).** Left for a later pass. Checked first: the ground draws' registers in
+the in-between and the main lists are the same (draw counts by state equal; TEXA's apparent difference was only where
+each dump starts reading registers).

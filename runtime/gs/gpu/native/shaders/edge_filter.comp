@@ -1,0 +1,117 @@
+#version 450
+// The window's edge filter (gs/gpu/gpu_window_presenter.cpp; docs/plans/graphics/IMAGE_QUALITY_PLAN.md, step 7): an
+// anti-aliasing pass on the finished picture, at its own size, before it is scaled to the window. It smooths the
+// edges super-sampling leaves stepped (the fighters' outlines, which the game draws as offset copies; 2D screens; any
+// picture at 1x). The method is the one FXAA made common, written here from its description:
+// - a pixel is on an edge when the brightness of it and its four neighbours spans enough (relative to the brightest);
+// - the edge runs horizontally or vertically, by which way the brightness changes more over the 3 x 3 pixels;
+// - the edge is followed both ways, between the pixel and its neighbour across it, until the brightness there no
+//   longer matches the edge's: the nearer end tells how far along a stair step the pixel is, and so how much of the
+//   neighbour across the edge it takes (half at the step's end, none in its middle);
+// - single-pixel details (a lone bright pixel, a one-pixel line) take a small share by how much they differ from the
+//   pixels around them.
+// The result is the picture read bilinearly, moved across the edge by that share.
+// Built into edge_filter_spv.h by tools/graphics/gpu/build_native_shaders.py.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source; // Bilinear, clamped.
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D target;
+
+layout(push_constant) uniform Filter
+{
+	ivec2 size;    // The picture's pixels (source and target alike).
+	vec2 texel;    // 1 / size.
+} f;
+
+float brightness(vec3 c)
+{
+	return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+float at(ivec2 p)
+{
+	return brightness(texelFetch(source, clamp(p, ivec2(0), f.size - 1), 0).rgb);
+}
+
+float along(vec2 point)
+{
+	return brightness(textureLod(source, point * f.texel, 0.0).rgb);
+}
+
+const int steps = 10;
+const float step_length[steps] = float[](1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 2.0, 4.0, 8.0);
+
+void main()
+{
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(p, f.size)))
+		return;
+	vec4 here = texelFetch(source, p, 0);
+	float m = brightness(here.rgb);
+	float n = at(p + ivec2(0, -1)), s = at(p + ivec2(0, 1)), w = at(p + ivec2(-1, 0)), e = at(p + ivec2(1, 0));
+	float low = min(m, min(min(n, s), min(w, e)));
+	float high = max(m, max(max(n, s), max(w, e)));
+	float span = high - low;
+	// Only clear edges: texture detail (the ground's grass and rock, low in contrast) is left alone, because blending it
+	// differently from frame to frame as the camera moves made the ground shimmer (the user, 2026-12-09, at 1x).
+	if (span < max(0.0833, high * 0.166))
+	{
+		imageStore(target, p, vec4(here.rgb, 1.0));
+		return;
+	}
+	float nw = at(p + ivec2(-1, -1)), ne = at(p + ivec2(1, -1)), sw = at(p + ivec2(-1, 1)), se = at(p + ivec2(1, 1));
+
+	// Which way the edge runs: a horizontal edge changes from row to row.
+	float rows = 2.0 * abs(n + s - 2.0 * m) + abs(nw + sw - 2.0 * w) + abs(ne + se - 2.0 * e);
+	float columns = 2.0 * abs(w + e - 2.0 * m) + abs(nw + ne - 2.0 * n) + abs(sw + se - 2.0 * s);
+	bool horizontal = rows >= columns;
+
+	// The side across the edge: the neighbour that differs more.
+	float before = horizontal ? n : w, after = horizontal ? s : e;
+	float to_before = abs(before - m), to_after = abs(after - m);
+	vec2 across = horizontal ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+	float other = after;
+	if (to_before >= to_after)
+	{
+		across = -across;
+		other = before;
+	}
+	float edge = 0.5 * (m + other);
+	float threshold = 0.25 * max(to_before, to_after);
+
+	// Followed both ways along the edge, between this pixel and the one across it.
+	vec2 middle = vec2(p) + 0.5 + 0.5 * across;
+	vec2 way = horizontal ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+	float back = 0.0, forth = 0.0, back_delta = 0.0, forth_delta = 0.0;
+	bool back_done = false, forth_done = false;
+	for (int i = 0; i < steps && !(back_done && forth_done); i++)
+	{
+		if (!back_done)
+		{
+			back += step_length[i];
+			back_delta = along(middle - way * back) - edge;
+			back_done = abs(back_delta) >= threshold;
+		}
+		if (!forth_done)
+		{
+			forth += step_length[i];
+			forth_delta = along(middle + way * forth) - edge;
+			forth_done = abs(forth_delta) >= threshold;
+		}
+	}
+	bool back_nearer = back < forth;
+	float nearer = min(back, forth);
+	float end_delta = back_nearer ? back_delta : forth_delta;
+	// Blended only where the step's end goes the other way from this pixel (the pixel is on the step's lower side).
+	bool darker = m < edge;
+	float share = ((end_delta < 0.0) != darker) ? 0.5 - nearer / (back + forth) : 0.0;
+
+	// Single-pixel detail.
+	float around = (2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0;
+	float lone = clamp(abs(around - m) / span, 0.0, 1.0);
+	lone = lone * lone * (3.0 - 2.0 * lone);
+	share = max(share, lone * lone * 0.25); // Kept small: a larger share blurs and shimmers texture detail.
+
+	vec3 result = textureLod(source, (vec2(p) + 0.5 + across * share) * f.texel, 0.0).rgb;
+	imageStore(target, p, vec4(result, 1.0));
+}

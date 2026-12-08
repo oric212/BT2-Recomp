@@ -6,7 +6,9 @@
 #endif
 #include <windows.h>
 #include "gs/gpu/gpu_window_presenter.h"
+#include "host/display_frame.h"
 #include "host/drop_log.h"
+#include "gs/gpu/native/shaders/edge_filter_spv.h"
 #include "gs/gpu/native/shaders/present_scale_spv.h"
 #include "thread_id.hpp"
 #include "wsi.hpp"
@@ -14,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -54,41 +57,113 @@ VkOffset3D extent(int width,int height) {return {width,height,1};}
 // BT2_SHARP_SCALING=0: the bilinear stretch as before (for comparing pictures).
 bool sharpScaling() {static const bool on=!(std::getenv("BT2_SHARP_SCALING") && std::string_view(std::getenv("BT2_SHARP_SCALING"))=="0");return on;}
 
-// The picture scaled to `width` x `height` by Lanczos-2 (shaders/present_scale.comp) into `scaled`, left in
-// TRANSFER_SRC_OPTIMAL. The picture is first copied into `copy`, an image of the presenter's own, so the renderer's
-// picture keeps its layout.
-void scaleSharp(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& picture,unsigned width,unsigned height,
-                Vulkan::ImageHandle& copy,Vulkan::ImageHandle& scaled) {
+// BT2_EDGE_FILTER=1 (the setting "Edge smoothing"): the picture's edges smoothed before it is scaled (edgeFilter).
+bool edgeFiltering() {static const bool on=std::getenv("BT2_EDGE_FILTER") && std::string_view(std::getenv("BT2_EDGE_FILTER"))=="1";return on;}
+
+// BT2_EDGE_FILTER_SAVE=<picture>:<path prefix>: the window's n-th renderer picture (counted from 1) as it comes and
+// after the edge filter, written to <prefix>-before.ppm and <prefix>-after.ppm (to compare them; with the filter on).
+struct EdgeFilterSave {unsigned picture=0;std::string prefix;};
+const EdgeFilterSave& edgeFilterSave() {
+    static const EdgeFilterSave save=[] {
+        EdgeFilterSave out;const char* text=std::getenv("BT2_EDGE_FILTER_SAVE");if(!text)return out;
+        const char* colon=std::strchr(text,':');
+        if(!colon)throw std::runtime_error("BT2_EDGE_FILTER_SAVE: expected <picture>:<path prefix>");
+        out.picture=unsigned(std::strtoul(text,nullptr,10));out.prefix=colon+1;return out;
+    }();
+    return save;
+}
+
+// An RGBA8 image in TRANSFER_SRC_OPTIMAL copied into a host buffer by `cmd`; readable once the work is done.
+Vulkan::BufferHandle copyToHost(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& image) {
+    Vulkan::BufferCreateInfo info{};
+    info.domain=Vulkan::BufferDomain::CachedHost;info.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    info.size=VkDeviceSize(image.get_width())*image.get_height()*4;
+    auto buffer=device.create_buffer(info);
+    cmd.copy_image_to_buffer(*buffer,image,0,{0,0,0},{image.get_width(),image.get_height(),1},0,0,{VK_IMAGE_ASPECT_COLOR_BIT,0,0,1});
+    cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_HOST_BIT,VK_ACCESS_2_HOST_READ_BIT);
+    return buffer;
+}
+
+void writeHostCopy(Vulkan::Device& device,const Vulkan::Buffer& buffer,unsigned width,unsigned height,const std::string& path) {
+    DisplayFrame frame;frame.width=width;frame.height=height;frame.bgra.resize(std::size_t(width)*height);
+    const auto* rgba=static_cast<const std::uint32_t*>(device.map_host_buffer(buffer,Vulkan::MEMORY_ACCESS_READ_BIT));
+    for(std::size_t i=0;i<frame.bgra.size();++i)frame.bgra[i]=0xFF000000u|((rgba[i]&0xFF)<<16)|(rgba[i]&0xFF00)|((rgba[i]>>16)&0xFF);
+    device.unmap_host_buffer(buffer,Vulkan::MEMORY_ACCESS_READ_BIT);
+    writePpm(path,frame);
+}
+
+// The picture copied into `copy` (an image of the presenter's own, so the renderer's picture keeps its layout), left
+// ready to be sampled by a compute pass.
+void copyForSampling(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& picture,Vulkan::ImageHandle& copy) {
     const unsigned w=picture.get_width(),h=picture.get_height();
     if(!copy || copy->get_width()!=w || copy->get_height()!=h) {
         auto info=Vulkan::ImageCreateInfo::immutable_2d_image(w,h,VK_FORMAT_R8G8B8A8_UNORM);
         info.usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
         copy=device.create_image(info);
     }
-    if(!scaled || scaled->get_width()!=width || scaled->get_height()!=height) {
-        auto info=Vulkan::ImageCreateInfo::immutable_2d_image(width,height,VK_FORMAT_R8G8B8A8_UNORM);
-        info.usage=VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
-        scaled=device.create_image(info);
-    }
     cmd.image_barrier(*copy,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
     cmd.blit_image(*copy,picture,corner(0,0),extent(int(w),int(h)),corner(0,0),extent(int(w),int(h)),0,0,0,0,1,VK_FILTER_NEAREST);
     cmd.image_barrier(*copy,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    cmd.image_barrier(*scaled,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,
+}
+
+// A storage image of `width` x `height` for a compute pass's result, made when the size changes, ready to be written.
+void prepareResult(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,unsigned width,unsigned height,Vulkan::ImageHandle& result) {
+    if(!result || result->get_width()!=width || result->get_height()!=height) {
+        auto info=Vulkan::ImageCreateInfo::immutable_2d_image(width,height,VK_FORMAT_R8G8B8A8_UNORM);
+        info.usage=VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
+        result=device.create_image(info);
+    }
+    cmd.image_barrier(*result,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,0,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+}
+
+void finishResult(Vulkan::CommandBuffer& cmd,const Vulkan::Image& result) {
+    cmd.image_barrier(result,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
+}
+
+Vulkan::ResourceLayout samplerToStorage(unsigned push_size) {
     Vulkan::ResourceLayout layout;
     layout.sets[0].sampled_image_mask=1u;layout.sets[0].storage_image_mask=2u;layout.sets[0].fp_mask=3u;
     layout.sets[0].meta[0].array_size=1;layout.sets[0].meta[1].array_size=1;
+    layout.push_constant_size=push_size;
+    return layout;
+}
+
+// The picture with its edges smoothed (shaders/edge_filter.comp) into `filtered`, at its own size, left in
+// TRANSFER_SRC_OPTIMAL.
+void edgeFilter(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& picture,Vulkan::ImageHandle& copy,Vulkan::ImageHandle& filtered) {
+    const unsigned w=picture.get_width(),h=picture.get_height();
+    copyForSampling(device,cmd,picture,copy);
+    prepareResult(device,cmd,w,h,filtered);
+    struct {std::int32_t size[2];float texel[2];} push{{int(w),int(h)},{1.0f/float(w),1.0f/float(h)}};
+    auto layout=samplerToStorage(sizeof push);
+    cmd.set_program(device.request_program(edge_filter_spv,sizeof edge_filter_spv,&layout));
+    cmd.set_texture(0,0,copy->get_view(),Vulkan::StockSampler::LinearClamp);
+    cmd.set_storage_texture(0,1,filtered->get_view());
+    cmd.push_constants(&push,0,sizeof push);
+    cmd.dispatch((w+7)/8,(h+7)/8,1);
+    finishResult(cmd,*filtered);
+}
+
+// The picture scaled to `width` x `height` by Lanczos-2 (shaders/present_scale.comp) into `scaled`, left in
+// TRANSFER_SRC_OPTIMAL. The picture is first copied into `copy`, an image of the presenter's own, so the renderer's
+// picture keeps its layout.
+void scaleSharp(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& picture,unsigned width,unsigned height,
+                Vulkan::ImageHandle& copy,Vulkan::ImageHandle& scaled) {
+    const unsigned w=picture.get_width(),h=picture.get_height();
+    copyForSampling(device,cmd,picture,copy);
+    prepareResult(device,cmd,width,height,scaled);
     struct {std::int32_t size[2],source_size[2];float step[2];} push{{int(width),int(height)},{int(w),int(h)},{float(w)/float(width),float(h)/float(height)}};
-    layout.push_constant_size=sizeof push;
+    auto layout=samplerToStorage(sizeof push);
     cmd.set_program(device.request_program(present_scale_spv,sizeof present_scale_spv,&layout));
     cmd.set_texture(0,0,copy->get_view(),Vulkan::StockSampler::NearestClamp);
     cmd.set_storage_texture(0,1,scaled->get_view());
     cmd.push_constants(&push,0,sizeof push);
     cmd.dispatch((width+7)/8,(height+7)/8,1);
-    cmd.image_barrier(*scaled,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
+    finishResult(cmd,*scaled);
 }
 }
 
@@ -98,7 +173,9 @@ struct GpuWindowPresenter::State {
     std::unique_ptr<Vulkan::WSI> wsi;
     Vulkan::ImageHandle enlarged; // The picture at whole multiples of its size, kept while the size stays.
     Vulkan::ImageHandle copy,scaled; // scaleSharp: the picture copied to be sampled, and scaled; kept while the sizes stay.
-    ~State() {enlarged.reset();copy.reset();scaled.reset();wsi.reset();} // The swapchain goes before its platform.
+    Vulkan::ImageHandle edge_copy,filtered; // edgeFilter's, the same way.
+    unsigned filtered_pictures=0; // BT2_EDGE_FILTER_SAVE's count.
+    ~State() {enlarged.reset();copy.reset();scaled.reset();edge_copy.reset();filtered.reset();wsi.reset();} // The swapchain goes before its platform.
 };
 
 GpuWindowPresenter::GpuWindowPresenter(Vulkan::ContextHandle context,Vulkan::DeviceHandle device,std::function<Vulkan::ImageHandle()> renderer_picture,
@@ -296,6 +373,16 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         if(u0>=u1 || v0>=v1)return;
         cmd->blit_image(target,from,corner(x0,y0),extent(x1-x0,y1-y0),corner(u0,v0),extent(u1-u0,v1-v0),0,0,0,0,1,filter);
     };
+    // The edge filter works on the picture at its own size, before any scaling, so it smooths the game's pixel steps.
+    // The status line is drawn after it.
+    Vulkan::BufferHandle saved_before,saved_after;
+    if(source && edgeFiltering()) {
+        const bool save=!frame && edgeFilterSave().picture && ++s.filtered_pictures==edgeFilterSave().picture;
+        if(save)saved_before=copyToHost(device,*cmd,*source);
+        edgeFilter(device,*cmd,*source,s.edge_copy,s.filtered);
+        source=s.filtered.get();
+        if(save)saved_after=copyToHost(device,*cmd,*source);
+    }
     // An enlargement by less than twice in both directions (the 4x picture on a 4K screen: 1.5 x 1.2) is resampled by
     // Lanczos-2 (scaleSharp): bilinear made every edge soft (the user, 2026-11-10). A picture made smaller stays
     // bilinear (the filter's fixed 4 x 4 footprint is for enlarging).
@@ -336,6 +423,12 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_NONE,0);
     cmd->swapchain_touch_in_stages(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT);
     device.submit(cmd,&done);
+    if(saved_after) {
+        done->wait();
+        const unsigned w=s.filtered->get_width(),h=s.filtered->get_height();
+        writeHostCopy(device,*saved_before,w,h,edgeFilterSave().prefix+"-before.ppm");
+        writeHostCopy(device,*saved_after,w,h,edgeFilterSave().prefix+"-after.ppm");
+    }
     if(before_change_)before_change_();
     device.end_frame_context();
     return true;

@@ -16,7 +16,7 @@ not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) expla
 | Story mode | 🟢 Tested | Partly played. All 200 story parts and 73 towns have been run. |
 | Sound | 🟢 Tested | Music, voices and effects are mixed the way the game's own sound driver mixes them. Checked by listening. |
 | Saves | ✅ Matches the original | Save files are identical, byte for byte, to the ones the original game writes. |
-| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x, widescreen, 60 fps battles, fast loading and quick start. |
+| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x, widescreen, 60 fps battles, edge smoothing, fast loading and quick start. |
 | Online battle | 🟢 Tested | Two players on different PCs fight over the internet, joined by a code. Played between two homes. |
 
 **Code:** all 11,139 functions of the game's main program, and the 494 in its `DBZP.BIN` file, are compiled to
