@@ -65,7 +65,22 @@ story fight `BT2_START_EPISODE=0,0,marker:14`, 5,000 flips:
   start (129 and 106 ms). The others may be pipelines outside that list (the port's native passes, other programs).
 - **So the stalls come once per PC** for each new pipeline, after a driver update or a release that changes shaders.
   In the user's 12 minutes they were 6 of 245 late fields; the fights' other late fields are not from compiles.
-- **To go further:** find which pipelines stall, which needs a cold driver cache. AMD's "Reset Shader Cache"
+- **Named on a cold cache (2026-12-08, the user reset AMD's shader cache; the story fight at their settings in a
+  window, 5,000 flips, temporary logging in the checkout's Granite):** 54 stalls, 8.6 s in all, nearly all in the
+  first 33 s. paraLLEl-GS's start-up compile is 6,250+ variants and was still running at 85 s on 10 threads, beside
+  the game (1,013 of 9,598 fight fields late in this run). By pipeline:
+  - `ubershader[0][0]`: 19 stalls, 4.7 s (up to 455 ms): variants the start-up compile had not reached yet.
+  - `binning` 6, 1.2 s; `vram_copy` 3, 0.8 s (one 691 ms); `triangle_setup` (replacement) 2, 0.3 s; `upload[0]` 8 and
+    `upload[1]` 5, 0.3 s; `clut_write`, `single_sample_heuristic`, `sampler_feedback`, `qword_clear` and two scanout
+    programs one each: paraLLEl-GS pipelines outside its start-up list.
+  - The port's own passes: `glow` 577 ms (at 31 s, in the fight), `dof_weight` 114 ms, `ink_edges` and its resolve
+    123 ms, `present_scale` 36 ms.
+- **The fix (proposed):** (1) the port's native passes and the presenter create their pipelines when they start,
+  on a background thread; (2) a list of the pipelines BT2 uses (program and specialization constants, numbers only,
+  recorded from runs) compiled first, before the game's first picture, with paraLLEl-GS's full list after it; (3) a
+  draw that needs a pipeline already being compiled waits for that compile instead of compiling it again (a patch to
+  the pinned Granite). Verifying it needs one more reset of the driver's cache.
+- **Before naming them:** find which pipelines stall, which needs a cold driver cache. AMD's "Reset Shader Cache"
   (Adrenalin, Graphics) empties it for every game on the PC (each recompiles once): the user's decision. Then: name the
   stalled pipelines (their programs), add the missing ones to the start-up compile, and make a draw wait for a compile
   already in flight instead of compiling it twice (a patch to the pinned paraLLEl-GS, `tools/graphics/gpu/`).

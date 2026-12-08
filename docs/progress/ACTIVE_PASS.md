@@ -38,7 +38,7 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 
 ## Waiting for the user
 
-- **Shader stalls (2026-12-08):** whether to reset AMD's shader cache once to name the pipelines that stall (plan D6).
+- **Shader stalls (2026-12-08):** named on a cold cache (plan D6); the user's go for the fix. **Pending local change:** temporary logging in `work/dependencies/parallel-gs-cc6184af7e0c/Granite/vulkan/command_buffer.cpp` and `shader.cpp` (marked "BT2 DIAGNOSTIC"); restore both with `git -C work/dependencies/parallel-gs-cc6184af7e0c/Granite checkout -- vulkan/command_buffer.cpp vulkan/shader.cpp` before the gate.
 - **Fast-movement look (2026-12-08):** pale fighters with a doubled outline in fast moves, documented only.
 - **Frame drops (2026-12-08):** in fights (their answer); which stages, then one fight of their play in fullscreen: its `user\last-run.log` ends with the drop summary (plan step D2). Also their try of Settings, Help, Make a report.
 - **Controllers (2026-11-16):** a DualShock 4 (USB and Bluetooth) and an 8BitDo in D-input mode tried in play: the buttons where expected (face buttons by position: bottom is Cross), the sticks and d-pad; the DualSense and Xbox pads as before; two pads for 1P vs 2P.
