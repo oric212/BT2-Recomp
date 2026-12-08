@@ -119,7 +119,6 @@ Problems that players reported and that are not fixed yet:
   other fighters): fixed 2026-12-08 by choosing the pack's lit variants by their detail first; the user
   confirmed the pictures, their play not yet; the earlier "Frieza over the ocean" report is taken as the same
   fault (the user, 2026-12-08). With widescreen, the game's glows (a guard break) are drawn a third too large; open (same plan).
-- With HD textures, **characters under water** are drawn without them (same plan).
 - At 60 fps, **one tear** in the user's fight of 2026-12-08 after the in-between pictures were made for more frames
   (a scene-change limit of 9%); when and where not yet known ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), 4h;
   the fix planned: [in-between pictures decided piece by piece](plans/graphics/PER_PIECE_BLEND_PLAN.md)).

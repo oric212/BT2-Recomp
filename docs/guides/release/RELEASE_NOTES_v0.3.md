@@ -49,7 +49,6 @@ You need Windows 10 or 11 (64-bit) and a graphics card with Vulkan support (almo
 
 - Story mode hasn't been fully tested yet.
 - At 60 fps, the destroyed Namek stage can flicker when the camera moves fast.
-- With HD textures, fighters under water don't use the HD textures.
 - In widescreen, some glow effects (like a guard break) look bigger than on the PS2.
 - Online, the "Press O to recover" message sometimes doesn't show up.
 

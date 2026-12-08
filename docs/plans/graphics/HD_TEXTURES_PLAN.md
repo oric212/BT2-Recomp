@@ -174,7 +174,9 @@ fps, HD outline, light depth of field).
   legs lined at flips 6,635, 6,640 and 6,645. **The user confirmed the pictures (2026-12-08): "it looks good"** (pictures of
   the replay, not their own play yet). The widescreen glow above is a separate, smaller matter, left open.
 
-## Open: characters under water not in HD (the user, 2026-11-12)
+## Solved: characters under water not in HD (the user, 2026-11-12)
+
+**Solved (the user, 2026-12-08):** characters under water are drawn in HD; the notes below are kept as the record.
 
 Reported only; not investigated yet. With HD textures on, a fighter under water (on the stages with water a fighter can dive into) is drawn with the original textures, not the pack's.
 
