@@ -51,6 +51,13 @@ story fight `BT2_START_EPISODE=0,0,marker:14`, 5,000 flips:
   Epic's and Rockstar's overlays. Overlays can change how pictures are presented; one run with them turned off
   separates their part (D7).
 
+**D3 weighed (2026-12-08, the user chose the 60 fps fallback next):** in the user's two fights the `keepsUp` rule left
+out 25 ready in-between pictures and 7 were not ready, of 9,186: 99.7% shown, under a second at 30 in about 12 minutes.
+The rule falls to 30 only after 4 late pictures within 32, and it exists because pictures shown now and then make an
+uneven cadence. Changing it would gain little in their play; what the drop log cannot see is when the shown pictures
+reach the display in fullscreen (D7). Next proposed: one fight of the user's in fullscreen with `BT2_LATENCY_LOG`
+(set in the game's environment; `tools/perf/latency_report.py` gives the intervals between pictures as shown).
+
 **D6 looked into (2026-12-08, the user chose the shader stalls first):**
 
 - **The driver already keeps compiled shaders on disk, across builds.** The first run at 16x with HD (after a build)
