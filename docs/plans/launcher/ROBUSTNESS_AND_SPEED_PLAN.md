@@ -36,6 +36,21 @@ story fight `BT2_START_EPISODE=0,0,marker:14`, 5,000 flips:
 - **Fixed on the way:** the drop log counted the sound streams' transfers as loading, so every late field in a fight
   read as loading. It now counts loading as fast loading does.
 
+**The user's play (2026-12-08, fullscreen, their settings, two fights, about 12 minutes):**
+
+- **Fights:** 169 of 18,553 fight fields late by over 1 ms, a few by a whole field (the worst 48 and 40 ms, two
+  fields in a row at flip 11,468, about 40,000 game calls in the first). 60 fps: 9,154 of 9,186 in-between pictures
+  shown, 7 not ready, 25 left out by the `keepsUp` rule.
+- **A film:** 29 of 212 film fields late by a whole field (32 to 36 ms, about 127,000 game calls each): the video's
+  decoding on the game thread is too slow there (D4).
+- **Menus and the rest:** 41 of 2,357 late; loading 6 of 287.
+- **Graphics card:** 16 of 21,151 pictures took longer than a field, the slowest 55 ms.
+- **Shaders compiled at first use, on the game's path:** 6 stalled compiles, 14 to 129 ms (paraLLEl-GS's
+  "Stalled compile ... mode: sync"), two of them during the quick start (D6).
+- **Vulkan layers loaded into the game:** RTSS, the Steam overlay and its Fossilize layer, OBS's hook, GOG Galaxy's,
+  Epic's and Rockstar's overlays. Overlays can change how pictures are presented; one run with them turned off
+  separates their part (D7).
+
 So in a window on this PC the fight holds 60 fps once warm. Next: the user's own fight in fullscreen with the drop
 summary (D2), to separate first use (D6), the fight's heavy opening fields (D4) and the presenter in fullscreen (D7).
 
