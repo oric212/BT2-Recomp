@@ -6,14 +6,14 @@
 
 ## What's new
 
-### Much less stuttering
+### Much less stuttering: shader compilation fixed
 
-Before, the game could freeze for a moment the first time it showed a new effect, especially in your first few fights, after a graphics driver update or after a new version. Now it gets all of that ready in about a second when it starts.
+Before, the game compiled its shaders in the middle of play, so it could freeze for a moment the first time it showed a new effect. This happened mostly in your first fights, after a graphics driver update or after a new version. Now it compiles the shaders it needs when it starts (about a second), so the fights themselves stay smooth.
 
 In our test fight:
 
-- **First time playing:** the short freezes added up to almost 9 seconds before. Now they add up to less than a tenth of a second.
-- **Every time after that:** practically no freezes.
+- **Empty shader cache** (first time playing): the freezes added up to almost 9 seconds before. Now they add up to less than a tenth of a second.
+- **Warm shader cache** (every time after that): practically no freezes.
 
 ### Smoother 60 fps fights
 
