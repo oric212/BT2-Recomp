@@ -350,6 +350,15 @@ processor's cache cost what the set did) and the dispatcher's error texts out of
 noise (3,962 against 4,029 ms of game-thread work over the 500 flips). What is left is calling generated functions
 without the dispatcher (Armada's direct calls): a change to the generated code for a few percent, not started. Fights
 use about 8 ms of the game's thread a frame, a quarter of the frame's time.
+**Direct calls tried and reverted (2026-12-09, the user's go).** `prepare_runtime.py` turned each JAL to a function
+of the same program into a call of that function, the runtime still doing the dispatcher's work for it (its preamble,
+the busy-field count, the overlay check, the call stack, the coverage records) and making the call through the
+dispatcher when the target ran anything else: 94% of the fight's 75 million calls direct, the same call count and
+functions entered (the game unchanged), but 4,010 ms against 3,962 (two runs each). A direct call stripped to the
+slot check and the busy-field count (an experiment that drops required work) gave 3,893 ms: per-call work can give
+at most about 2% of the fight's game thread, about 0.1 ms a frame. The profile's 10.5% in the dispatcher is not
+work that can be taken away (the slot's records and the lookups moved samples but not time). P3 is closed: the
+game thread's time is the game's own code.
 
 **Not adapted, and why:**
 
