@@ -1,7 +1,7 @@
 # In-between pictures decided piece by piece
 
 Written 2026-12-08 at the user's request ("plan it"), after the [60 fps plan](HIGH_FRAME_RATE_PLAN.md)'s step 4h.
-**Steps 1 to 4 done 2026-12-08** ([results](#results-2026-12-08)); step 5, the user's fight, is next.
+**Steps 1 to 5 done 2026-12-08** ([results](#results-2026-12-08)); one stretched frame seen by the user, not located.
 
 ## Why
 
@@ -127,4 +127,6 @@ frames (a dark see-through silhouette close to the camera, or solid), the in-bet
 for every other change of look. Check mode (t = 1) equal to the main picture of F + 1 at 3,585 and 3,589. Pairing and
 blending 1.76 to 1.81 ms per picture (1.55 before: the signatures' hashing in the walk).
 
-**Left:** the user's fight (step 5), with the user's look at the pictures in `work/frames/per-piece/`.
+**The user's fight (step 5, 2026-12-08, their settings, fullscreen):** "felt better to play with no significant drops"; one fighter stretched for a frame, once (not located). 40 of 3,892 fight frames without an in-between picture (1.0%; 3.3% in their fight before): 16 camera cuts, 13 lists too different, 9 transfer counts differ, 2 not streamed; 3,852 shown, 11 not ready in time; 188 lists blended with 11% or more of pairs refused (the old rule would have held them); 14 bones refused for moving; 9.7 ms per in-between picture (the longest 45.9).
+
+**Left:** the one stretch: to find it, the next fight records the lists of frames where a piece is left unpaired or a bone is refused, so the user's moment can be matched to a flip.
