@@ -225,7 +225,8 @@ int main(int argc, char** argv) {
                     pacer->wait(); // The field that ends here (with low input lag also a field that flipped).
                     // The drop log: this field, unless it ran free (fast forward, fast loading, quick start).
                     static std::uint64_t calls_before = 0, loads_before = 0, macroblocks_before = 0;
-                    const std::uint64_t loads = std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls + runtime.cri_stream_transfers
+                    // Loading as fast loading counts it; the sound streams' transfers go on through fights and films.
+                    const std::uint64_t loads = std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls
                                                 + runtime.load_poll_idles + runtime.file_load_idles + runtime.asset_poll_idles;
                     const std::uint64_t field = runtime.vblank_deliveries;
                     if (!pacer->freeRun())

@@ -23,7 +23,21 @@ The user gave the go for step 1 on 2026-12-08 ("Yes, start them"). Built on 2026
 - **D1:** `runtime/host/drop_log.h`, fed by the pacer, the 60 fps picture path and the presenter. Every paced run's
   messages end with the summary ([tools guide](../../guides/TOOLS.md#frame-drops)).
 
-Next: D2, one run of the user's play with the drop summary.
+**D2 begun (2026-12-08).** The user saw the drops in fights. Measured on the developer's PC, at the user's settings
+(16x, the HD pack, widescreen, 60 fps, HD outline, light depth of field, low input lag) in a window with sound, the
+story fight `BT2_START_EPISODE=0,0,marker:14`, 5,000 flips:
+
+- **The first run after a build:** a 1.1 s stall at the fight's opening (flip 60) and 282 and 177 ms ones later;
+  one picture took the graphics card 658 ms. These point to first use: pipelines compiled and textures read from a
+  cold disk (D6).
+- **The same run again:** 4,774 in-between pictures shown, 1 not ready, none left out. 19 of 9,598 fight fields late,
+  the worst 17 to 22 ms at flips 60 to 62 (about 51,500 game calls a field, the fight's start), the rest 5 to 7 ms.
+  The slowest graphics-card picture took 82 ms.
+- **Fixed on the way:** the drop log counted the sound streams' transfers as loading, so every late field in a fight
+  read as loading. It now counts loading as fast loading does.
+
+So in a window on this PC the fight holds 60 fps once warm. Next: the user's own fight in fullscreen with the drop
+summary (D2), to separate first use (D6), the fight's heavy opening fields (D4) and the presenter in fullscreen (D7).
 
 ## Sources
 
@@ -135,6 +149,28 @@ Vulkan device. A search of `runtime/` finds no `SetUnhandledExceptionFilter`, `M
 | R10 | Armada's CI | **CI on GitHub.** Without a disc it can still build the runtime, the launcher and the tests that do not need generated code, and run the Python suites and `test_package.py`, on Windows (and on Linux after part 1 of the fork). This catches toolchain breaks before a release. | The first green run. Making the workflow public is the user's call. |
 | R11 | Armada's release checks | **A scripted release smoke test.** `package.py`, then a start from a clean folder outside the repository with only the package and a disc image, 40 seconds, and the log checked for errors. Today this is done by hand. | The script runs against v0.2's package. |
 
+### Two controllers (R12)
+
+Asked by the user on 2026-12-08: a second controller did not work the last time they tried; probably the setting
+"Player 2 controller" (Controls, off by default, applied from the next start) was off, as it is in their settings file.
+**Their decision:** no setting. The game finds a second gamepad by itself and gives it port 2. Online, only the first
+local controller is used, because port 2 is the other player.
+
+- **What exists:** `PlayerSession::pad2Input` (`runtime/host/player_session.h`) gives port 2 the second gamepad, or
+  the keyboard when only one gamepad is connected; `assignPlayers` (`runtime/host/input_mapping.h`) orders the pads:
+  the XInput pads by slot, then the HID pads. Online already replaces port 2 with the other player's input
+  (`runtime/probe/online_session.cpp`).
+- **Found while reading it:** port 2 does not keep short presses for two fields as port 1 does (`press_latch.h`), so
+  quick taps on the second pad are lost in fights, where the game reads the controllers every other field. A DualSense
+  or DualShock 4 run through Steam Input or DS4Windows is seen twice, once as an XInput pad and once over HID, so one
+  pad can take both places.
+- **The change:** remove the setting and its menu entry (an old settings file's key is ignored); in a player's run
+  offline, port 2 is always connected and plays the second gamepad, standing idle when there is none; the keyboard
+  always plays port 1; port 2's presses latched as port 1's; a pad seen through both XInput and HID counted once.
+- **Checks:** the game with an idle pad in port 2 through the title, the menus and a story fight, against a run
+  without it (the services' replies and the battle hash); a unit test of the pads' order and of the duplicate; the
+  user's play with two pads, 1P vs 2P.
+
 ## Better speed
 
 | # | Adapted from | What | Evidence and check |
@@ -211,15 +247,15 @@ These are smaller and come after the items above, each only if the user wants it
    causes recorded. Then **D2**, one run of the user's play.
 2. **Fork part 1, Linux** (closes issue 2), then **R10, CI**, so that Linux and Windows stay built.
 3. **D3 with P1 and fork part 2**, measured on Windows; then **D4**; then **D5 to D7** where D2 points.
-4. **R4 and R5**, then **R6 and R7** (R7 depends on the replay check).
+4. **R12** (two controllers, not urgent for the user), **R4 and R5**, then **R6 and R7** (R7 depends on the replay check).
 5. **R8 and R9**, the updater with fork part 3, then **R11**.
 6. **P2 to P5**, each after its measurement.
 7. **Fork part 4** (picture settings) and the later features, as the user chooses.
 
 ## Decisions for the user
 
-- **The drops:** where they were seen (fights, story, menus; which stage), at which settings, and whether in
-  fullscreen or a window. That gives D2 its content.
+- **The drops:** in fights (the user, 2026-12-08). Still open: which stages, and one fight of their play in
+  fullscreen with the drop summary.
 
 - **The Linux fork:** take it in the four parts above, keeping its commits, or ask for a pull request from its
   author.
