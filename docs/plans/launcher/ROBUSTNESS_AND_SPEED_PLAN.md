@@ -78,6 +78,14 @@ the user's to check; DXGI's statistics cannot show it). The setting was set back
 the port shows no frame drops in fights left to fix in this item: **next, ask the user whether they still see drops
 on this build** (after the shader fix) and, if so, where.
 
+**The drops the user still sees (2026-12-08, the user: still seen on this build):** the handed-over pictures of both
+fights show about 150 a minute held for two fields (280 in 111 s, 409 in 158 s), single or in runs of up to 55,
+none of them late. They are the fight frames without an in-between picture by design, which the drop log does not
+count as late: in the second fight 321 of 4,747 fight frames (6.8%) were unpaired, with 203 scene changes (the blend
+refusing too many pairs, `sameScene`) and 7 camera cuts. Each shows one picture for 33 ms inside 60 fps motion.
+**Next:** count each reason per stretch of play, find which moves make them (save frames around a run of holds for
+the user), and pair more of those frames; then count these holds in the drop log.
+
 **D6 looked into (2026-12-08, the user chose the shader stalls first):**
 
 - **The driver already keeps compiled shaders on disk, across builds.** The first run at 16x with HD (after a build)
