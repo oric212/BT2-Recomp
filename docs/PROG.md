@@ -76,7 +76,8 @@ film decoder's rounding.
   parts with the other's. Each body part is now paired with itself, so those frames get a clean in-between picture.
   In the user's fight, 1.0% of fight frames were left without one (3.3% before), and it felt better with no
   significant drops. The one stretched fighter they saw was found: a fighter spinning round within a frame was drawn
-  half in each pose. Such a fighter is now shown whole in its newer pose for that picture.
+  half in each pose. Such a fighter is now shown whole in its newer pose for that picture. In their next fight the
+  tearing was gone and 0.6% of fight frames were left without an in-between picture.
 - **2026-12-08: fewer 30 fps moments in 60 fps fights.** The drops the user still saw were fight frames that got no
   in-between picture (about 150 a minute, each shown for two fields). The test that refuses blends at a change of how
   a fighter is drawn was too strict, and some frames' lists were too different to line up. In the user's next fight

@@ -142,4 +142,4 @@ clean (the fighter whole at his newer pose), 3,428 clean; blending time unchange
 pieces with one bone turned 160 degrees stays whole, the other fighter is blended; one turned 40 degrees is blended.
 Pictures in `work/frames/per-piece/bones/` (`fix-1295.png`: main F, in-between, main F + 1).
 
-**Left:** the user's next fight: no stretched fighter.
+**Confirmed in the user's next fight (2026-12-08): "the tearing seems to be fixed"; 26 of 4,356 fight frames without an in-between picture (0.6%: 13 camera cuts, 9 transfer counts differ, 2 lists too different, 2 not streamed); 4,300 shown, 4 not ready in time, 28 left out to keep a steady 30; a fighter held whole at the newer pose 56 times.**
