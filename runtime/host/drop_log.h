@@ -31,7 +31,7 @@ public:
     };
     // A 60 fps fight frame's in-between picture: shown; still being drawn at its deadline; ready but left out
     // because recent ones were not (the cadence stays at 30 until they keep up again); not made, because the two
-    // frames' lists did not pair (a camera cut, a scene change: gs/gpu/in_between_frames.h). Each but the first
+    // frames' lists did not pair (a camera cut, lists too different: gs/gpu/in_between_frames.h). Each but the first
     // shows the frame's picture for two fields.
     enum class InBetween : std::uint8_t {Shown,NotReady,LeftOut,NotMade,Count};
 

@@ -71,6 +71,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-08: in-between pictures paired fighter by fighter.** At 60 fps, a tear and some 30 fps moments came from
+  frames where the game draws the two fighters in the other order: the in-between picture paired one fighter's body
+  parts with the other's. Each body part is now paired with itself, so those frames get a clean in-between picture.
+  In the CPU test fight, 41 fight frames were left without one (49 before), none of them for this reason any more.
 - **2026-12-08: fewer 30 fps moments in 60 fps fights.** The drops the user still saw were fight frames that got no
   in-between picture (about 150 a minute, each shown for two fields). The test that refuses blends at a change of how
   a fighter is drawn was too strict, and some frames' lists were too different to line up. In the user's next fight

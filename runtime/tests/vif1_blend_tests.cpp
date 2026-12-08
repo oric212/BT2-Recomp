@@ -84,7 +84,55 @@ void gsPacketTests() {
 }
 }
 
+// Mesh pieces (docs/plans/graphics/PER_PIECE_BLEND_PLAN.md) as a fighter's list sends them: optionally an MPG of
+// one instruction pair, then a 34-quadword constant block at VU1 address 0 (two rigid transforms at (x, 0, 0)),
+// MSCALF, a 5-quadword header and 10 quadwords of vertices of mesh `mesh`, MSCNT.
+struct PieceSpec {float x;unsigned mesh;std::uint32_t program=0;};
+constexpr std::size_t piece_words=1+136+1+1+20+1+40+1;
+std::vector<std::uint32_t> piecesList(const std::vector<PieceSpec>& ps,bool empty_block_first=false) {
+    std::vector<std::uint32_t> l{0x01000101u};
+    auto constant=[&](float x) {
+        l.push_back(0x6C220000u);
+        for(unsigned q=0;q<34;++q)for(unsigned k=0;k<4;++k) {
+            const unsigned r=q%4;
+            l.push_back(bits(q<8?(r==3?(k==0?x:k==3?1.0f:0.0f):(k==r?1.0f:0.0f)):2.0f));
+        }
+    };
+    if(empty_block_first)constant(0);
+    for(const auto& p:ps) {
+        if(p.program)l.insert(l.end(),{0x4A010000u,p.program,p.program});
+        constant(p.x);
+        l.push_back(0x15000000u);
+        l.push_back(0x6C058000u);for(unsigned w=0;w<20;++w)l.push_back(0x1000u+w);
+        l.push_back(0x6C0A8005u);for(unsigned w=0;w<40;++w)l.push_back(bits(float(p.mesh*100+w)));
+        l.push_back(0x17000000u);
+    }
+    return l;
+}
+// The x of the first bone of the newer list's piece n (each piece_words long, plus `extra` words before each).
+float pieceX(const std::vector<std::uint32_t>& l,std::size_t n,std::size_t extra=0) {return value(l[1+n*(piece_words+extra)+extra+1+12]);}
+void pieceTests() {
+    const auto walked=walkVif1(piecesList({{10,1},{100,2}},true));
+    check(walked && walked->pieces.size()==2 && walked->pieces[0].count==3 && walked->pieces[0].signature!=walked->pieces[1].signature,
+          "pieces found, a constant block without mesh data is none");
+    // The game drew the two fighters in the other order: each piece pairs with its own (by codes alone the first
+    // newer piece took the older first one, the other fighter's, and was blended between the two).
+    std::size_t refused=9,blended=0;
+    const auto swapped=blendVif1(piecesList({{10,1},{100,2}}),piecesList({{102,2},{12,1}}),0.5f,&blended,nullptr,vif1_pair_max_edits,&refused);
+    check(swapped && pieceX(*swapped,0)==101.0f && pieceX(*swapped,1)==11.0f && refused==0,"pieces drawn in the other order pair with their own");
+    // The VU1 program is part of a piece: the same mesh drawn by another program pairs with its own program's.
+    const auto programs=blendVif1(piecesList({{10,1,7},{100,1,9}}),piecesList({{102,1,9},{12,1,7}}),0.5f);
+    check(programs && pieceX(*programs,0,3)==101.0f && pieceX(*programs,1,3)==11.0f,"a piece pairs with the one of its program");
+    // Equal pieces pair in list order.
+    const auto equal=blendVif1(piecesList({{10,1},{100,1}}),piecesList({{12,1},{102,1}}),0.5f);
+    check(equal && pieceX(*equal,0)==11.0f && pieceX(*equal,1)==101.0f,"equal pieces pair in order");
+    // A piece whose mesh changed (a hand or face swapped on the same bones) pairs by place among the rest.
+    const auto changed=blendVif1(piecesList({{10,1},{100,2}}),piecesList({{12,1},{104,3}}),0.5f);
+    check(changed && pieceX(*changed,0)==11.0f && pieceX(*changed,1)==102.0f,"a changed mesh pairs by place among the unpaired");
+}
+
 int main() {
+    pieceTests();
     const auto older=list(1.0f,10.0f,0x00000005u,0x1111u),newer=list(3.0f,20.0f,0x00000007u,0x2222u);
     const auto unpacks=vif1Unpacks(newer);
     check(unpacks && unpacks->size()==2 && (*unpacks)[0].start==2 && (*unpacks)[0].words==8 && (*unpacks)[1].words==1,"unpacks found and sized");
@@ -148,8 +196,6 @@ int main() {
     check(spun && blended==0 && *spun==block(20,5,160,10),"a turn past 150 degrees stays the newer frame's");
     const auto jumped=blendVif1(block(20,5,0,10),block(20,5,0,900),0.5f,&blended);
     check(jumped && blended==0 && *jumped==block(20,5,0,900),"a jump stays the newer frame's");
-    check(sameScene(0,13000) && sameScene(130,13000) && sameScene(650,13000) && sameScene(1170,13000),"a fight's changed pairs keep the scene (up to 9%)");
-    check(!sameScene(1171,13000) && !sameScene(1400,13000) && !sameScene(1377,8109),"a fighter drawn another way is another scene (10.7%, 17%)");
     {
         // A fight frame whose list gained 3,000 unpacks (a fighter's pieces drawn again, an effect) still pairs; 5,000 do not.
         std::vector<std::uint64_t> older(8000),more,most;

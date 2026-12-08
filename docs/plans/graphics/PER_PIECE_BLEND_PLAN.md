@@ -1,7 +1,7 @@
 # In-between pictures decided piece by piece
 
 Written 2026-12-08 at the user's request ("plan it"), after the [60 fps plan](HIGH_FRAME_RATE_PLAN.md)'s step 4h.
-Not started.
+**Steps 1 to 4 done 2026-12-08** ([results](#results-2026-12-08)); step 5, the user's fight, is next.
 
 ## Why
 
@@ -46,7 +46,7 @@ draws with the vertex programs' matrices halfway, at the same one-field cost as 
   changes, auras), so the list-wide share measures the effects on screen more than the fighters.
 - Repeatable cases in the CPU fight (`BT2_START_BATTLE=0,1,0`, no HD textures): flip 3,585 tears a fighter's arm when
   blended (a fighter appearing from its afterimage, 17% refused); flips 1,657, 2,017, 3,560 and 3,601 (5 to 9.7%)
-  blend cleanly. `BT2_SCENE_CHANGE_DUMP` writes the lists of such frames; `BT2_SIXTY_FPS_SNAPSHOT` the pictures.
+  blend cleanly. `BT2_LIST_DUMP` with `BT2_LIST_DUMP_FLIPS` writes the lists of such frames; `BT2_SIXTY_FPS_SNAPSHOT` the pictures.
 
 ## Design
 
@@ -78,7 +78,7 @@ draws with the vertex programs' matrices halfway, at the same one-field cost as 
 4. **Checks:** the CPU fight's frames without an in-between picture by reason (49 today, 24 of them camera cuts)
    and its in-between pictures at the listed flips, by eye, against the main pictures; check mode (t = 1) still
    exact; the gate.
-5. **The user's fight** with `BT2_UNPAIRED_LOG` and `BT2_SCENE_CHANGE_DUMP` (renamed for pieces as needed): fewer
+5. **The user's fight** with `BT2_UNPAIRED_LOG`, and `BT2_LIST_DUMP` with `BT2_LIST_DUMP_FLIPS` around a tear: fewer
    30 fps moments, and no tear. The user's look decides.
 
 ## Risks and open points
@@ -89,3 +89,42 @@ draws with the vertex programs' matrices halfway, at the same one-field cost as 
   Pieces whose layout is not known stay as today (paired by place, rigid transforms only).
 - The user's one tear at 9% was not located; it may be another kind than the afterimage. The next fight of the user's
   should record the lists so it can be found.
+
+## Results (2026-12-08)
+
+**Step 1, evidence** (`tools/graphics/gpu/vif1_pieces.py` on the CPU fight's lists, `BT2_LIST_DUMP_FLIPS`):
+
+- **The constant block:** bones at quadwords 0 to 3 and 4 to 7, their positions in world space (quadwords 3 and 7),
+  then pivots, light, projection and camera; 24 to 33 stale. Each fighter's list opens with a block that has no mesh
+  data after it (no bones; not a piece). One VU1 program draws every piece.
+- **Flip 3,585 is no afterimage:** both frames hold the same 91 pieces (47 and 44 per fighter), all with their own
+  partner by signature, but **the game drew the two fighters in the other order**. Aligned by codes (Myers, as the
+  blend did), 78 of the 91 constant blocks took the other fighter's: two fighters standing close, so the bones passed
+  the turn and move limits and were blended between two different fighters (the torn arm). The largest move of a bone
+  by signature is 7.6 world units. Of the run's 8 scene changes, 5 were this swap (3,585, 3,589, 3,593, 3,754, 3,764);
+  the other 3 (635, 3,600, 3,601) have one fighter on screen, every piece paired but one that changed mesh on the same
+  bones (58 to 62 chunks: a hand or face), and refused 10 to 14% of pairs from data outside pieces (effects).
+- **The blended flips (1,656, 1,657, 2,017, 3,560, 3,584)** pair 93 of 93 the same both ways; bones move at most about
+  25 units a frame.
+- **The signature:** the mesh's codes with the first, middle and last quadword of each unpack pair exactly as a hash of
+  all the mesh data in the 15 dumped pairs; the first quadword alone took 33 of 93 meshes for the other fighter's (the
+  two fighters' meshes share their first vertices).
+
+**Steps 2 and 3, built:** `Vif1Piece` and `walkVif1` find the pieces and their signatures in the walk the blend already
+made; `pairVif1` pairs pieces by signature (in list order among equal ones, unpack by unpack) and aligns the rest by
+codes; `sameScene` (the 9% rule) and the "scene change" reason are gone. A piece without a partner (a changed mesh)
+pairs by place among the rest, as before. No jump or cut rule was added: the positions are in world space, so the
+bones' 200-unit limit already judges each fighter apart (3 bones refused for moving in the run), and no frame in the
+run called for another cut rule. Tests: `vif1_blend_tests` (pieces drawn in the other order, a program apart, equal
+pieces in order, a changed mesh), `test_vif1_pieces.py`.
+
+**Step 4, checks** (CPU fight `BT2_START_BATTLE=0,1,0`, 3,800 flips, headless): fight frames without an in-between
+picture **41 (49 before)**: 25 camera cuts, 9 different transfer counts, 6 lists too different, 1 not streamed; no
+scene changes (8). Flip 3,652 is now a camera cut (a cinematic angle the old alignment had blended across). The
+in-between pictures of the 5 swaps, the 3 one-fighter frames and 4f's flip 2,990 looked at against the main pictures
+of flips F and F + 1 (pictures in `work/frames/per-piece/`): no tear; where the near fighter's look changes between the
+frames (a dark see-through silhouette close to the camera, or solid), the in-between picture has the newer frame's, as
+for every other change of look. Check mode (t = 1) equal to the main picture of F + 1 at 3,585 and 3,589. Pairing and
+blending 1.76 to 1.81 ms per picture (1.55 before: the signatures' hashing in the walk).
+
+**Left:** the user's fight (step 5), with the user's look at the pictures in `work/frames/per-piece/`.

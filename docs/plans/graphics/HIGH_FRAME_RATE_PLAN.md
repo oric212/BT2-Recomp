@@ -50,7 +50,7 @@ Requested by the user on 2026-10-20 (the second of two enhancements; [HD texture
    after it:** 137 of 4,213 fight frames (3.3%; 112 scene changes, 8 lists too different, 14 camera cuts), "feels
    better", **one instance of tearing** (open: not located; next, a fight of the user's with `BT2_SCENE_CHANGE_DUMP` and
    the frames around the tear, then a per-fighter test in place of the list-wide share, so a teleport refuses only
-   that fighter's pairs: planned in the [per-piece plan](PER_PIECE_BLEND_PLAN.md), after the BT3 port's approach). The drop log now counts these frames ("not made").
+   that fighter's pairs: planned in the [per-piece plan](PER_PIECE_BLEND_PLAN.md), after the BT3 port's approach). The drop log now counts these frames ("not made"). **Per piece, 2026-12-08:** the CPU fight's tear at 3,585 was the game drawing the two fighters in the other order (the alignment by codes paired 78 of 91 constant blocks with the other fighter's); the fighters' meshes now pair by signature and the 9% rule is gone: 41 fight frames without an in-between picture, no scene changes, the former ones clean by eye ([per-piece plan](PER_PIECE_BLEND_PLAN.md), results).
 5. **The toggle — built 2026-10-21:** "60 fps battles" on the Display page of the launcher and the in-game menu, off by default, from the next start. The check that the fight is unchanged with it on was done 2026-10-25 (state hash, above). Left: the user's look.
 
 ## The user's play report (2026-11-03): flicker, late input, uneven motion

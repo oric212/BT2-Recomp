@@ -6,19 +6,43 @@
 #include <cstring>
 #include <tuple>
 
+namespace {
+std::uint64_t mixHash(std::uint64_t h,std::uint64_t v) {
+    h^=v+0x9E3779B97F4A7C15ull+(h<<6)+(h>>2);
+    h^=h>>31;h*=0xBF58476D1CE4E5B9ull;h^=h>>29;
+    return h;
+}
+std::uint64_t hashWords(std::uint64_t h,const std::uint32_t* w,std::size_t n) {
+    for(std::size_t k=0;k<n;++k)h=mixHash(h,w[k]);
+    return h;
+}
+// Codes that may stand between a piece's unpacks: NOP, OFFSET, BASE, FLUSHE, FLUSH, FLUSHA, MSCALF, MSCNT.
+bool meshCode(unsigned cmd) {return cmd==0x00 || cmd==0x02 || cmd==0x03 || cmd==0x10 || cmd==0x11 || cmd==0x13 || cmd==0x15 || cmd==0x17;}
+}
+
 std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words) {
     Vif1Walk out;
     unsigned wl=1,cl=1;
     std::size_t i=0;
+    std::vector<std::pair<unsigned,std::uint64_t>> program; // VU1 micro memory in force: each MPG's load address and data hash.
+    std::optional<Vif1Piece> piece;                          // The piece being walked.
+    const auto close=[&] {if(piece && piece->count>1)out.pieces.push_back(*piece);piece.reset();};
     while(i<words.size()) {
         const std::uint32_t code=words[i++];
         const unsigned cmd=(code>>24)&0x7F,imm=code&0xFFFF,num=(code>>16)&0xFF;
+        const bool constant=cmd==0x6C && num==34 && (imm&0x3FF)==0;
+        if(piece && (constant || (cmd<0x60 && !meshCode(cmd))))close();
         std::size_t data=0;
         if(cmd==0x01) {wl=(imm>>8)&0xFF;cl=imm&0xFF;}                    // STCYCL
         else if(cmd==0x20)data=1;                                          // STMASK
         else if(cmd==0x30 || cmd==0x31)data=4;                             // STROW, STCOL
-        else if(cmd==0x4A)data=std::size_t(num?num:256)*2;                 // MPG
-        else if(cmd==0x50 || cmd==0x51) {                                  // DIRECT, DIRECTHL
+        else if(cmd==0x4A) {                                               // MPG
+            data=std::size_t(num?num:256)*2;
+            if(data>words.size()-i)return std::nullopt;
+            const auto at=std::find_if(program.begin(),program.end(),[&](const auto& p){return p.first>=imm;});
+            const std::uint64_t h=hashWords(imm,words.data()+i,data);
+            if(at!=program.end() && at->first==imm)at->second=h;else program.insert(at,{imm,h});
+        } else if(cmd==0x50 || cmd==0x51) {                                // DIRECT, DIRECTHL
             data=std::size_t(imm?imm:65536)*4;
             if(data<=words.size()-i)out.directs.push_back({i,data,0,code});
         } else if(cmd>=0x60) {                                             // UNPACK
@@ -27,11 +51,24 @@ std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words) {
             if(vl==3 && vn!=3)return std::nullopt; // V*-5 exists only as V4-5.
             data=(std::size_t(32>>vl)*(vn+1)*elements+31)/32;
             if(data>words.size()-i)return std::nullopt;
+            if(constant) {
+                std::uint64_t h=0x5049454345ull; // The program in force.
+                for(const auto& [at,p]:program)h=mixHash(mixHash(h,at),p);
+                piece=Vif1Piece{out.unpacks.size(),1,h};
+            } else if(piece) {
+                // The mesh's code and its first, middle and last quadword (all of it when shorter).
+                const std::size_t quads=data/4;
+                std::uint64_t h=mixHash(piece->signature,code);
+                if(quads<3)h=hashWords(h,words.data()+i,data);
+                else for(const std::size_t q:{std::size_t(0),quads/2,quads-1})h=hashWords(h,words.data()+i+q*4,4);
+                piece->signature=h;++piece->count;
+            }
             out.unpacks.push_back({i,data,cmd&0xF,code});
         } else if(cmd>0x17 && cmd!=0x20 && cmd!=0x30 && cmd!=0x31)return std::nullopt; // Not a code with a known size.
         if(data>words.size()-i)return std::nullopt;
         i+=data;
     }
+    close();
     return out;
 }
 
@@ -147,21 +184,45 @@ bool sameCamera(std::span<const std::uint32_t> older,std::size_t a,std::span<con
 }
 }
 
-// The unpacks of two lists aligned by their codes and sizes (alignSequences).
-std::optional<Vif1Pairing> pairVif1(const std::vector<Vif1Unpack>& older,const std::vector<Vif1Unpack>& newer,std::size_t max_edits) {
-    const auto keys=[](const std::vector<Vif1Unpack>& u) {
+// Pieces paired by signature, then the other unpacks aligned by their codes and sizes (alignSequences).
+std::optional<Vif1Pairing> pairVif1(const Vif1Walk& older,const Vif1Walk& newer,std::size_t max_edits) {
+    const auto& a=older.unpacks;const auto& b=newer.unpacks;
+    Vif1Pairing out{&a,&b,{},&older.directs,&newer.directs};
+    std::vector<char> in_a(a.size(),0),in_b(b.size(),0); // Unpacks of paired pieces.
+    // The older pieces by signature (list order among equal ones); each newer piece takes the first free one.
+    std::vector<std::pair<std::uint64_t,std::size_t>> by;by.reserve(older.pieces.size());
+    for(std::size_t n=0;n<older.pieces.size();++n)by.emplace_back(older.pieces[n].signature,n);
+    std::sort(by.begin(),by.end());
+    std::vector<std::size_t> taken(by.size(),0); // At the start of each run of equal signatures: how many are taken.
+    for(const auto& y:newer.pieces) {
+        const auto run=std::lower_bound(by.begin(),by.end(),std::pair<std::uint64_t,std::size_t>(y.signature,0));
+        if(run==by.end() || run->first!=y.signature)continue;
+        const std::size_t r=std::size_t(run-by.begin());
+        if(r+taken[r]>=by.size() || by[r+taken[r]].first!=y.signature)continue;
+        const auto& x=older.pieces[by[r+taken[r]].second];
+        bool same=x.count==y.count;
+        for(std::size_t k=0;same && k<y.count;++k)same=a[x.first+k].code==b[y.first+k].code && a[x.first+k].words==b[y.first+k].words;
+        if(!same)continue; // Another mesh after all: left to the alignment.
+        ++taken[r];++out.pieces;
+        for(std::size_t k=0;k<y.count;++k) {out.pairs.emplace_back(x.first+k,y.first+k);in_a[x.first+k]=1;in_b[y.first+k]=1;}
+    }
+    const auto rest=[](const std::vector<Vif1Unpack>& u,const std::vector<char>& in,std::vector<std::size_t>& at) {
         std::vector<std::uint64_t> k;k.reserve(u.size());
-        for(const auto& x:u)k.push_back(std::uint64_t(x.code)|std::uint64_t(x.words)<<32);
+        for(std::size_t n=0;n<u.size();++n)if(!in[n]) {k.push_back(std::uint64_t(u[n].code)|std::uint64_t(u[n].words)<<32);at.push_back(n);}
         return k;
     };
-    auto pairs=alignSequences(keys(older),keys(newer),max_edits);
-    if(!pairs)return std::nullopt;
-    return Vif1Pairing{&older,&newer,std::move(*pairs)};
+    std::vector<std::size_t> at_a,at_b;
+    const auto ka=rest(a,in_a,at_a),kb=rest(b,in_b,at_b);
+    const auto aligned=alignSequences(ka,kb,max_edits);
+    if(!aligned)return std::nullopt;
+    for(const auto& [i,j]:*aligned)out.pairs.emplace_back(at_a[i],at_b[j]);
+    std::sort(out.pairs.begin(),out.pairs.end(),[](const auto& p,const auto& q){return p.second<q.second;});
+    return out;
 }
 
 std::optional<std::vector<std::uint32_t>> blendVif1(std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                                                     std::size_t* blended,std::size_t* unmatched,std::size_t max_edits,std::size_t* refused) {
-    const auto a=vif1Unpacks(older),b=vif1Unpacks(newer);
+    const auto a=walkVif1(older),b=walkVif1(newer);
     if(!a || !b)return std::nullopt;
     const auto pairing=pairVif1(*a,*b,max_edits);
     if(!pairing)return std::nullopt;
@@ -266,7 +327,7 @@ std::vector<std::uint32_t> blendVif1(const Vif1Pairing& pairing,std::span<const 
 }
 
 float cameraTurn(std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,std::size_t max_edits) {
-    const auto a=vif1Unpacks(older),b=vif1Unpacks(newer);
+    const auto a=walkVif1(older),b=walkVif1(newer);
     if(!a || !b)return 1;
     const auto pairing=pairVif1(*a,*b,max_edits);
     return pairing?cameraTurn(*pairing,older,newer):1;

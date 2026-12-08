@@ -4,7 +4,9 @@ Updated: 2026-12-08. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-12-08): **more 60 fps fight frames get their in-between picture** (the scene-change
+No pass is open. Last done (2026-12-08, evening): **in-between pictures paired piece by piece** ([per-piece plan](../plans/graphics/PER_PIECE_BLEND_PLAN.md) steps 1 to 4: the CPU fight's tear was the game drawing the two fighters in the other order; pieces now pair by signature, the 9% scene rule is gone; CPU fight 41 fight frames without an in-between picture (49), none for a scene change; pictures for the user in `work/frames/per-piece/` (`row-<flip>.png`: main F, in-between, main F + 1); gate passed, 31/31, battle hash `aeff76be1011da3b`). Next: step 5, the user's fight at their settings (fewer 30 fps moments, no tear; with a tear, `BT2_LIST_DUMP` and `BT2_LIST_DUMP_FLIPS` around it).
+
+Before it (2026-12-08): **more 60 fps fight frames get their in-between picture** (the scene-change
 limit 9%, the line-up limit 4,096; the user: "feels better", one tear seen, open: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)
 4h; next: the [per-piece plan](../plans/graphics/PER_PIECE_BLEND_PLAN.md), its step 1 first). Before it (2026-12-08): the [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)'s step 1: **crash reports** (`host/crash_handler.h`: reason, call stack, drop summary, a minidump in the user folder; internal errors exit with 9, the title return moved from 3 to 6 because abort() also gives 3), **plain stop reasons** (`host/stop_reasons.h`), **Make a report** (launcher, Settings, Help; `host/support_report.h`) and the **frame-drop log** (`host/drop_log.h`, a summary at the end of every paced run). Checked: the new tests; a 1,500-flip 60 fps CPU fight in the window (1,460 in-between pictures shown, none left out; 5 late fields, all at the fight's loading, the worst 105 ms); the gate ([December history](2026-12.md)). Then the same day: the drops are in fights (the user); a fight at their settings measured in a window (first use stalls once, then 60 fps held; plan D2; gate passed, 31/31, battle hash `aeff76be1011da3b`); the drop log's loading count fixed; two controllers planned (R12, not built). Next: the user's own fight in fullscreen with the drop summary.
 
@@ -41,6 +43,7 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 ## Waiting for the user
 
 - **Shader stalls (2026-12-08):** fixed (plan D6): on an empty driver cache the story fight went from 54 stalls and 1,013 late fight fields to 3 stalls and 22. Their play after the next driver update or release will show it.
+- **Per-piece in-between pictures (2026-12-08):** their look at `work/frames/per-piece/row-3585.png` (the old tear), `row-3589.png`, `row-3764.png`, then a fight of their own at 60 fps: fewer 30 fps moments, any tear.
 - **Fast-movement look (2026-12-08):** pale fighters with a doubled outline in fast moves, documented only.
 - **Frame drops (2026-12-08):** in fights (their answer); which stages, then one fight of their play in fullscreen: its `user\last-run.log` ends with the drop summary (plan step D2). Also their try of Settings, Help, Make a report.
 - **Controllers (2026-11-16):** a DualShock 4 (USB and Bluetooth) and an 8BitDo in D-input mode tried in play: the buttons where expected (face buttons by position: bottom is Cross), the sticks and d-pad; the DualSense and Xbox pads as before; two pads for 1P vs 2P.

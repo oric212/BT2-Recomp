@@ -2,7 +2,8 @@
 // list of a frame with the transforms that move between two frames set in between. Two successive fight
 // frames send mostly the same codes in the same order (7,000 to 8,000 unpacks a frame); a few pieces of
 // geometry change size or come and go, so the unpacks of the two lists are aligned like lines in a diff
-// (Myers' algorithm), each unpack known by its code (address, count, format).
+// (Myers' algorithm), each unpack known by its code (address, count, format). The fighters' meshes are paired first,
+// piece by piece, by what they are (Vif1Piece), since the game may draw the two fighters in either order.
 // What is blended (read from the lists on 2026-10-25; as Tenkaichi3Decomp blends only the model and screen
 // matrices and never what would jump):
 // - Cameras: a camera block (12 quadwords whose last four, the viewport, are the same in both frames) has
@@ -30,9 +31,20 @@ struct Vif1Unpack {std::size_t start=0,words=0;unsigned format=0;std::uint32_t c
 // The data of each UNPACK of a list, in order; nullopt when the list cannot be walked (a code this does
 // not size, or data past the end).
 std::optional<std::vector<Vif1Unpack>> vif1Unpacks(std::span<const std::uint32_t> words);
-// A list's unpacks and its DIRECT and DIRECTHL blocks (format 0: the GS packets the game builds itself), in one walk;
-// nullopt as for vif1Unpacks.
-struct Vif1Walk {std::vector<Vif1Unpack> unpacks,directs;};
+// A mesh piece (docs/plans/graphics/PER_PIECE_BLEND_PLAN.md): a 34-quadword V4-32 constant block unpacked to VU1
+// address 0 (two bone matrices at quadwords 0 to 7, their positions in world space at 3 and 7, then pivots, light,
+// projection and camera; 24 to 33 stale) and the mesh data unpacked after it (5-quadword headers and model-space
+// vertices, with BASE, OFFSET, flushes and program starts between them), up to the next constant block or another
+// code. A block without mesh data after it (the first of each fighter) is no piece.
+// `first` and `count`: the piece's unpacks (the constant block first). `signature`: the VU1 program in force (the
+// MPG uploads) and the mesh's codes with the first, middle and last quadword of each of its unpacks. The mesh data
+// is the same every frame wherever the fighter stands, while the two fighters' meshes differ (also for the same
+// character): in 15 dumped frame pairs of the CPU fight this sample paired the pieces exactly as a hash of all the
+// data (2026-12-08), where the first quadword alone took 33 of 93 meshes for the other fighter's.
+struct Vif1Piece {std::size_t first=0,count=0;std::uint64_t signature=0;};
+// A list's unpacks, its DIRECT and DIRECTHL blocks (format 0: the GS packets the game builds itself) and its pieces,
+// in one walk; nullopt as for vif1Unpacks.
+struct Vif1Walk {std::vector<Vif1Unpack> unpacks,directs;std::vector<Vif1Piece> pieces;};
 std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words);
 
 // The most unpack insertions and deletions two fight frames' lists may differ by. A fight frame has 7,000 to 10,000
@@ -40,12 +52,16 @@ std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words);
 // most needing 2,048 to 4,096; at 4,096 7 were left, 12 of the others found to be camera cuts). The search keeps a
 // trace of about edits squared 4-byte entries: up to 67 MB, for a moment, on a frame that does not pair.
 inline constexpr std::size_t vif1_pair_max_edits=4096;
-// Two lists' unpacks (vif1Unpacks) and their aligned pairs (index pairs into them), found once for
-// cameraTurn and blendVif1; nullopt when the two differ by more than `max_edits` unpacks (not the same scene).
-// `older_directs` and `newer_directs`: the lists' DIRECT blocks when walked already (else found by blendVif1).
+// Two lists' unpacks and their pairs (index pairs into them, in the newer list's order), found once for cameraTurn
+// and blendVif1; nullopt when the unpacks outside paired pieces differ by more than `max_edits` (not the same scene).
+// Pieces pair by signature, in list order among equal signatures, unpack by unpack: the game may draw the two
+// fighters in the other order from one frame to the next (5 of the 8 scene changes of a CPU fight, 2026-12-08), and
+// an alignment by codes then paired 78 of 93 constant blocks with the other fighter's (a fighter torn between the
+// two). The other unpacks (pieces without a partner, the stage, effects, cameras) are aligned by their codes and sizes
+// (alignSequences). `older_directs` and `newer_directs`: the lists' DIRECT blocks.
 struct Vif1Pairing {const std::vector<Vif1Unpack>* older=nullptr;const std::vector<Vif1Unpack>* newer=nullptr;std::vector<std::pair<std::size_t,std::size_t>> pairs;
-                    const std::vector<Vif1Unpack>* older_directs=nullptr;const std::vector<Vif1Unpack>* newer_directs=nullptr;};
-std::optional<Vif1Pairing> pairVif1(const std::vector<Vif1Unpack>& older,const std::vector<Vif1Unpack>& newer,std::size_t max_edits=vif1_pair_max_edits);
+                    const std::vector<Vif1Unpack>* older_directs=nullptr;const std::vector<Vif1Unpack>* newer_directs=nullptr;std::size_t pieces=0;}; // pieces: paired by signature
+std::optional<Vif1Pairing> pairVif1(const Vif1Walk& older,const Vif1Walk& newer,std::size_t max_edits=vif1_pair_max_edits);
 
 // `newer` with its transforms blended at t (above). `blended` counts the words changed, `unmatched`
 // the newer list's unpacks without a partner, `refused` the changed pairs with transforms none of which was
@@ -64,15 +80,6 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
 std::optional<std::vector<std::uint32_t>> blendVif1(std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                                                     std::size_t* blended=nullptr,std::size_t* unmatched=nullptr,std::size_t max_edits=vif1_pair_max_edits,
                                                     std::size_t* refused=nullptr);
-
-// Whether a blend's two lists are the same scene drawn twice: `refused` (blendVif1's count of changed pairs
-// without a transform it blended) at most 9% of the aligned pairs. In most fight frames it stays under 1%; it reaches
-// 10.7% and more when a fighter is drawn another way between the frames (the afterimage of a teleport), and a blend
-// would then pair parts of different drawings (stretched fighters): no in-between picture. Nearly all refused pairs
-// carry no transform at all (stage and effect data whose order changes, auras); frames at 5 to 9.7% blended cleanly
-// (2026-12-08: a kick exchange, a dash, an aura, a rush, checked by eye; a fighter torn at 17%), so 5% left about 1
-// in 30 of the user's fight frames without an in-between picture for nothing.
-inline bool sameScene(std::size_t refused,std::size_t pairs) {return refused*100<=pairs*9;}
 
 // The smallest cosine between a camera view axis of `older` and the same axis of `newer` over their
 // aligned camera blocks (1 when there is none, or when the lists do not pair): below cos 25 degrees the
