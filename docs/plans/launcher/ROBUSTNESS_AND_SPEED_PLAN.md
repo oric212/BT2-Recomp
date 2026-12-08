@@ -322,6 +322,22 @@ mode".
 | D6 | **Streaming and first use.** If D2 shows waits for HD textures or new shaders, load the textures a scene needs before it starts, and keep the pipeline cache on disk (P4). | D1's wait counters in a fresh run against a second run. |
 | D7 | **The presenter.** If D2 shows pictures ready but shown a refresh late, compare fullscreen with a window, variable refresh on and off, and the compositor's effect, and fix the present timing. | The presents' intervals (as in the responsiveness plan's evenness count) in the user's mode. |
 
+**D2 read (2026-12-09), the user's run of 2026-12-08 (`user/last-run.log`, fullscreen, 16x, HD, widescreen, 60 fps):**
+33 of 11,135 fields late. 60 fps fights: 4,467 in-between pictures shown, 13 not ready, 0 left out to keep a steady
+30, 29 not made: D3's rule does not cost pictures now and is left as it is. The worst drops were in films: one heavy
+field per burst (about 128,000 game calls, 25 to 34 ms late, the next fields late by the carry-over), three bursts
+about 23 flips apart. Reproduced headless in the opening film: field 2,211 decodes 2,160 macroblocks (two pictures)
+in 38.9 ms; a usual film field 550 to 780 in 9 ms. Its time: the IPU decoder 40%, the game's code 25%, the runtime
+around it 22%.
+
+**D4, the films' decoder (2026-12-09):** the input's bit reader in a fixed ring with its hot path inline (it was a
+deque read a byte at a time per peek), the colour conversion's chroma terms once per 2 x 2 pixels and its input read
+a quadword at a time, decoded and converted output written straight to the destination while the output DMA runs.
+Headless opening film, 194 film fields: 1,858 to 1,281 ms in all (31% less), the median field 9.0 to 6.1 ms, the
+heaviest 38.9 to 32.9 ms. Exact: GS memory hashed at each of 1,500 flips and the game's RAM at the end byte-identical
+to the old decoder's; a test compares the conversion with the per-pixel formula. Left: the heaviest field still
+takes about two fields; the rest of its time is the game's code and the runtime's per-call work (P3).
+
 **Not adapted, and why:**
 
 - **Armada's own renderer.** paraLLEl-GS is the only renderer (the user, 2026-10-21), and the fork's attempt at a

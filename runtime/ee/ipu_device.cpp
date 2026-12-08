@@ -152,24 +152,33 @@ bool IpuDevice::decodeMacroblock(std::uint32_t value) {
     IpuMacroblock block;
     try {ipuDecodeMacroblock(input,p,dc_predictors_,block);}
     catch(const IpuInputDry&) {throw std::runtime_error("IPU BDEC ran out of input inside a macroblock (resumable decoding is not modelled)");}
-    for(unsigned q=0;q<48;++q) {
-        std::array<std::uint8_t,16> qword;std::memcpy(qword.data(),block.data()+q*8,16);
+    const auto* bytes=reinterpret_cast<const std::uint8_t*>(block.data());
+    for(unsigned q=sendOutput(bytes,48);q<48;++q) {
+        std::array<std::uint8_t,16> qword;std::memcpy(qword.data(),bytes+q*16,16);
         output_.push_back(qword);
     }
     return true;
 }
 
+void IpuDevice::sendQword(const std::uint8_t* qword) {
+    // MADR bit 31 selects the scratchpad.
+    const bool spr=from_ipu.madr&0x80000000u;
+    const auto target=spr?output_scratchpad:output_ram;
+    const std::uint32_t offset=spr?(from_ipu.madr&0x3FF0u):(from_ipu.madr&0x7FFFFFFFu);
+    if(offset%16 || offset+16>target.size())throw std::runtime_error("fromIPU DMA destination outside memory: "+hex(from_ipu.madr));
+    std::memcpy(target.data()+offset,qword,16);
+    from_ipu.madr+=16;++output_qwords;
+    if(!--from_ipu.qwc)from_ipu.chcr&=~0x100u;
+}
+
 void IpuDevice::drainOutput() {
-    while((from_ipu.chcr&0x100u) && !output_.empty()) {
-        // MADR bit 31 selects the scratchpad.
-        const bool spr=from_ipu.madr&0x80000000u;
-        const auto target=spr?output_scratchpad:output_ram;
-        const std::uint32_t offset=spr?(from_ipu.madr&0x3FF0u):(from_ipu.madr&0x7FFFFFFFu);
-        if(offset%16 || offset+16>target.size())throw std::runtime_error("fromIPU DMA destination outside memory: "+hex(from_ipu.madr));
-        std::memcpy(target.data()+offset,output_.front().data(),16);
-        output_.pop_front();from_ipu.madr+=16;++output_qwords;
-        if(!--from_ipu.qwc)from_ipu.chcr&=~0x100u;
-    }
+    while((from_ipu.chcr&0x100u) && !output_.empty()) {sendQword(output_.front().data());output_.pop_front();}
+}
+
+unsigned IpuDevice::sendOutput(const std::uint8_t* qwords,unsigned count) {
+    unsigned sent=0;
+    if(output_.empty())while(sent<count && (from_ipu.chcr&0x100u))sendQword(qwords+16*sent++);
+    return sent;
 }
 
 // After a macroblock: when the next byte is zero, align and skip zero bytes up to a start code prefix
@@ -198,13 +207,12 @@ bool IpuDevice::convert(std::uint32_t value) {
         drainOutput();
         if(output_.size()>8)return false;
         if(!convert_remaining_)break;
-        while(convert_fill_<ipu_raw8_bytes) {
-            if(!input.available(8))return false;
-            convert_block_[convert_fill_++]=std::uint8_t(input.peek(8));input.skip(8);
-        }
+        convert_fill_+=input.readBytes(convert_block_.data()+convert_fill_,ipu_raw8_bytes-convert_fill_);
+        if(convert_fill_<ipu_raw8_bytes)return false;
         std::array<std::uint8_t,ipu_rgb32_bytes> pixels;
         ipuConvertMacroblock(convert_block_.data(),thresholds,pixels.data());
-        for(unsigned q=0;q<ipu_rgb32_bytes/16;++q) {
+        // Straight to the destination while fromIPU takes it, as the FIFO would pass it on; the rest waits in the FIFO.
+        for(unsigned q=sendOutput(pixels.data(),ipu_rgb32_bytes/16);q<ipu_rgb32_bytes/16;++q) {
             std::array<std::uint8_t,16> qword;std::memcpy(qword.data(),pixels.data()+q*16,16);
             output_.push_back(qword);
         }

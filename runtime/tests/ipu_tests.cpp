@@ -1,5 +1,6 @@
 #include <vector>
 #include <cstring>
+#include "ee/ipu_csc.h"
 #include "ee/ipu_device.h"
 #include "ee/ipu_vlc.h"
 #include "ee/stopped_dma_channels.h"
@@ -199,6 +200,37 @@ int main() {
             feed(16,128,128);check(!csc.busy() && csc.converted_macroblocks==2 && !(*csc.read32(0x1000B000)&0x100));
             std::uint32_t first,last;std::memcpy(&first,ram.data()+0x100,4);std::memcpy(&last,ram.data()+0x100+511*4,4);
             check(first==0x808248F5u && last==0u); // R 245, G 72, B 130, A 0x80; black below TH0 is transparent.
+        }
+    }
+    {
+        // The macroblock conversion equals the per-pixel formula (the IPU's CSC as the port defines it) for random
+        // macroblocks and every kind of threshold.
+        const auto reference=[](const std::uint8_t* raw8,std::uint32_t thresholds,std::uint8_t* rgb32) {
+            const auto component=[](int value){value=(value+1)>>1;return std::uint8_t(value<0?0:value>255?255:value);};
+            const unsigned th0=thresholds&0x1FF,th1=(thresholds>>16)&0x1FF;
+            for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x) {
+                const int luma=int(raw8[y*16+x])-16,cb=int(raw8[256+(y/2)*8+x/2])-128,cr=int(raw8[320+(y/2)*8+x/2])-128;
+                const int lum=(0x95*(luma<0?0:luma))>>6;
+                std::uint8_t* pixel=rgb32+(y*16+x)*4;
+                pixel[0]=component(lum+((0xCC*cr)>>6));
+                pixel[1]=component(lum+((-0x68*cr)>>6)+((-0x32*cb)>>6));
+                pixel[2]=component(lum+((0x102*cb)>>6));
+                pixel[3]=0x80;
+                const auto below=[&](unsigned limit){return pixel[0]<limit && pixel[1]<limit && pixel[2]<limit;};
+                if(th0 && below(th0))pixel[0]=pixel[1]=pixel[2]=pixel[3]=0;
+                else if(th1 && below(th1))pixel[3]=0x40;
+            }
+        };
+        std::uint32_t seed=12345;
+        const auto next=[&]{seed=seed*1103515245u+12345u;return std::uint8_t(seed>>16);};
+        const std::uint32_t thresholds[]{0,0x40,0x400000,0x800040,0x1FF01FF};
+        for(unsigned round=0;round<200;++round) {
+            std::uint8_t raw[384],want[1024],got[1024];
+            for(auto& b:raw)b=round<2?std::uint8_t(round*255):next();
+            for(const auto t:thresholds) {
+                reference(raw,t,want);ipuConvertMacroblock(raw,t,got);
+                check(std::memcmp(want,got,sizeof want)==0);
+            }
         }
     }
     std::printf("IPU setup register and command tests passed\n");

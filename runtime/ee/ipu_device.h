@@ -50,6 +50,9 @@ private:
     bool decoded_=false;
     bool decodeMacroblock(std::uint32_t value);
     void drainOutput();
+    // Sends quadwords to the fromIPU channel while it runs and the output FIFO is empty; returns how many it took.
+    unsigned sendOutput(const std::uint8_t* qwords,unsigned count);
+    void sendQword(const std::uint8_t* qword); // One quadword to fromIPU's destination (the channel running).
     bool findStartCode();
     // CSC state: macroblocks left, and the RAW8 bytes gathered for the current one.
     bool converting_=false;

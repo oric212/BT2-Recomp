@@ -15,10 +15,15 @@ void IpuInput::start(std::uint32_t chcr,std::span<const std::uint8_t> ram) {
 
 void IpuInput::push(const std::array<std::uint8_t,16>& qword) {
     if(fifoQwords()>=8)throw std::runtime_error("IPU input FIFO overflow");
-    queue_.push_back(qword);
+    std::memcpy(pushSlot(),qword.data(),16);
 }
 
-void IpuInput::clear(unsigned bit_pointer) {queue_.clear();bit_=bit_pointer&0x7F;held_=0;topUp();}
+void IpuInput::clear(unsigned bit_pointer) {head_=0;count_=0;bit_=bit_pointer&0x7F;held_=0;topUp();}
+
+std::uint8_t* IpuInput::pushSlot() {
+    if(count_==ring_slots)throw std::logic_error("IPU input ring full");
+    return ring_.data()+((head_+count_++)%ring_slots)*16;
+}
 
 bool IpuInput::pull() {
     if(!running())return false;
@@ -40,38 +45,45 @@ bool IpuInput::pull() {
         }
     }
     if(channel.madr%16 || channel.madr+16>ram_.size())throw std::runtime_error("toIPU DMA data outside RAM");
-    std::array<std::uint8_t,16> qword;std::memcpy(qword.data(),ram_.data()+channel.madr,16);
-    queue_.push_back(qword);channel.madr+=16;--channel.qwc;++dma_qwords;
+    std::memcpy(pushSlot(),ram_.data()+channel.madr,16);
+    channel.madr+=16;--channel.qwc;++dma_qwords;
     if(!channel.qwc && last_tag_)channel.chcr&=~0x100u;
     return true;
 }
 
-bool IpuInput::available(unsigned bits) {
+bool IpuInput::pullFor(unsigned bits) {
     while(bufferedBits()<bits)if(fifoQwords()>=8 || !pull())return false;
-    // Reading moves the quadwords that hold these bits from the FIFO into the bit buffer.
-    const unsigned needed=(bit_+bits+127)/128;
-    if(needed>held_)held_=needed<2?needed:2;
+    holdFor(bits);
     return true;
 }
 
-std::uint32_t IpuInput::peek(unsigned bits) {
-    // The bytes that hold the bits (at most five) gathered MSB first, then the bits cut out of them.
-    const unsigned first=bit_/8,offset=bit_%8,bytes=(offset+bits+7)/8;
-    std::uint64_t window=0;
-    for(unsigned n=0;n<bytes;++n) {const unsigned at=first+n;window=(window<<8)|queue_[at/16][at%16];}
-    return std::uint32_t((window>>(bytes*8-offset-bits))&((std::uint64_t(1)<<bits)-1));
-}
-
-void IpuInput::skip(unsigned bits) {
-    bit_+=bits;
-    while(bit_>=128){queue_.pop_front();bit_-=128;if(held_)--held_;}
+void IpuInput::skipQuadwords() {
+    while(bit_>=128){head_=(head_+1)%ring_slots;--count_;bit_-=128;if(held_)--held_;}
     topUp();
 }
 
-unsigned IpuInput::fifoQwords() const {return unsigned(queue_.size())-held_;}
+
 
 std::uint32_t IpuInput::bpRegister() const {
     return bit_|(fifoQwords()<<8)|(held_<<16);
+}
+
+unsigned IpuInput::readBytes(std::uint8_t* out,unsigned count) {
+    unsigned taken=0;
+    while(taken<count) {
+        if(bit_%8 || bufferedBits()<8) {
+            if(!available(8))break;
+            out[taken++]=std::uint8_t(peek(8));skip(8);
+            continue;
+        }
+        // The rest of the front quadword: its bytes are buffered, and reading the last of them holds it as reading
+        // each would.
+        const unsigned in_front=(128-bit_)/8,n=count-taken<in_front?count-taken:in_front;
+        holdFor(n*8);
+        std::memcpy(out+taken,ring_.data()+head_*16+bit_/8,n);
+        taken+=n;skip(n*8);
+    }
+    return taken;
 }
 
 bool IpuInput::takeBytes(std::uint8_t* out,unsigned count) {
