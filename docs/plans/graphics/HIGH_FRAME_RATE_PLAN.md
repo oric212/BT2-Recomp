@@ -100,3 +100,26 @@ The BT3 decompilation's port (`work/references/t3d/port/src/gs/gs_draw.c`, read 
 **The cause (2026-11-12):** the backdrop's polygons are cut at the guard band the game clips to (x 541.69 and -29.75, y -26): a corner on that edge has the same coordinate in both frames while the others move about 34 pixels. The GS packet blend paired a polygon only when all its corners moved alike (within a quarter of the limit of the first corner's move), so these polygons were refused and left at the newer frame's place, and the lava behind them showed where neither frame has it. Now a coordinate the same in both frames is not compared (`vu/gs_packet_blend.cpp`), and such a polygon moves halfway, its corners on the edge staying there (test in `vif1_blend_tests.cpp`). Measured on the run of 2026-11-11 (stage 15, both sides played): the in-between pictures' lava now lies between the two frames' (flip 944: 3,336 pixels, the frames 3,344 and 3,127; before, 1,935 pixels in neither frame); what is left in neither frame is smoke that moves between frames (tens to a few hundred pixels). Waiting for the user's look in play.
 
 **Still present for the user (2026-11-12, after the fix above).** The user reports the flicker on the destroyed Namek is still there, in a build that has the fix (the package `BT2-Recomp-e020708` and later). Open; not investigated again yet. The fix's measurement covered the lava in one run (stage 15, both sides played, flip 944): what the user still sees may be another layer or another case. Not known: what flickers now (sky, ground, lava, fighters), when (constantly, after the planet's destruction, in a super attack), with 60 fps only or also at 30, and the user's settings for it. First checks when taken up: the user's description or a picture, then the 60 fps check mode and in-between pictures on stage 15 at the user's settings (16x, HD, widescreen, light depth of field), single player against the CPU as well as both sides played.
+
+**Reproduced and narrowed (2026-12-08).** A CPU fight on stage 15 at the user's settings (`BT2_START_BATTLE=0,1,15`,
+16x, widescreen, light depth of field; also at 1x) shows it in a fast camera swing, flips 909 to 915: in the
+in-between pictures whole ground polygons come out as lava, with sharp polygon edges, where neither frame has any
+(flip 912: 4,017 pixels at 1x; `work/frames/namek60/`, `row-912.png`, `zoom-912.png`: main F, in-between, main F + 1).
+How the ground is drawn: textured pieces with an alpha test (TEST 0x507fb: texels of alpha 0x7F or more, the lava
+cracks, write alpha), then a dark layer over the whole screen with a destination alpha test (TEST 0x4000), which
+skips pixels whose alpha is set; so the patches are pixels with alpha set over whole polygons. Measured:
+- It follows the camera blend alone: blended at t = 0.9 it is 285 pixels, 0.7: 2,254, 0.3: 5,883, 0.1: 7,474
+  (check mode, t = 1: none). Near t = 0 the camera is nearly the older frame's, yet the patches are largest.
+- The stage's list data is the same in both lists apart from the camera blocks (by content, before the first
+  fighter piece: flip 912 older-only 4 unpacks, all camera blocks); its 97 copies of the camera are replaced; no
+  other projective matrix shares the camera's view axis.
+- Unchanged by: the GS packet blend off or unlimited, transforms blended only in fighter blocks, the stage's
+  per-frame lit pieces (vertex colours) taken from the older frame, and a camera blended as a camera (view turned by
+  quaternions, place and lens blended; the matrices split exactly into an orthonormal view and the same lens in both
+  frames, but for turns this small that equals the number-by-number blend). Not kept: no effect measured
+  (`work/namek60/camera_blend.*`).
+- The ground draws over a patch use the same CLUTs in all three pictures.
+Next: read the framebuffer's alpha just before the dark layer's first draw in the in-between picture and in the
+main one (a GS readback at a GIF position, as `BT2_GS_PEEK` does for the main renderer, for the second renderer), to
+see which draw sets alpha in the patch. Note for the comparison: the in-between picture of flip F draws into the
+buffer of the main dump's flip F - 1 (FRAME 0x0 at 912), so its newer frame is that one.

@@ -129,6 +129,16 @@ fps, HD outline, light depth of field).
 - **First checks when taken up:** a CPU fight with fast dashes (`BT2_START_BATTLE`) at the user's settings, pictures
   of the dash with and without 60 fps, HD textures and the HD outline (`BT2_NATIVE_PASSES=-ink-edges`); with
   60 fps, the in-between picture against its two frames; then PCSX2 with the same pack at the same moment.
+- **Not reproduced yet (2026-12-08).** The user: not only Frieza, but most visible with him. Their second picture
+  also shows the whole background in coarse square blocks (trees, path), as if a quarter-size copy of the picture
+  were drawn back unfiltered. Runs at their settings (16x, HD pack 2, widescreen, 60 fps, depth of field 25):
+  Frieza (27, 28) against Goku on stages 0 to 19 (one picture each), a CPU fight on stage 13 (Earth at night)
+  every 10 flips over 1,400 flips, and scripted dashes (X + forward, the user's; L2 + X + forward) at close range
+  and from the start distance: no blocks, no pale copy. The game's own full-screen chain is the same in every one
+  of 400 recorded flips (`BT2_GIF_DUMP`, the night CPU fight): depth to alpha, a 256 x 256 copy shrunk to 128 and
+  64, blurred and drawn back added, then a 256 x 224 copy drawn back into alpha only; all filtered (TEX1 0x60).
+  So the look needs a move or state these runs did not reach. Asked of the user: which move (a dash from far,
+  Dragon Dash, a teleport, a rush) and whether it stays with 60 fps off or the light depth of field off.
 
 ## Open: characters under water not in HD (the user, 2026-11-12)
 
