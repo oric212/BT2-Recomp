@@ -656,6 +656,17 @@ and the [performance findings](../reference/PERFORMANCE_FINDINGS.md) for what wa
   the game's thread, the GS threads' work (texture names and the renderers' intake), the game's wait for them and the
   flush.
 
+### Frame drops
+
+Every run paced by the window or the audio device ends with a frame-drop summary in its messages (`host/drop_log.h`;
+the [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D1). It says how many paced fields
+ran more than 1 ms late, how many by a whole field or more, and where: in fights (within four fields of the fight's
+frame wait), loading (disc, file and stream requests or loading waits in the field), films (video decoded) or
+elsewhere. In 60 fps fights it counts the in-between pictures shown, those not ready in time, and those ready but
+left out to keep a steady 30. It counts the pictures the graphics card took longer than a field for, and lists the ten
+worst late fields with their flip and game calls. A crash prints the same summary. A player's `user/last-run.log` holds
+it, so a report of drops comes with its numbers.
+
 ### GPU time
 
 - **`BT2_GPU_TIMESTAMPS=1`** times the renderer's work on the graphics card by stage and prints the milliseconds per
@@ -901,6 +912,16 @@ launcher). The settings are in `user/settings`, a text file with one `key = valu
 The last run's messages are in `user/last-run.log`; when a run stops by itself, the game shows its last lines. In the
 game, Escape, the PS button or both stick buttons open the in-game menu; Tab fast-forwards. For runs that should record
 a pad script, use `run_startup_probe.py --play`.
+
+**When a run stops.** The game program explains a stopped run in plain words (`host/stop_reasons.h`): a crash, a
+missing Vulkan driver or DLL, Smart App Control, a wrong disc, a folder Windows will not let it write in, and a game
+folder in OneDrive or another synced folder. A crash writes its call stack and the frame-drop summary to the
+messages and a crash dump (`crash-<date>-<time>.dmp`, the newest five kept) to the user folder; a test run writes
+dumps to `BT2_CRASH_DUMPS=<folder>` and none without it. An internal error (abort or an unhandled C++ exception) ends
+with exit code 9; the in-game menu's "Return to the title screen" uses 6. **Make a report** (launcher, Settings, Help)
+writes `user/report-<date>-<time>.txt` and shows it in Explorer: the version, Windows, the processor, memory, the
+graphics cards and drivers, Smart App Control, the folder and its drive, the settings without the online address, the
+crash dumps' names and the last 400 lines of the last run. The user's name, home folder and PC name are replaced.
 
 **Quick start.** `BT2_QUICK_START=1` (the setting "Quick start", `probe/quick_start.h`) starts at the main menu. After
 the memory card check, it presses the game's own skips, unseen and in fast forward: Start through the logos, the film

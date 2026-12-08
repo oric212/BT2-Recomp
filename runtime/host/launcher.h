@@ -7,6 +7,7 @@
 #ifdef _WIN32
 #include "host/game_folders.h"
 #include "host/menu_host.h"
+#include "host/support_report.h"
 #include <algorithm>
 #include <memory>
 #include <vector>
@@ -53,6 +54,7 @@ private:
     static constexpr const char* card_title="Memory card (slot 1)";
     Settings& settings_;std::string settings_path_;const GameFolders& folders_;MenuHost& host_;
     std::vector<std::string> discs_,cards_,images_;
+    std::string report_; // What Make a report did last.
     std::string notice_; // How the last online battle ended, shown on the online page.
 
     void changed() {if(on_change)on_change();settings_.save(settings_path_);}
@@ -100,10 +102,24 @@ private:
             host_.menu.open(menu_screens::settingsHub(host_,settings_,apply,true,[this]()->std::optional<std::string> {
                 const auto pack=folders_.texturePack();
                 return pack.empty()?std::string():utf8(std::filesystem::relative(pack,folders_.textures));
-            },[this]{return fileEntries();}));
+            },[this]{return fileEntries();},[this]{return helpEntries();}));
         },"Graphics, controls, sound, the game disc and the memory card."));
         main.entries.push_back(menuAction("Quit",[this]{result=LauncherResult::Quit;host_.finished=true;}));
         return main;
+    }
+    // Help: Make a report writes the report (host/support_report.h) and shows it in Explorer.
+    std::vector<MenuEntry> helpEntries() {
+        MenuEntry report=menuAction("Make a report",[this] {
+            try {
+                const auto root=std::filesystem::path(settings_path_).parent_path().parent_path();
+                const auto disc=folders_.disc(settings_);
+                const auto path=support_report::write(folders_.data.parent_path(),root,disc.empty()?std::string():utf8(disc.filename()));
+                report_="written: "+utf8(path.filename());
+                support_report::reveal(path);
+            } catch(const std::exception& e) {report_=e.what();}
+        },"Writes a text file with this PC's graphics card, Windows and settings and the last run's messages, then shows it.");
+        report.value=[this]{return report_;};
+        return {report};
     }
     // Game files' entries in the launcher: the disc and the card in slot 1, each a list of what the folders hold.
     std::vector<MenuEntry> fileEntries() {

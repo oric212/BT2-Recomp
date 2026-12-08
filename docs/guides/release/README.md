@@ -90,8 +90,12 @@ tested the most. The rest has been played less.
 
 If something goes wrong
 -----------------------
-The file "user\last-run.log" describes what happened. Please attach it when
-you report a problem.
+When the game stops by itself, it tells you why and what to try. To report a
+problem, open the launcher and choose Settings, Help, Make a report. It writes
+a text file in the "user" folder and shows it. Please attach that file. It
+describes your PC, your settings and the last run, and leaves out your name
+and your online address. If the game crashed, the "user" folder also holds a
+crash file (crash-....dmp). Send it only if we ask for it.
 
 If you see "This disc image is not Dragon Ball Z: Budokai Tenkaichi 2 (USA,
 SLUS-21441)", your .iso is a different version of the game, or it is

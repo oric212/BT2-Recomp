@@ -7,11 +7,14 @@
 // Both then run the runtime program (bt2-entry-probe, next to this one) as a player's run: window,
 // sound, live input, the GPU renderer, the settings file. It needs only the player's disc image.
 // When the player chooses "Quit to the launcher" in the game, the launcher comes back.
+#include "host/crash_handler.h"
 #include "host/game_folders.h"
 #include "host/launcher.h"
 #include "host/player_session.h"
+#include "host/stop_reasons.h"
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace {
@@ -101,7 +104,8 @@ DWORD runGame(const fs::path& root,const fs::path& settings_path,const Settings&
     PROCESS_INFORMATION process{};
     std::string mutable_command=command;
     if(!CreateProcessA(nullptr,mutable_command.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,root.string().c_str(),&startup,&process)) {
-        CloseHandle(out);throw std::runtime_error("The runtime program could not be started.");
+        const DWORD failure=GetLastError();
+        CloseHandle(out);throw std::runtime_error(stop_reasons::startFailure(failure)); // host/stop_reasons.h
     }
     bool handed=!launcher || !launcher->opened();
     for(;;) {
@@ -120,6 +124,14 @@ std::string lastLines(const fs::path& log,unsigned count) {
     while(std::getline(in,line))if(!line.empty() && line.rfind("[INFO]",0)!=0)lines.push_back(line.substr(0,300));
     std::string text;
     for(std::size_t n=lines.size()>count?lines.size()-count:0;n<lines.size();++n)text+=lines[n]+"\n";
+    return text;
+}
+// The runtime's messages, whole.
+std::string wholeLog(const fs::path& log) {std::ifstream in(log);return std::string(std::istreambuf_iterator<char>(in),{});}
+// Why a run stopped in plain words (host/stop_reasons.h), with a note when the game's folder is synced to a cloud.
+std::string stopExplanation(DWORD code,const fs::path& log) {
+    std::string text=stop_reasons::explain(code,wholeLog(log));
+    if(const auto notice=stop_reasons::folderNotice(utf8(programFolder()));!notice.empty())text+=(text.empty()?"":"\n\n")+notice;
     return text;
 }
 // Why an online battle ended: the runtime's "Online session: ..." stop, without its prefix; empty for other stops.
@@ -153,7 +165,17 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR arguments,int) {
             return 0;
         }
         const fs::path root=findRoot(programFolder()),user=root/"user",settings_path=user/"settings",log=user/"last-run.log";
-        fs::create_directories(user);
+        {
+            // The game writes its settings, messages and saves next to itself: a folder it may not write to (Program
+            // Files, a protected or read-only folder) is said plainly, before anything else fails on it.
+            std::error_code error;fs::create_directories(user,error);
+            const fs::path probe=user/"write-check.tmp";
+            if(error || !std::ofstream(probe))
+                throw std::runtime_error("The game cannot write to its folder ("+utf8(root)+"). Move the whole game folder to a folder of "
+                                         "your own, such as C:\\Games\\BT2 (not Program Files), and start it from there.");
+            fs::remove(probe,error);
+        }
+        crash_handler::install(user); // A crash of this program leaves a dump in user too (host/crash_handler.h).
         const GameFolders folders(programFolder());
         {
             std::error_code error;
@@ -203,6 +225,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR arguments,int) {
                 back_from_online=true;
                 if(code!=0 && code!=DWORD(PlayerSession::launcher_exit_code)) {
                     online_notice=onlineReason(log);
+                    if(online_notice.empty())online_notice=stop_reasons::explain(code,wholeLog(log)).substr(0,160);
                     if(online_notice.empty())online_notice="The game stopped: "+lastLines(log,1).substr(0,80)+" (all in user\\last-run.log)";
                     while(!online_notice.empty() && (online_notice.back()=='\n' || online_notice.back()==' '))online_notice.pop_back();
                 }
@@ -218,7 +241,8 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR arguments,int) {
             if(code!=0) {
                 const std::string last=lastLines(log,6);
                 const std::string hint=last.find("Branch target")!=std::string::npos||interpreted?"\nThe game reached code that is not translated yet. To build it in, "+discover:"";
-                MessageBoxA(nullptr,("The game stopped.\n\n"+last+hint+"\nThe full messages are in "+log.string()).c_str(),"BT2 Recomp",MB_OK|MB_ICONINFORMATION);
+                const std::string why=stopExplanation(code,log);
+                MessageBoxA(nullptr,("The game stopped.\n\n"+(why.empty()?"":why+"\n\n")+last+hint+"\nThe full messages are in "+log.string()).c_str(),"BT2 Recomp",MB_OK|MB_ICONINFORMATION);
             } else if(interpreted) {
                 MessageBoxA(nullptr,("The game ran "+std::to_string(interpreted)+" place(s) of code that is not translated yet, more slowly than the rest.\nTo build it in, "+discover).c_str(),"BT2 Recomp",MB_OK|MB_ICONINFORMATION);
             }

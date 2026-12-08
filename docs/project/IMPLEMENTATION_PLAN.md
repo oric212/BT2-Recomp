@@ -48,6 +48,7 @@ Next, in order:
 3. **Online, left for later** ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md)): the Dragon Rush's prompts; lock-on in play.
 4. **Later features:** textures the HD pack lacks upscaled by the port ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the exhaustive battle sweep.
 5. **The user's decisions:** a matchmaking server, rollback, publishing releases ([release plan](../plans/launcher/RELEASE_PLAN.md)).
+6. **In progress since 2026-12-08** (step 1 built: crash reports, Make a report, plain stop reasons, the frame-drop log; next D2, a run of the user's play): fewer issues and better speed, adapted from the Armada port and the Linux fork: crash reports, start-up checks, frame drops at 60 and 30 fps, the Linux fork in parts, the in-between pictures' cost ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)).
 
 ## Working method
 

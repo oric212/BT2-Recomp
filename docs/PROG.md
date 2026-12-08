@@ -71,6 +71,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-08: crash reports and a frame-drop log.** When the game stops by itself, it now says why in plain words:
+  a crash, a missing graphics driver, Smart App Control, a wrong disc, a folder it cannot write in. A crash leaves its
+  details and a small crash file in the user folder. The launcher's Settings, Help, **Make a report** writes one text
+  file to attach to a report, without the player's name or online address. Every run's log now ends with a count of
+  the frame drops and where they happened, the first step toward fixing the drops at 60 and 30 fps
+  ([plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)).
 - **2026-11-28: the game starts without a sound device.** A player's game closed at once with code 1
   ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5)). Windows reported no playback device, and the game
   refused to start without one. It now runs without sound and writes "Sound off" and the reason in its log. The same
@@ -87,7 +93,7 @@ film decoder's rounding.
   **Quick start**, which goes straight to the main menu with your save loaded.
 - **2026-11-12 and 13: the fight compared with PCSX2.** The fight's logic and graphics match. Four translation
   faults were fixed, and after three fixes the services' answers match from boot to the title demo.
-- Older entries: [November](progress/2026-11.md), [October](progress/2026-10.md).
+- Older entries: [December](progress/2026-12.md), [November](progress/2026-11.md), [October](progress/2026-10.md).
 
 ## Open reports
 

@@ -316,9 +316,11 @@ inline MenuScreen controls(MenuHost& host,Settings& s,std::function<void()> chan
     return screen;
 }
 // The settings' groups. `cards`: drawn as a row of cards in the first screen's look (the launcher); the in-game menu
-// lists them over the game. `files`: the launcher's disc and card entries for Game files.
+// lists them over the game. `files`: the launcher's disc and card entries for Game files. `help`: the launcher's Help
+// entries (Make a report); without them there is no Help card.
 inline MenuScreen settingsHub(MenuHost& host,Settings& s,std::function<void()> changed,bool cards,
-                              std::function<std::optional<std::string>()> pack={},std::function<std::vector<MenuEntry>()> files={}) {
+                              std::function<std::optional<std::string>()> pack={},std::function<std::vector<MenuEntry>()> files={},
+                              std::function<std::vector<MenuEntry>()> help={}) {
     MenuScreen screen;screen.title="Settings";
     if(cards) {screen.first_look=true;screen.status=[]{return std::string("Settings");};}
     const auto group=[&](const char* label,const char* text,std::function<void()> open,const char* note) {
@@ -331,6 +333,9 @@ inline MenuScreen settingsHub(MenuHost& host,Settings& s,std::function<void()> c
     group("Sound","Volumes",[&host,&s,changed]{host.menu.open(sound(s,changed));},"Master, music and effects volume.");
     group("Game files","Disc, memory card\nLoading",[&host,&s,changed,files]{host.menu.open(gameFiles(s,changed,files?files():std::vector<MenuEntry>{}));},
           "The game disc, the memory card in slot 1, fast loading.");
+    if(help)group("Help","Make a report",[&host,help] {
+        MenuScreen page;page.title="Help";page.entries=help();host.menu.open(std::move(page));
+    },"A report on this PC and the last run, to attach when you ask for help.");
     return screen;
 }
 }

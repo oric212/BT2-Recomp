@@ -62,6 +62,18 @@ int main() {
         if(!by_deadline)std::cerr<<late<<'\n';
         check(by_deadline,"shown by the deadline");
     }
+    // A field that runs past its deadline says by how much (the drop log, host/drop_log.h); the next starts on time.
+    {
+        FramePacer late;
+        late.fieldStarted();late.wait();
+        late.fieldStarted();
+        check(late.fieldLateMs()==0,"a new field is not late");
+        std::this_thread::sleep_for(std::chrono::milliseconds(25)); // Past the field's 16.7 ms.
+        late.wait();
+        check(late.fieldLateMs()>5 && late.late_fields==1,"a late field's lateness");
+        late.fieldStarted();
+        check(late.fieldLateMs()==0,"lateness belongs to its field");
+    }
     // Fast forward waits for nothing.
     pacer.free_run=true;pacer.fieldStarted();
     const auto start=FramePacer::Clock::now();

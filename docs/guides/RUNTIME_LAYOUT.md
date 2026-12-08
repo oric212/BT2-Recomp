@@ -181,6 +181,18 @@ services answer the game's requests directly ([native services plan](../plans/io
 - `power_throttling.h`, `thread_priority.h`: keep Windows from slowing the game's threads.
 - `thread_time.h`: a thread's processor time, to tell its work from its waits.
 - `sample_profiler.h`: the sampling profiler.
+- `drop_log.h`: the frame-drop log, which counts the paced fields that ran late (in fights, loading, films or
+  elsewhere), the 60 fps in-between pictures and the graphics card's slow pictures, and prints a summary at the end
+  of a run.
+
+**When something goes wrong.**
+
+- `crash_handler.h`: on a crash, writes what happened, the call stack and the frame-drop summary to the run's
+  messages and a small crash dump to the user folder (the newest five are kept).
+- `stop_reasons.h`: the plain explanations the player's programs show when a run stops (a crash, a missing driver,
+  Smart App Control, a wrong disc), and the exit code of an internal error.
+- `support_report.h`: "Make a report" in the launcher (Settings, Help): one text file about the PC, the settings and
+  the last run, with the user's name and the online address left out.
 
 **The player's side.**
 

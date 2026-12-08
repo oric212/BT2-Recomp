@@ -1,10 +1,12 @@
 # Resume handoff
 
-Updated: 2026-11-28. Finished work: [November history](2026-11.md).
+Updated: 2026-12-08. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-11-28): **the game starts without a sound device** ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5): with no playback device the run goes on in silence and logs "Sound off"; the HD textures named in the report were not the cause) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
+No pass is open. Last done (2026-12-08): the [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)'s step 1: **crash reports** (`host/crash_handler.h`: reason, call stack, drop summary, a minidump in the user folder; internal errors exit with 9, the title return moved from 3 to 6 because abort() also gives 3), **plain stop reasons** (`host/stop_reasons.h`), **Make a report** (launcher, Settings, Help; `host/support_report.h`) and the **frame-drop log** (`host/drop_log.h`, a summary at the end of every paced run). Checked: the new tests; a 1,500-flip 60 fps CPU fight in the window (1,460 in-between pictures shown, none left out; 5 late fields, all at the fight's loading, the worst 105 ms); the gate ([December history](2026-12.md)). Next: D2, one run of the user's own play with the drop summary.
+
+Before it (2026-11-28): **the game starts without a sound device** ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5): with no playback device the run goes on in silence and logs "Sound off"; the HD textures named in the report were not the cause) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
 
 Before it (2026-11-17): **the guides rewritten for readers** (the player's guide, online, building) and a new **saves guide** (`docs/guides/release/SAVES.md`, packaged as `SAVES.txt` from the next release) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
 
@@ -36,6 +38,7 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 
 ## Waiting for the user
 
+- **Frame drops (2026-12-08):** where they saw drops at 60 and 30 fps (fights, story, menus; which stage; fullscreen or a window), then one run of their play: its `user\last-run.log` ends with the drop summary (plan step D2). Also their try of Settings, Help, Make a report.
 - **Controllers (2026-11-16):** a DualShock 4 (USB and Bluetooth) and an 8BitDo in D-input mode tried in play: the buttons where expected (face buttons by position: bottom is Cross), the sticks and d-pad; the DualSense and Xbox pads as before; two pads for 1P vs 2P.
 - **Release v0.2 (2026-11-16):** players' reports; whether the fights' shouts (not checked: effects or streams) sit right against the voices.
 - **Quick start (2026-11-13):** their try of the setting (Settings, Game files): the black screen while the logos and film pass, the time to the main menu, their save loaded; on a new card the save created.

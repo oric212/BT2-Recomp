@@ -1,0 +1,114 @@
+// Frame drops in a paced run (docs/plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md, D1). The run is held at the
+// game's field rate by the frame pacer; a field that reaches its deadline late shows its picture late, which a
+// display with a fixed refresh shows as a repeated picture. Each such field is kept with what it was doing (a
+// fight, a load, a film or something else) and how much game code it ran; for 60 fps fights, what became of
+// each fight frame's in-between picture; and how many pictures took the graphics card longer than a field. The
+// runtime ends every paced run with summary() in its messages (user/last-run.log for a player).
+// Fed from the game's thread (fields, in-between pictures) and the presenter's thread (pictures): guarded.
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <mutex>
+#include <string>
+#include <vector>
+
+class DropLog {
+public:
+    static constexpr double late_ms=1.0;               // Past its deadline by more: the field's picture can miss a refresh.
+    static constexpr double field_ms=1001.0/60.0;      // A whole field (59.94 a second).
+    static constexpr std::size_t worst_kept=10;
+    enum class Context : std::uint8_t {Fight,Loading,Film,Other,Count};
+    struct Field {
+        std::uint64_t field=0;   // The field's number (as pad scripts count).
+        unsigned flip=0;         // Display flips so far.
+        double late_ms=0;        // How far past its deadline the field was when it waited (0: on time).
+        std::uint64_t calls=0;   // Game function calls in the field.
+        bool fight=false;        // A fight frame waited for its step within the last few fields.
+        bool loading=false;      // The field read the disc, asked for a file or waited at a load.
+        bool film=false;         // The video decoder decoded pictures in it.
+    };
+    // A 60 fps fight frame's in-between picture: shown; still being drawn at its deadline; ready but left out
+    // because recent ones were not (the cadence stays at 30 until they keep up again).
+    enum class InBetween : std::uint8_t {Shown,NotReady,LeftOut,Count};
+
+    static Context context(const Field& f) {
+        return f.film?Context::Film:f.loading?Context::Loading:f.fight?Context::Fight:Context::Other;
+    }
+    static const char* name(Context c) {
+        static constexpr const char* names[]{"fight","loading","film","other"};
+        return names[std::size_t(c)];
+    }
+
+    // A paced field (fields run free, as in fast forward, are not given).
+    void field(const Field& f) {
+        std::lock_guard hold(lock_);
+        const auto c=std::size_t(context(f));
+        ++fields_[c];
+        if(f.late_ms<=late_ms)return;
+        ++late_[c];
+        if(f.late_ms>=field_ms)++whole_[c];
+        worst_.push_back(f);
+        std::sort(worst_.begin(),worst_.end(),[](const Field& a,const Field& b){return a.late_ms>b.late_ms;});
+        if(worst_.size()>worst_kept)worst_.pop_back();
+    }
+    void inBetween(InBetween outcome) {std::lock_guard hold(lock_);++in_between_[std::size_t(outcome)];}
+    // A picture presented: how long its GPU work took from when the presenter took it.
+    void picture(double gpu_ms) {
+        std::lock_guard hold(lock_);
+        ++pictures_;
+        if(gpu_ms>field_ms)++slow_pictures_;
+        slowest_picture_ms_=std::max(slowest_picture_ms_,gpu_ms);
+    }
+    std::uint64_t pacedFields() const {std::lock_guard hold(lock_);std::uint64_t n=0;for(const auto f:fields_)n+=f;return n;}
+    std::uint64_t lateFields() const {std::lock_guard hold(lock_);std::uint64_t n=0;for(const auto f:late_)n+=f;return n;}
+
+    // Plain lines for the run's messages: drops a minute by context, the 60 fps pictures, the slow pictures,
+    // and the worst fields. Empty when nothing was paced.
+    std::string summary() const {
+        std::lock_guard hold(lock_);
+        std::uint64_t fields=0,late=0,whole=0;
+        for(std::size_t c=0;c<fields_.size();++c) {fields+=fields_[c];late+=late_[c];whole+=whole_[c];}
+        if(!fields)return {};
+        const double minutes=double(fields)*field_ms/60000.0;
+        std::string text;char line[200];
+        std::snprintf(line,sizeof line,"Frame drops: %llu of %llu paced fields late by over %.0f ms (%.1f a minute), %llu of them by a whole field or more",
+                      static_cast<unsigned long long>(late),static_cast<unsigned long long>(fields),late_ms,minutes>0?double(late)/minutes:0.0,
+                      static_cast<unsigned long long>(whole));
+        text+=line;
+        for(std::size_t c=0;c<fields_.size();++c) {
+            if(!fields_[c])continue;
+            std::snprintf(line,sizeof line,"%s %s %llu of %llu",c?";":":",name(Context(c)),static_cast<unsigned long long>(late_[c]),static_cast<unsigned long long>(fields_[c]));
+            text+=line;
+        }
+        text+=".\n";
+        const auto shown=in_between_[0],not_ready=in_between_[1],left_out=in_between_[2];
+        if(shown+not_ready+left_out) {
+            std::snprintf(line,sizeof line,"Frame drops, 60 fps fights: %llu in-between pictures shown, %llu not ready in time, %llu ready but left out to keep a steady 30.\n",
+                          static_cast<unsigned long long>(shown),static_cast<unsigned long long>(not_ready),static_cast<unsigned long long>(left_out));
+            text+=line;
+        }
+        if(pictures_) {
+            std::snprintf(line,sizeof line,"Frame drops, graphics card: %llu of %llu pictures took it longer than a field (the slowest %.1f ms).\n",
+                          static_cast<unsigned long long>(slow_pictures_),static_cast<unsigned long long>(pictures_),slowest_picture_ms_);
+            text+=line;
+        }
+        for(const auto& f:worst_) {
+            std::snprintf(line,sizeof line,"Frame drops, worst: field %llu (flip %u, %s, %llu game calls) %.1f ms late.\n",
+                          static_cast<unsigned long long>(f.field),f.flip,name(context(f)),static_cast<unsigned long long>(f.calls),f.late_ms);
+            text+=line;
+        }
+        return text;
+    }
+
+private:
+    mutable std::mutex lock_;
+    std::array<std::uint64_t,std::size_t(Context::Count)> fields_{},late_{},whole_{};
+    std::array<std::uint64_t,std::size_t(InBetween::Count)> in_between_{};
+    std::uint64_t pictures_=0,slow_pictures_=0;double slowest_picture_ms_=0;
+    std::vector<Field> worst_;
+};
+
+// The run's one log: the game's thread, the 60 fps path and the presenter feed it.
+inline DropLog drop_log;

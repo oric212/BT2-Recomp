@@ -11,6 +11,8 @@
 #include "online_session.h"
 #include "quick_start.h"
 #include "host/audio_device.h"
+#include "host/crash_handler.h"
+#include "host/drop_log.h"
 #include "host/early_picture.h"
 #include "host/frame_pacer.h"
 #include "host/host_input.h"
@@ -82,6 +84,7 @@ inline std::chrono::steady_clock::duration partnerReadyAfterFlip() {
 }
 unsigned fight_waits = 0;
 bool counting = false;
+std::uint64_t last_fight_field = 0; // The field in which a fight frame last waited for its step (the drop log's context).
 }
 
 // "Low input lag" (BT2_LOW_INPUT_LAG=1, the setting; host/early_picture.h): the picture after a flip goes out at the end
@@ -98,6 +101,10 @@ int main(int argc, char** argv) {
     for (const int kind : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {_CrtSetReportMode(kind, _CRTDBG_MODE_FILE);_CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);}
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
+    // A crash says where in the run's messages and leaves a dump (host/crash_handler.h): a player's run in their user
+    // folder (beside the settings file), other runs where BT2_CRASH_DUMPS names.
+    if (const char* settings = std::getenv("BT2_PLAYER_SETTINGS")) crash_handler::install(std::filesystem::path(settings).parent_path(), [] {return drop_log.summary();});
+    else if (const char* dumps = std::getenv("BT2_CRASH_DUMPS")) crash_handler::install(dumps, [] {return drop_log.summary();});
     stopPowerThrottling();
     try {
         prepareOnlineSession(); // BT2_NET: before anything reads the switches a session sets.
@@ -187,6 +194,11 @@ int main(int argc, char** argv) {
         // BT2_MASTER_VOLUME=<percent> (tool runs): the mix's volume, as the setting (0: the device paces the run in silence).
         if (const char* volume = std::getenv("BT2_MASTER_VOLUME")) runtime.audio_mixer.master_percent = static_cast<unsigned>(std::stoul(volume));
         if (viewer_mode || speaker.device) pacer = std::make_unique<FramePacer>();
+        // The frame-drop log (host/drop_log.h): every paced field's lateness with what it was doing, summed up at the
+        // run's end in its messages (a player's user/last-run.log).
+        static struct DropSummary {
+            ~DropSummary() {const auto text = drop_log.summary();if (!text.empty()) std::cerr << text << std::flush;}
+        } drop_summary;
         // BT2_FAST_FORWARD: the whole run in fast forward, as when its key is held (to measure it).
         if (pacer && std::getenv("BT2_FAST_FORWARD")) pacer->free_run = true;
         // BT2_FAST_LOADING=1 (the setting "Fast loading"): silent loading waits run free (host/loading_skip.h).
@@ -211,6 +223,16 @@ int main(int argc, char** argv) {
                     if (sixty_fps::field_picture) sixty_fps::field_picture(); // An in-between picture, at this field's deadline.
                     if (low_lag::field_picture) low_lag::field_picture(); // The next picture, when this field flipped.
                     pacer->wait(); // The field that ends here (with low input lag also a field that flipped).
+                    // The drop log: this field, unless it ran free (fast forward, fast loading, quick start).
+                    static std::uint64_t calls_before = 0, loads_before = 0, macroblocks_before = 0;
+                    const std::uint64_t loads = std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls + runtime.cri_stream_transfers
+                                                + runtime.load_poll_idles + runtime.file_load_idles + runtime.asset_poll_idles;
+                    const std::uint64_t field = runtime.vblank_deliveries;
+                    if (!pacer->freeRun())
+                        drop_log.field({field, unsigned(runtime.gs_display_flips), pacer->fieldLateMs(), std::uint32_t(runtime.guest_calls - std::uint32_t(calls_before)),
+                                        sixty_fps::last_fight_field && field <= sixty_fps::last_fight_field + 4, loads != loads_before,
+                                        runtime.ipu.macroblocks != macroblocks_before});
+                    calls_before = runtime.guest_calls;loads_before = loads;macroblocks_before = runtime.ipu.macroblocks;
                     // A queue above its target means the fields come faster than the device plays them: lengthen the period a little.
                     const double excess = speaker.device ? (double(speaker.device->queuedFrames()) - AudioMixer::rate / 20) / AudioMixer::rate : 0;
                     pacer->fieldStarted(1.0 + excess * 0.1);
@@ -586,6 +608,7 @@ int main(int argc, char** argv) {
             static std::unique_ptr<InBetweenFrames> in_between;
             // The worker's frame started at the field `in_between_vblank` (after flip `in_between_flip`).
             static bool in_between_started = false;static std::uint64_t in_between_vblank = 0;static unsigned in_between_flip = 0;
+            static bool in_between_fight = false; // The frame started was a fight frame: an in-between picture is due (the drop log).
             // Delayed fights (BT2_SIXTY_FPS_DELAY=1; off by default since 2026-11-02, when in-between pictures became cheap
             // enough to be ready in the flip's own field: 26.5 against 49.2 ms flip to screen, the same pictures shown):
             // in a fight every picture is shown a field later, the flip's own at the next field and, at the flip's
@@ -647,6 +670,8 @@ int main(int argc, char** argv) {
                     const bool ready = in_between->ready(), late = !ready && in_between->busy();
                     if (late) ++in_between->late;
                     sixty_fps::keeping_up = in_between->keepsUp(late);
+                    if (in_between_fight && (ready || late))
+                        drop_log.inBetween(late ? DropLog::InBetween::NotReady : sixty_fps::keeping_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
                     if (!ready || !sixty_fps::keeping_up) return; // None, or they have not been keeping up: a steady 30.
                     if (direct) {
                         sixty_fps::notePartnerReady(in_between->readyAt());
@@ -761,7 +786,8 @@ int main(int argc, char** argv) {
                         try {
                             // A free run (fast forward, fast loading) shows no in-between pictures: its frames are handed on as
                             // other frames, replayed for the renderer's state without a picture drawn.
-                            in_between->start(sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun()), runtime.vif1, display, runtime.gs_crt_request[1], flip, flip % GpuGsBackend::kept_slots);
+                            in_between_fight = sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun());
+                            in_between->start(in_between_fight, runtime.vif1, display, runtime.gs_crt_request[1], flip, flip % GpuGsBackend::kept_slots);
                             in_between_started = true;in_between_vblank = runtime.vblank_deliveries;in_between_flip = flip;
                             sixty_fps::job_flip[in_between->lastJob() % sixty_fps::job_flip.size()] = flip;
                         } catch (const std::exception& e) {stop_in_between(e);}
@@ -876,7 +902,9 @@ int main(int argc, char** argv) {
                         const auto job = in_between->lastJob();
                         const bool ready = in_between->readyFor(job), late = !ready && in_between->busy();
                         if (late) ++in_between->late;
-                        if (in_between->keepsUp(late) && ready) {
+                        const bool keeps_up = in_between->keepsUp(late);
+                        if (ready || late) drop_log.inBetween(late ? DropLog::InBetween::NotReady : keeps_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
+                        if (keeps_up && ready) {
                             const auto size = in_between->pictureSizeFor(job);
                             gpu_mirror.showHeld(&in_between->renderer(), int(job % GpuGsBackend::held_slots));
                             viewer.presentRenderer(size.first, size.second, flip);
@@ -1069,13 +1097,14 @@ int main(int argc, char** argv) {
         // BT2_FIGHT_UNCAPPED=<flip>: from that flip on (0: from the start).
         // The 60 fps pictures count the same wait: a frame that waited is a fight frame.
         const char* uncapped = std::getenv("BT2_FIGHT_UNCAPPED");
-        if (uncapped || sixty_fps::counting) {
+        // Paced runs count it too: the drop log tells fight fields from others (the wait itself is unchanged).
+        if (uncapped || sixty_fps::counting || pacer) {
             if (uncapped && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_FIGHT_UNCAPPED is for tool runs, not a player's session");
             static PS2Runtime::RecompiledFunction original_wait = nullptr;
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));
             original_wait = runtime.replaceFunction(0x28C790, [](std::uint8_t* rdram, R5900Context* context, PS2Runtime* base) {
                 auto* ee = static_cast<EeRuntime*>(base);
-                ++sixty_fps::fight_waits;
+                ++sixty_fps::fight_waits;sixty_fps::last_fight_field = ee->vblank_deliveries;
                 if (ee->gs_display_flips >= from_flip) ee->timer1.writeCount(0x190);
                 original_wait(rdram, context, base);
             });

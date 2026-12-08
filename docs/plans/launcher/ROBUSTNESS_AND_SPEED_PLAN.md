@@ -1,0 +1,229 @@
+# Fewer issues and better speed: what to adapt from the Armada port and the Linux fork
+
+Asked by the user on 2026-12-08: study the Transformers (Armada) PS2 port, make a plan to adapt what it does so that
+this port performs better and has fewer issues, and check the Linux fork of this repository.
+
+## Status
+
+The user gave the go for step 1 on 2026-12-08 ("Yes, start them"). Built on 2026-12-08:
+
+- **R1:** `runtime/host/crash_handler.h`. An unhandled exception, an abort or an unhandled C++ exception on any
+  thread writes the reason, the call stack (module and offset) and the frame-drop summary to the run's messages and a
+  minidump to the user folder (the newest five kept). An internal error ends with code 9; the in-game menu's return
+  to the title moved from code 3 to 6, because abort() also ends with 3 and would have restarted the game silently.
+  Tested in a child process (an access violation and an exception on another thread).
+- **R2:** "Make a report" in the launcher (Settings, Help; `runtime/host/support_report.h`). One text file instead of
+  a zip, so it can be pasted into an issue; the crash dumps are named in it but not included, because they hold
+  pieces of the game's memory. Tested: the redaction, the online address left out, the log's last 400 lines.
+- **R3:** `runtime/host/stop_reasons.h` and the game program. The runtime's own failures (no Vulkan loader, no usable
+  Vulkan device, missing paraLLEl-GS features, a wrong or unreadable disc), crash codes, missing DLLs and Smart App
+  Control are explained in plain words when the run stops; a failed start of the runtime names the Windows error; a
+  user folder that cannot be written stops before the launcher; a synced folder adds a note. The Vulkan checks are
+  read from the runtime's messages, not a separate check before the start.
+- **D1:** `runtime/host/drop_log.h`, fed by the pacer, the 60 fps picture path and the presenter. Every paced run's
+  messages end with the summary ([tools guide](../../guides/TOOLS.md#frame-drops)).
+
+Next: D2, one run of the user's play with the drop summary.
+
+## Sources
+
+- **The Armada port**, [kayliox/transformers-armada-recomp](https://github.com/kayliox/transformers-armada-recomp).
+  It was read at commit `7005ef9` (v1.0.7, 2026-12-08): its documents, build scripts, setup program, PS2Recomp patches,
+  renderer and the port's own modules. It is GPL-3.0. As with every reference, we take behaviour and ideas, never
+  code (AGENTS.md).
+- **The Linux fork**, [nicolasgabrielli/BT2-Recomp-Linux](https://github.com/nicolasgabrielli/BT2-Recomp-Linux). It
+  was read at commit `b97e7fe`. It branches from our `f04a804` (the current `master`) and adds 53 commits: 202 files,
+  about 20,500 lines added.
+
+## What this port already does better, and keeps
+
+- **No build on the player's PC.** Armada compiles the game on every player's PC. That needs Git, Python and Visual
+  Studio, about 13 GB, and 15 to 25 minutes. Its [build robustness page](https://github.com/kayliox/transformers-armada-recomp/blob/master/docs/BUILD_ROBUSTNESS.md)
+  lists about 25 kinds of install failure, most from the player's toolchain. Our release ships the compiled program
+  ([release plan](RELEASE_PLAN.md), decided 2026-11-04), so that whole class of failure does not exist here. That
+  decision stands. Armada builds on the player's PC because it holds that the game's compiled code may not be
+  shared. Our release model differs on this point, and the user decided it with that known.
+- **Checked against the original.** Our PCSX2 comparison checks memory, services, VU1 and GS memory byte for byte.
+  Armada checks its native code against its own emulated path, never against the console.
+- **The game thread is not the bottleneck.** It uses about 0.7 ms of a 16.7 ms field
+  ([performance findings](../../reference/PERFORMANCE_FINDINGS.md)). Most of Armada's speed work went into its
+  game thread and into emulated VU1. Our limits are the in-between pictures at 60 fps and the hitches at screen
+  changes.
+
+## The Linux fork
+
+**What it holds:**
+
+- **A Linux host layer.** SDL3 provides the window, input and sound; FreeType draws the menus' text. The EE's
+  fibers are replaced by `ucontext`. GCC and Clang get flags that keep MSVC's arithmetic (`-ffp-contract=off`,
+  `-fwrapv`, `-fno-strict-aliasing`, `-frounding-math` where the rounding mode changes). The fork reports that the
+  gate's battle run on Linux matches Windows' hash `aeff76be1011da3b`. That would close
+  [issue 2](https://github.com/oric212/BT2-Recomp/issues/2) ("No Linux build").
+- **A signed updater** (Linux only). It asks GitHub for the newest release, checks the archive's Ed25519 signature
+  with Monocypher against a key compiled into the program, swaps the program's files, keeps the old ones as `.old`,
+  and never touches saves, settings or the disc.
+- **Smooth-motion work on paraLLEl-GS.**
+  - One in-between picture in flight on the GPU.
+  - Half-size state copies.
+  - A governor that steps the picture rate down and back up and watches video memory.
+  - Granite frees finished frame contexts at once.
+  - Its record: video memory at 4x and 240 went from 14.4 GB to 3.4 GB.
+  - In-between pictures in every 3D scene, not only fights.
+  - Fights at 120 and 240 pictures a second.
+- **Picture settings:**
+  - 8x (64 samples per pixel; AMD cards only)
+  - a "Fine" outline
+  - an Effects tab (outline, distance blur, glare, depth tint)
+  - "Smooth 2D art" (2D textures upscaled on the GPU)
+  - the HUD and menus kept in proportion on wide screens
+  - the display's own aspect ratio
+  - the in-game menu drawn over the running game
+  - settings that apply while the game runs
+- **Stopped work.** A native GS renderer (stage 2: a GS front end and frame record behind `BT2_GS_DRAW_LIST`) was
+  stopped by the fork's user on 2026-12-06.
+
+**What is not verified:**
+
+- **The Windows build.** The fork says the Windows build of its shared changes was not made: there was no Windows
+  PC.
+- **The gate's comparisons.** The 31 PCSX2 comparisons were not run there: the captures are only on this PC.
+- **The new settings in play.** Several of the new picture settings were not yet seen by its user in play.
+- **Online between Linux and Windows.** It does not connect: each side hashes its program and refuses a different
+  build.
+
+**What conflicts with this project's rules:**
+
+- **Defaults.** "Smooth 2D art" and "HUD in proportion" were made on by default. The implementation plan says
+  enhancements are off by default.
+- **Display-only work.** Picture work that does not touch the game's logic is safe under the rule that fights stay
+  exact. It is still checked with the gate's battle hash and the 60 fps check mode, as the fork did.
+
+**Recommendation.** Bring the fork in as a branch, not by merging `master` in one step, and take it in four parts.
+A merge keeps the fork's author on each commit, which GPL-3.0 and fairness both want. After each part, build Debug
+and Release on Windows and run the full gate.
+
+1. **The Linux host layer and the GCC/Clang flags** (closes issue 2). Check that Windows builds, that the gate
+   passes with the same battle hash, and that the generated code still matches Windows on Linux.
+2. **The smooth-motion fixes that apply to 60 fps fights on Windows.** Measure them at the user's settings against
+   the record: an in-between picture takes 11 to 12 ms, and 98% are shown.
+3. **The signed updater, extended to Windows** (R8 below).
+4. **The picture settings, one at a time, each off by default**, after the user has looked at each.
+
+Left out unless the user asks: the stopped native renderer, and 8x (AMD only, five times the cost of 4x, fights
+at 30).
+
+## Fewer issues
+
+What players hit today: a start that closed with code 1 and nothing else to go on
+([issue 5](https://github.com/oric212/BT2-Recomp/issues/5)), graphics faults that depend on the card (the RX 9070 XT's
+stripes, [GPU compatibility](../graphics/GPU_COMPATIBILITY.md)), and reports that cannot be reproduced ("Press O to
+recover", Namek's flicker, the one-off texture glitch). The runtime has no crash handler and no handling of a lost
+Vulkan device. A search of `runtime/` finds no `SetUnhandledExceptionFilter`, `MiniDumpWriteDump` or
+`VK_ERROR_DEVICE_LOST`.
+
+| # | Adapted from | What this port gets | How it is checked |
+|---|---|---|---|
+| R1 | Armada's crash dumps in its report | **A crash handler.** An unhandled exception writes a minidump and the reason next to `user/last-run.log`. A failed check at a boundary ends with a named exit code. The launcher then says, in plain words, that the game stopped, why if it is known, and where the files are. | A unit test raises an access violation in a child process: the dump is written, the code is named, and the launcher's message is shown. |
+| R2 | Armada's F1 > About > "Make a report" | **"Make a report" in the launcher.** One zip with: the version and commit; Windows, the processor and memory; the GPU, its driver and its Vulkan device and features; the settings; the last runs' logs and dumps. It never holds saves, the disc or anything read from it. The user name and PC name are taken out. | A test checks the zip's contents and the redaction. |
+| R3 | Armada's preflight checks | **Checks at the first start, with the fix in plain words:** no Vulkan device, or one without the features paraLLEl-GS needs (named, not a black window); a game folder that cannot be written to; a cloud-synced folder (warned); Smart App Control or an antivirus refusing the unsigned program (recognised by its exit code); a wrong disc (as today). | Unit tests with simulated answers. A start on a PC without Vulkan stops at the check, and the check names the cause. |
+| R4 | Armada's lost-device recovery | **A lost graphics device.** When the GPU stops responding (`VK_ERROR_DEVICE_LOST`), the run ends with a named code and a report. The launcher says the graphics driver restarted, suggests lower settings after a second time, and offers to start again. The memory card is the save: no save states (the user's decision, [launcher plan](LAUNCHER_PLAN.md)). | A test hook simulates the loss in a headless run: the code, the report and the launcher's page. |
+| R5 | Armada's stall watchdog | **A stall watchdog.** If the game thread does not flip for several seconds outside a loading screen, every thread's call stack is written with the symbols and the run stops with a named code, instead of hanging. | A test stalls a child run on purpose. |
+| R6 | Armada's flight recorder | **A record of the last 20 seconds of play,** kept in memory: each flip's time, the GPU time, the screen, the pad words and the 60 fps decisions. It is written with a crash, a stall, or on a hotkey, and goes into the report. | A unit test of the ring and its file. |
+| R7 | (this port's own strength) | **Replays of a player's session.** The game is paced by fields, and the gate's pad scripts already count fields. A recorded session's pad words, card and settings could be played back by the probe, so that a player's report runs here frame for frame. First check whether a live session replays to the same battle hash. If it does not, the plan stops at R6. | Record a fight live, replay it headless, compare the battle hash. |
+| R8 | the fork's updater, Armada's update with resume | **A signed updater on Windows,** from the fork's code. A running program cannot replace itself on Windows, so the launcher renames its files and swaps them before it starts the game. "What's new" comes from the release notes. Saves, settings and texture packs are never touched. Signing needs a key that only the publisher holds. | The fork's `release_check_tests`, `updater_tests`, and a swap test on Windows. |
+| R9 | Armada's laptop defaults and settings migration | **Safer settings.** A version number in the settings file, with each format change migrated and tested. On integrated graphics, or a card under a set amount of video memory, the first start picks 1x and leaves HD off. A launcher button starts with every enhancement off, to test whether a problem comes from a setting. | Tests of the settings migration, and of the first start on a simulated integrated GPU. |
+| R10 | Armada's CI | **CI on GitHub.** Without a disc it can still build the runtime, the launcher and the tests that do not need generated code, and run the Python suites and `test_package.py`, on Windows (and on Linux after part 1 of the fork). This catches toolchain breaks before a release. | The first green run. Making the workflow public is the user's call. |
+| R11 | Armada's release checks | **A scripted release smoke test.** `package.py`, then a start from a clean folder outside the repository with only the package and a disc image, 40 seconds, and the log checked for errors. Today this is done by hand. | The script runs against v0.2's package. |
+
+## Better speed
+
+| # | Adapted from | What | Evidence and check |
+|---|---|---|---|
+| P1 | the Linux fork | **The smooth-motion fixes** (fork part 2): one picture in flight, half-size state copies, a governor that steps back up and watches video memory, Granite's contexts freed at once. | The record at the user's settings: an in-between picture takes 11 to 12 ms, 98% are shown, and the flip waits about 15.6 ms for the presenter ([performance findings](../../reference/PERFORMANCE_FINDINGS.md)). Measured before and after on Windows in a fullscreen fight, Release. Checked with the 60 fps check mode and the gate's battle hash. |
+| P2 | Armada's "run only what changed" (VU1 batches) and the fork's notes on the Tenkaichi 3 port | **A shorter in-between picture.** Do not run VU1 again for batches whose input did not change between the two frames; reuse their output. VIF1 and VU1 take about 3 ms of each in-between picture. | Count the unchanged batches in a fight first (a new counter in the in-between path). Build only if they are a large share. The 60 fps check mode must stay exact. Detail goes into the [native fight rendering plan](../graphics/NATIVE_FIGHT_RENDERING_PLAN.md). |
+| P3 | Armada's codegen options (direct calls through the call table, scratchpad constants inline) | **Shorter hitches at screen changes.** About a third of the 22 to 47 ms fields goes to per-call dispatch and memory checks in the recompiled code. Armada measured +1.5% to +4% of its game thread from such options. | Profile the hitch fields first (`BT2_SAMPLE_PROFILE`). Build a change only where the profile shows it, then measure the hitch fields again. The gate checks that game results do not change. |
+| P4 | Armada's pipeline seed and shader cache | **No stalls the first time a shader is used.** Keep the Vulkan pipeline cache on disk between runs, and warm the variants a fight uses during the launcher's start. | First measure stalls on first use in a fresh run against a second run. Build only if they show. |
+| P5 | Armada's dynamic render scale | **60 fps on weaker GPUs.** When the in-between pictures fall behind, the super-sampling of the second renderer drops a step, then climbs back. The fork's governor already steps the rate; this adds the scale. | On a simulated slow GPU (a GPU load added in a test), the share of pictures shown with and without it. |
+
+## Frame drops at 60 fps and at 30 fps
+
+Added on 2026-12-08 at the user's request: "there are also some drops in the 60 fps modes and could be in the 30 fps
+mode".
+
+**What is known:**
+
+- **60 fps, the developer's runs.** In a story fight at the user's settings, 98% of the in-between pictures were
+  shown, at 14.7 ms each ([performance findings](../../reference/PERFORMANCE_FINDINGS.md)).
+- **60 fps, the user's own play** (2026-10-27, menus and story):
+  - Only 84% were shown, at 14.5 ms each, the longest 44.7 ms.
+  - Only one picture was reported not ready. The rest were left out by the rule that shows in-between pictures only
+    while at least 29 of the last 32 were ready (`keepsUp`). So a few slow pictures turn a whole stretch into 30,
+    which looks like a drop.
+  - 208 fight frames had no pair.
+  - This is item 4g of the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), still open.
+- **30 fps.** Fights had no slow fields on the record. The drops are at screen changes:
+  - entering a fight, 50 ms
+  - after a menu confirm, 43 ms
+  - at a menu change, 26 ms
+
+  The work in those fields is loading work on the game's thread: picture decoding (about 22% of it), the loop guard
+  (about 6%) and a byte-by-byte scan (about 5%) ([responsiveness plan](../ee/RESPONSIVENESS_PLAN.md)). In the
+  presents' timing, 24 of 5,097 intervals were more than 4 ms off, all at screen changes.
+- **Not measured:**
+  - 30 fps on heavy stages at 16x with HD textures, where the graphics card could be the limit
+  - waits while HD textures stream in (the user suspected streaming for Frieza over the ocean)
+  - the first use of a shader
+  - the window's presenter missing a refresh
+
+  The user's play is the case that matters, and the runs above do not cover it.
+
+| # | What | How it is checked |
+|---|---|---|
+| D1 | **A drop log in every player run,** cheap enough to stay on. Each field over its time is logged with its cause: the game thread's time; for each in-between picture, its cost and why it was left out (not ready, `keepsUp`, no pair, video memory); the GPU time; waits for textures or uploads; the present that missed its refresh. `user/last-run.log` ends with a summary: drops a minute, and the 10 worst with the screen or stage and the settings. It goes into the report (R2). | A unit test of the counters. A headless fight shows the known 98% and the screen-change hitches. |
+| D2 | **The user's play, measured.** One run at the user's settings, on the content where they saw drops, read with D1. Each drop gets one cause: the game thread, the in-between work, the graphics card, streaming, a shader's first use, or the presenter. Each fix below starts only when D2 points to it. | D1's summary, before and after each fix, on the same content. |
+| D3 | **60 fps without whole stretches at 30.** Replace the all-or-nothing `keepsUp` rule. A picture that is not ready is skipped alone, and the cadence goes back to 60 as soon as there is room. This is the fork's governor, which steps back up (P1). Then make each picture cheaper (P1, P2), and consider a second in-between worker (the fork's smooth-motion plan, step 3). | The share shown and the longest run of 30 in a fight, before and after. The 60 fps check mode stays exact, and the gate's battle hash does not change. |
+| D4 | **30 fps: the hitches at screen changes.** Finish step 3 of the responsiveness plan: profile the slow fields (`BT2_SAMPLE_PROFILE`), make picture decoding faster with SIMD, and make the loop guard and the byte scan faster (P3). The work cannot be spread over more fields, because that would change the game's timing. Only faster code helps. | `BT2_FIELD_LOG` on the gate's path: the slow fields' times before and after. The gate's comparisons and battle hash do not change. |
+| D5 | **The graphics card as the limit.** If D2 shows it on heavy stages at 16x, an opt-in "Hold the frame rate" setting lowers super-sampling one step while the GPU falls behind, and raises it again when there is room (P5, for the main renderer). | GPU times (`BT2_GPU_PASS_TIMES`) on the heaviest stage at 16x, and the share of fields on time with the setting on. |
+| D6 | **Streaming and first use.** If D2 shows waits for HD textures or new shaders, load the textures a scene needs before it starts, and keep the pipeline cache on disk (P4). | D1's wait counters in a fresh run against a second run. |
+| D7 | **The presenter.** If D2 shows pictures ready but shown a refresh late, compare fullscreen with a window, variable refresh on and off, and the compositor's effect, and fix the present timing. | The presents' intervals (as in the responsiveness plan's evenness count) in the user's mode. |
+
+**Not adapted, and why:**
+
+- **Armada's own renderer.** paraLLEl-GS is the only renderer (the user, 2026-10-21), and the fork's attempt at a
+  native renderer was stopped.
+- **Armada's frame-rate changes to the game's logic** (raising the simulation rate). The fight must stay exact (the
+  user, 2026-10-20).
+- **Save states.** Dropped by the user.
+- **Armada's general codegen options.** Not adapted beyond P3: the game thread has room to spare.
+
+## Player features worth taking later
+
+These are smaller and come after the items above, each only if the user wants it:
+
+- **Discord status.** Armada does this through Discord's local pipe, with no SDK and opt-in. It shows the mode, the
+  fighters and the stage.
+- **Importing a PCSX2 memory card in the launcher.** `tools/saves/card_image.py` already reads card images.
+- **A "What's new" page** when a release is first started.
+
+## Order of work
+
+1. **R1, R2, R3 and D1.** They help every future report: issue 5 shows what is missing, and the drops need their
+   causes recorded. Then **D2**, one run of the user's play.
+2. **Fork part 1, Linux** (closes issue 2), then **R10, CI**, so that Linux and Windows stay built.
+3. **D3 with P1 and fork part 2**, measured on Windows; then **D4**; then **D5 to D7** where D2 points.
+4. **R4 and R5**, then **R6 and R7** (R7 depends on the replay check).
+5. **R8 and R9**, the updater with fork part 3, then **R11**.
+6. **P2 to P5**, each after its measurement.
+7. **Fork part 4** (picture settings) and the later features, as the user chooses.
+
+## Decisions for the user
+
+- **The drops:** where they were seen (fights, story, menus; which stage), at which settings, and whether in
+  fullscreen or a window. That gives D2 its content.
+
+- **The Linux fork:** take it in the four parts above, keeping its commits, or ask for a pull request from its
+  author.
+- **The updater:** whether to sign releases (a key only the user holds) and to check for updates. The fork's
+  updater asks GitHub once per start.
+- **CI:** whether the workflow runs on the public repository.
+- **The fork's picture settings:** which to take, and which stay off by default.

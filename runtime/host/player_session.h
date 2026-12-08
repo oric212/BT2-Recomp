@@ -16,7 +16,9 @@
 class PlayerSession {
 public:
     static constexpr int launcher_exit_code=2; // The player chose "Quit to the launcher".
-    static constexpr int title_exit_code=3;    // The player chose "Return to the title screen": the game program starts the game again.
+    // The player chose "Return to the title screen": the game program starts the game again. Not 3, which is also what
+    // the C library's abort() ends a program with: a failure must never read as this choice.
+    static constexpr int title_exit_code=6;
     static constexpr int online_ended_exit_code=4; // The online session ended by itself (the other player left): its reason is in the log.
     Settings settings;
     // An online battle (BT2_NET): the game cannot run fast on one side only, so there is no fast forward; the in-game

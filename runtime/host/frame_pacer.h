@@ -53,7 +53,7 @@ public:
         const auto period=std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(field_seconds*std::clamp(factor,0.99,1.01)));
         const auto now=Clock::now();
         if(!started_ || now-deadline_>4*period) {deadline_=now;started_=true;} // First field, or a stall: start over.
-        deadline_+=period;period_=period;waited_=false;
+        deadline_+=period;period_=period;waited_=false;late_=Clock::duration::zero();
     }
     // Before a picture is shown ahead of its deadline (the deadline is still waited for after it): waits to
     // the same moment in every field, so pictures stay evenly spaced, as early as they are usually ready.
@@ -84,9 +84,11 @@ public:
         if(freeRun()) {started_=false;return;}
         if(!started_ || waited_)return;
         waited_=true;
-        if(Clock::now()>=deadline_) {++late_fields;return;}
+        if(const auto now=Clock::now();now>=deadline_) {++late_fields;late_=now-deadline_;return;}
         waitUntil(deadline_);
     }
+    // How far past its deadline the current field was when it waited (zero when on time, not yet waited, or run free).
+    double fieldLateMs() const {return std::chrono::duration<double,std::milli>(late_).count();}
     // Whether this field's picture is shown: always at the game's speed; in fast forward only when a
     // field period has passed since the last one shown, so the run does not spend its time reading
     // back and drawing pictures nobody can see.
@@ -124,7 +126,7 @@ private:
         waited_seconds+=std::chrono::duration<double>(Clock::now()-begin).count();
     }
     HANDLE timer_=nullptr;Clock::time_point deadline_{},last_picture_{};bool started_=false,waited_=false;
-    Clock::duration period_{};
+    Clock::duration period_{},late_{};
     std::array<Clock::duration,120> ready_{};std::size_t ready_next_=0,ready_count_=0; // When recent pictures were ready in their fields.
 };
 #endif
