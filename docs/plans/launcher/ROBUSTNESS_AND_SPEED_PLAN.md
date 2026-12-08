@@ -70,6 +70,14 @@ game does. DXGI's refresh times confirm the spread (of 8,880 consecutive shown p
 rest shorter or longer). **Next:** the user plays a fight with "Variable refresh rate" on (Display; their display
 offers VRR) or the display at 119.88 Hz, and judges the motion by eye; DXGI's statistics cannot check a VRR display.
 
+**Variable refresh tried (2026-12-08, a second fight of the user's, the setting on):** the user saw no difference.
+The run itself was cleaner: 22 of 9,401 fight fields late (the worst 15.9 ms), 4,426 of 4,426 in-between pictures
+shown, no picture taking the graphics card longer than a field; 94.0% of handed-over pictures a field apart (98.8%
+within 2 ms). Whether the display ran in variable refresh is not known (FreeSync in the driver and on the display is
+the user's to check; DXGI's statistics cannot show it). The setting was set back to off. With both fights measured,
+the port shows no frame drops in fights left to fix in this item: **next, ask the user whether they still see drops
+on this build** (after the shader fix) and, if so, where.
+
 **D6 looked into (2026-12-08, the user chose the shader stalls first):**
 
 - **The driver already keeps compiled shaders on disk, across builds.** The first run at 16x with HD (after a build)
