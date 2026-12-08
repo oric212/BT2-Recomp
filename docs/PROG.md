@@ -4,7 +4,6 @@ BT2 Recomp is a port of *Dragon Ball Z: Budokai Tenkaichi 2* (USA version, SLUS-
 code is translated into C++ and runs as an ordinary PC program, on a small layer that stands in for the PS2. It is
 not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) explains the approach.
 
-<!-- progress-summary:start -->
 ![BT2 port status](progress/dashboard.svg?v=fc124425)
 
 | Part of the game | Status | What this means |
@@ -23,7 +22,6 @@ not an emulator. The [implementation plan](project/IMPLEMENTATION_PLAN.md) expla
 **Code:** all 11,139 functions of the game's main program, and the 494 in its `DBZP.BIN` file, are compiled to
 native code. **Checks:** every change must pass the gate before it is committed: the unit tests, 31 comparisons of
 startup with the original game, and a scripted fight whose result must equal a recorded one.
-<!-- progress-summary:end -->
 
 What the statuses mean ([full definitions](project/PROGRESS_TRACKING.md), [how each part was checked](progress/VALIDATION.md)):
 

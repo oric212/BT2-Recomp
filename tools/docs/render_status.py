@@ -89,8 +89,7 @@ def main():
     path = ROOT / "docs/progress/dashboard.svg"
     content = render(json.loads(source.read_text(encoding="utf-8")))
     # PROG.md links the map with a fingerprint of its content (dashboard.svg?v=...): Markdown previews and GitHub
-    # keep an image by its address, so a changed map gets a new one and is shown fresh. sync_progress.py copies the
-    # link into README.
+    # keep an image by its address, so a changed map gets a new one and is shown fresh.
     prog = ROOT / "docs/PROG.md"
     text = prog.read_text(encoding="utf-8")
     link = f"(progress/dashboard.svg?v={hashlib.sha256(content.encode()).hexdigest()[:8]})"

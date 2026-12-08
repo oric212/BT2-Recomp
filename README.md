@@ -48,32 +48,18 @@
 None of the extras changes how the game plays. If your PC can't keep up with one, it steps back instead of slowing
 the game down.
 
-## Progress
+## Differences from the PS2
 
-<!-- progress-summary:start -->
-![BT2 port status](docs/progress/dashboard.svg?v=fc124425)
+The game plays as on the PS2. A few things are different from the start, and each can be turned off in the launcher's
+Settings or the in-game menu (Escape):
 
-| Part of the game | Status | What this means |
-| --- | --- | --- |
-| Startup | ✅ Matches the original | The game starts and reaches its main loop. Its state at key moments is the same as in PCSX2. |
-| Controller and memory card checks | ✅ Matches the original | The checks at boot work, and the "no memory card" message appears as on the PS2. |
-| Films | ✅ Matches the original | The logo and opening films play with sound. Every picture is decoded exactly as PCSX2 decodes it. |
-| Title and menus | ✅ Matches the original | The main menu, the Dueling menu and character selection behave exactly as in PCSX2. Every mode has been played. |
-| Versus battle | ✅ Matches the original | A fight runs exactly as in PCSX2, frame by frame. All 130 fighters and all 16 stages have been run. |
-| Story mode | 🟢 Tested | Partly played. All 200 story parts and 73 towns have been run. |
-| Sound | 🟢 Tested | Music, voices and effects are mixed the way the game's own sound driver mixes them. Checked by listening. |
-| Saves | ✅ Matches the original | Save files are identical, byte for byte, to the ones the original game writes. |
-| Enhancements | 🟢 Tested | HD textures, super-sampling up to 16x, widescreen, 60 fps battles, fast loading and quick start. |
-| Online battle | 🟢 Tested | Two players on different PCs fight over the internet, joined by a code. Played between two homes. |
+- **Loading is faster.** The black screens while the game reads the disc pass as fast as your PC allows.
+  Game files > Fast loading, Off.
+- **Pictures come a frame sooner** after a button press. Graphics > More > Low input lag, Off.
+- **Beam struggles can be pushed with Square** (X on an Xbox pad) as well as by turning the sticks. Controls > Beam
+  struggles by buttons, Off.
 
-**Code:** all 11,139 functions of the game's main program, and the 494 in its `DBZP.BIN` file, are compiled to
-native code. **Checks:** every change must pass the gate before it is committed: the unit tests, 31 comparisons of
-startup with the original game, and a scripted fight whose result must equal a recorded one.
-<!-- progress-summary:end -->
-
-✅ **Matches the original:** compared with the original game running in PCSX2. 🟢 **Tested:** played or listened
-to on several PCs, not compared with PCSX2. More: [full progress](docs/PROG.md) ·
-[what has been checked](docs/progress/VALIDATION.md) · [history](docs/progress/2026-12.md)
+Widescreen, 60 fps battles, HD textures and Quick start are off until you turn them on.
 
 ## Requirements
 

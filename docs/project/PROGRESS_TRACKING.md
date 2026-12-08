@@ -5,7 +5,6 @@
 | File | Purpose | Update timing |
 | --- | --- | --- |
 | `docs/PROG.md` | Verified checkpoint, current blocker, counts, milestones and next gate | After a measured checkpoint or status change |
-| Root `README.md` | Exact copy of the marked checkpoint summary | Synchronize whenever the summary changes |
 | `docs/progress/ACTIVE_PASS.md` | Current unfinished pass: changes, evidence, remaining checks and resume steps | Start of a pass, meaningful transitions and interruptions |
 | `docs/progress/YYYY-MM.md` | Completed pass records, previous checkpoints and detailed evidence | Append after verification; preserve history |
 | Subsystem plans | Design, evidence requirements and bounded implementation steps | When the plan or evidence changes |
@@ -15,7 +14,7 @@
 ## Status vocabulary and verification gates
 
 - **Planned:** no implementation claim.
-**Grades in PROG.md, the README and the status map (2026-11-16, the user's decision): by evidence.**
+**Grades in PROG.md and the status map (2026-11-16, the user's decision): by evidence.**
 
 - **✅ Matches the original** (`verified`): compared with the original in PCSX2 (or byte for byte with what it writes) for the scope its note states.
 - **🟢 Tested** (`working`): played, watched or listened to by the user (on several PCs), not compared with the original.
@@ -41,20 +40,21 @@ Only verified evidence updates verified counters or checks a milestone. Include 
 4. Run required checks; record what passed and what remains. Keep last-known-good counts if the latest changes have not been run successfully.
 5. After verification, refresh `PROG.md`, append the monthly outcome and clear or replace the active handoff. Record the source commit/report used to measure results; the documentation commit can follow that measurement.
 6. Clean pass-generated residue as AGENTS.md describes: keep intentional build outputs and required diagnostic artifacts, and verify anything else is unused before deleting it.
-7. Synchronize and review README, encoding, links and staged files, then commit and push. Do not include unverified implementation in a documentation-only commit.
+7. Review encoding, links and staged files, then commit and push. Do not include unverified implementation in a documentation-only commit.
 
-## README synchronization
+## The README
 
-Edit the block between `progress-summary` markers in `docs/PROG.md`, then run:
+The root `README.md` is written for players, after the Armada port's: what the port gives, requirements, install,
+controls, where things are, help, how it works, credits. Since the game boots and every mode plays, it carries no
+progress tracker (the user's decision, 2026-12-08); progress, the status map and measurements stay in `PROG.md`. Update
+the README when something a player sees changes (a release, a feature, requirements, a known problem).
+
+After editing the summary in `docs/PROG.md`:
 
 ```powershell
 python tools/docs/render_status.py
 python tools/docs/render_status.py --check
-python tools/docs/sync_progress.py
-python tools/docs/sync_progress.py --check
 ```
-
-The tool replaces only the marked README block. It refuses missing or duplicated markers. Run the check before committing progress changes. The summary must remain readable as plain Markdown on GitHub.
 ## Dashboard measurements
 
 Track useful subsystem outcomes as well as counts: map/generation scope, distinct EE coverage, EE call/return events, IOP instructions/entry targets, module loads, heaps/pools, RPC completion, disc read/lookup completion, card query scope, DMA consumption, GS submissions and actual presentation. Record audio, title/menu, input and battle outcomes when they become observable. Keep unknown values explicit; do not invent performance or completion estimates.
@@ -62,7 +62,7 @@ Track useful subsystem outcomes as well as counts: map/generation scope, distinc
 The component map groups Foundation, Runtime and Game scopes. Green marks the stated verified scope, amber marks partial or active work, and gray marks pending work. The map presents statuses without a completion percentage. A subsystem can have verified initialization while its general implementation remains incomplete. Compare run deltas only when their scope and checkpoint are stated; do not compare isolated service tests with full startup counts.
 ## Machine-readable measurements and visuals
 
-`progress/latest.json` is a sanitized numeric measurement snapshot, with date, scope, code verification state, boundary and SHA-256 of the private source report. `progress/dashboard.svg` is generated separately from authored `progress/components.json` scopes for PROG.md and README. `render_status.py` also links it from PROG.md with a fingerprint of its content (`dashboard.svg?v=...`), so previews and GitHub show a changed map instead of a cached one. Numeric activity does not automatically promote a component status. Neither artifact contains RAM, function-address lists, asset data or raw report strings. Keep the full probe report ignored. The hash identifies the measured report; it does not mean the implementation is committed or fully verified.
+`progress/latest.json` is a sanitized numeric measurement snapshot, with date, scope, code verification state, boundary and SHA-256 of the private source report. `progress/dashboard.svg` is generated separately from authored `progress/components.json` scopes for PROG.md. `render_status.py` also links it from PROG.md with a fingerprint of its content (`dashboard.svg?v=...`), so previews and GitHub show a changed map instead of a cached one. Numeric activity does not automatically promote a component status. Neither artifact contains RAM, function-address lists, asset data or raw report strings. Keep the full probe report ignored. The hash identifies the measured report; it does not mean the implementation is committed or fully verified.
 
 After an actual startup measurement, publish only its allowlisted counters:
 
@@ -71,15 +71,13 @@ python tools/docs/export_startup_progress.py --report work/bt2-generation/entry-
 python tools/docs/export_startup_progress.py --report work/bt2-generation/entry-stop.json --measured-on YYYY-MM-DD --check
 python tools/docs/render_status.py
 python tools/docs/render_status.py --check
-python tools/docs/sync_progress.py
-python tools/docs/sync_progress.py --check
 ```
 
-Review the snapshot against PROG.md's tables and pass `--verification verified` only when the active pass has passed its required gates. The exporter measures a startup checkpoint; its default unverified label remains until required gates pass. It does not certify build/tests, infer subsystem completion, or run the game. Capture/test gates remain in the active handoff. README synchronization adjusts only the dashboard's relative image path.
+Review the snapshot against PROG.md's tables and pass `--verification verified` only when the active pass has passed its required gates. The exporter measures a startup checkpoint; its default unverified label remains until required gates pass. It does not certify build/tests, infer subsystem completion, or run the game. Capture/test gates remain in the active handoff.
 
 Reference: [Chronicle's progress workflow](https://github.com/TheMoonPeople/Chronicle/blob/master/.github/workflows/progress.yml) publishes generated per-region objdiff reports with function and byte matching measures; its [report generator](https://github.com/TheMoonPeople/Chronicle/blob/master/scripts/build/progress_report.py) separates executable/overlay categories. We adapt the generated-report/category model to native execution and subsystem evidence. Their decompilation matching percentages do not measure BT2 runtime completeness. No reference implementation was copied, and no external reporting account or game-data CI upload was configured.
-## Compact component map and README layout
+## Compact component map
 
-Edit `progress/components.json` when scoped evidence changes, run `tools/docs/render_status.py`, then synchronize README. Keep labels short and state verified scope in each note. Keep detailed counters in PROG.md and the numeric snapshot; README displays the map, milestone table, current boundary and a few key measurements. There is no automatic inference that a whole SDK library or hardware subsystem works because some functions execute.
+Edit `progress/components.json` when scoped evidence changes, run `tools/docs/render_status.py`. Keep labels short and state verified scope in each note. Keep detailed counters in PROG.md and the numeric snapshot; PROG.md displays the map, the milestone table and a few key measurements. There is no automatic inference that a whole SDK library or hardware subsystem works because some functions execute.
 
 The milestone table and component map describe BT2-specific evidence. No weighted completion estimate is used.
