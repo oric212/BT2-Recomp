@@ -589,7 +589,10 @@ Variants and checks:
 - **Fight frames without an in-between picture** are counted in the 60 fps line by reason (the older frame not drawn
   as it came, a list not walked, lists too different to line up, a camera cut, different transfer counts), with the
   blended lists by their share of refused pairs and the refused pairs by kind. Each shows one picture for two fields;
-  the drop log counts them as "not made". **`BT2_UNPAIRED_LOG=<path>`** writes one line per such frame (flip, reason).
+  the drop log counts them as "not made". **`BT2_UNPAIRED_LOG=<path>`** writes one line per such frame (flip, reason),
+  and one per in-between picture drawn with some of the fighters' bones left at the newer pose (flip, `bones left`,
+  turned too far, moved too far, without one in the older frame, bones in changed pairs, fighters held whole). The 60
+  fps line totals them.
 - **`BT2_LIST_DUMP=<folder>`** with **`BT2_LIST_DUMP_FLIPS=<flip>,<flip>,...`** writes the VIF1 lists of those fight
   frames, blended or not, each transfer k as `<flip>-<k>-older.bin` and `<flip>-<k>-newer.bin` (game-derived: they
   stay in `work/`). **`python tools/graphics/gpu/vif1_pieces.py <older> <newer> [--list]`** lists such a pair's mesh pieces

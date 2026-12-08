@@ -42,9 +42,18 @@ const char* InBetweenFrames::unpairedName(Unpaired why) {
 }
 
 // BT2_UNPAIRED_LOG=<path>: each fight frame without an in-between picture: its flip and why.
-void InBetweenFrames::logUnpaired(unsigned flip,Unpaired why) {
+void InBetweenFrames::logUnpaired(unsigned flip,Unpaired why,const Vif1Refusals* bones) {
     static std::ofstream log=[] {const char* p=std::getenv("BT2_UNPAIRED_LOG");return p?std::ofstream(p):std::ofstream();}();
-    if(log.is_open())log<<flip<<','<<unpairedName(why)<<'\n'<<std::flush;
+    if(!log.is_open())return;
+    if(bones)log<<flip<<",bones left,"<<bones->bones_turned<<','<<bones->bones_moved<<','<<bones->bones_unpaired<<','<<bones->bones<<','<<bones->fighters_held<<'\n'<<std::flush;
+    else log<<flip<<','<<unpairedName(why)<<'\n'<<std::flush;
+}
+
+// The same log: each in-between picture drawn with some of the pieces' bones left at the newer pose (flip, "bones
+// left", turned, moved, without one in the older frame, the bones in changed pairs, fighters held whole at the newer
+// pose).
+void InBetweenFrames::logBonesLeft(unsigned flip,const Vif1Refusals& b) {
+    logUnpaired(flip,Unpaired::None,&b);
 }
 
 // BT2_LIST_DUMP=<folder> with BT2_LIST_DUMP_FLIPS=<flip>,<flip>,...: the lists of those fight frames, blended or not,
@@ -82,6 +91,8 @@ InBetweenFrames::~InBetweenFrames() {
     for(const auto& [name,by]:{std::pair<const char*,const Vif1Refusals&>{"lists blended",refusals}})
         std::cerr<<"; refused pairs in "<<name<<": "<<by.no_transform<<" without a transform, "<<by.older_not_rigid<<" none in the older frame, "
             <<by.turned<<" turned too far, "<<by.moved<<" moved too far";
+    std::cerr<<"; the pieces' bones left at the newer pose: "<<refusals.bones_turned<<" turned too far, "<<refusals.bones_moved<<" moved too far, "
+        <<refusals.bones_unpaired<<" without one in the older frame, of "<<refusals.bones<<" in changed pairs, in "<<frames_with_bones_left<<" in-between pictures; fighters held whole at the newer pose for it: "<<refusals.fighters_held;
     if(names_.shared_hits+names_.shared_misses)std::cerr<<"; texture hashes taken from the main renderer's: "<<names_.shared_hits<<" of "<<names_.shared_hits+names_.shared_misses;
     if(drawn) {
         const double per=1000.0/drawn;
@@ -275,6 +286,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
                 const auto pairs=pairing->pairs.size();
                 ++refused_share[std::min<std::size_t>(pairs?refused*100/pairs:0,refused_share.size()-1)];
                 refusals.no_transform+=kinds.no_transform;refusals.older_not_rigid+=kinds.older_not_rigid;refusals.turned+=kinds.turned;refusals.moved+=kinds.moved;
+                stream_.bones.bones+=kinds.bones;stream_.bones.bones_turned+=kinds.bones_turned;stream_.bones.bones_moved+=kinds.bones_moved;stream_.bones.bones_unpaired+=kinds.bones_unpaired;stream_.bones.fighters_held+=kinds.fighters_held;stream_.bones.bones_held+=kinds.bones_held;
             }
         } else {
             if(stream_.paired)stream_.why=Unpaired::Transfers; // More transfers in the newer frame.
@@ -324,6 +336,12 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         }
         if(ready) {
             ++drawn;
+            const auto& b=stream_.bones;
+            if(b.bones_turned+b.bones_moved+b.bones_unpaired) {
+                ++frames_with_bones_left;
+                refusals.bones+=b.bones;refusals.bones_turned+=b.bones_turned;refusals.bones_moved+=b.bones_moved;refusals.bones_unpaired+=b.bones_unpaired;refusals.fighters_held+=b.fighters_held;refusals.bones_held+=b.bones_held;
+                logBonesLeft(job.field,b);
+            }
             const double finishing=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
             const double took=stream_.seconds+finishing;
             drawing_seconds+=took;slowest_seconds=std::max(slowest_seconds,took);

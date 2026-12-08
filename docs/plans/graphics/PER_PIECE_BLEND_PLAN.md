@@ -1,7 +1,8 @@
 # In-between pictures decided piece by piece
 
 Written 2026-12-08 at the user's request ("plan it"), after the [60 fps plan](HIGH_FRAME_RATE_PLAN.md)'s step 4h.
-**Steps 1 to 5 done 2026-12-08** ([results](#results-2026-12-08)); one stretched frame seen by the user, not located.
+**Steps 1 to 5 done 2026-12-08** ([results](#results-2026-12-08)); the stretched frame the user saw was found and fixed the
+same day (a fighter held whole when a bone turns too far).
 
 ## Why
 
@@ -129,4 +130,16 @@ blending 1.76 to 1.81 ms per picture (1.55 before: the signatures' hashing in th
 
 **The user's fight (step 5, 2026-12-08, their settings, fullscreen):** "felt better to play with no significant drops"; one fighter stretched for a frame, once (not located). 40 of 3,892 fight frames without an in-between picture (1.0%; 3.3% in their fight before): 16 camera cuts, 13 lists too different, 9 transfer counts differ, 2 not streamed; 3,852 shown, 11 not ready in time; 188 lists blended with 11% or more of pairs refused (the old rule would have held them); 14 bones refused for moving; 9.7 ms per in-between picture (the longest 45.9).
 
-**Left:** the one stretch: to find it, the next fight records the lists of frames where a piece is left unpaired or a bone is refused, so the user's moment can be matched to a flip.
+**The stretch, found and fixed (2026-12-08, at the user's word: "this could have been a refused bone"):** the log
+now lists each in-between picture with fighter bones left at the newer pose. In the CPU fight 56 of about 3,760 had a
+bone turned past 150 degrees (none moved past 200 units): mostly 1 or 2 bones, at 9 pictures 8 to 38. At flip 1,295
+Goku spins round within a frame: 19 bones turned too far and stayed at the newer pose while the rest were blended
+halfway, a body of two poses (twisted torso, head and arm out of place), as the user saw. The pieces now form groups
+(`Vif1Piece::group`: pieces sent one after another with only mesh codes between them; 47 and 44 in the CPU fight's
+lists, one per fighter), and a group's bones are blended only all together: when one is refused, the whole fighter is
+the newer frame's in that picture (the camera still blended). CPU fight: 52 fighters held so in 3,758 pictures; 1,295
+clean (the fighter whole at his newer pose), 3,428 clean; blending time unchanged (1.78 ms). Tests: a fighter of two
+pieces with one bone turned 160 degrees stays whole, the other fighter is blended; one turned 40 degrees is blended.
+Pictures in `work/frames/per-piece/bones/` (`fix-1295.png`: main F, in-between, main F + 1).
+
+**Left:** the user's next fight: no stretched fighter.

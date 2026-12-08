@@ -159,7 +159,7 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;double seconds=0;Split split;};
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;}; // bones: the pieces' bones left at the newer pose.
     Stream stream_;
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
@@ -172,7 +172,9 @@ private:
     std::pair<unsigned,unsigned> picture_{0,0};
     std::uint32_t recent_=~0u; // Whether each of the last 32 pictures was ready at its field (newest in bit 0).
     void send(std::span<const std::uint8_t> data);
-    void logUnpaired(unsigned flip,Unpaired why);
+    void logUnpaired(unsigned flip,Unpaired why,const Vif1Refusals* bones=nullptr);
+    void logBonesLeft(unsigned flip,const Vif1Refusals& bones);
+    unsigned frames_with_bones_left=0;
     void dumpListedFlip(unsigned flip,const Frame& newer); // BT2_LIST_DUMP
     // BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>: the GS data of the in-between pictures of the frames started
     // at those flips (the flips BT2_SIXTY_FPS_SNAPSHOT counts), in BT2_GIF_DUMP's form (tools/graphics/gpu/gif_dump_draws.py

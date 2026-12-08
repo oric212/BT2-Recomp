@@ -26,12 +26,14 @@ std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words) {
     std::size_t i=0;
     std::vector<std::pair<unsigned,std::uint64_t>> program; // VU1 micro memory in force: each MPG's load address and data hash.
     std::optional<Vif1Piece> piece;                          // The piece being walked.
+    std::size_t group=0;bool new_group=true;                 // The pieces' group; whether the next piece starts one.
     const auto close=[&] {if(piece && piece->count>1)out.pieces.push_back(*piece);piece.reset();};
     while(i<words.size()) {
         const std::uint32_t code=words[i++];
         const unsigned cmd=(code>>24)&0x7F,imm=code&0xFFFF,num=(code>>16)&0xFF;
         const bool constant=cmd==0x6C && num==34 && (imm&0x3FF)==0;
         if(piece && (constant || (cmd<0x60 && !meshCode(cmd))))close();
+        if((cmd<0x60 && !meshCode(cmd)) || (cmd>=0x60 && !constant && !piece))new_group=true; // Other codes or data end a group.
         std::size_t data=0;
         if(cmd==0x01) {wl=(imm>>8)&0xFF;cl=imm&0xFF;}                    // STCYCL
         else if(cmd==0x20)data=1;                                          // STMASK
@@ -54,7 +56,8 @@ std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words) {
             if(constant) {
                 std::uint64_t h=0x5049454345ull; // The program in force.
                 for(const auto& [at,p]:program)h=mixHash(mixHash(h,at),p);
-                piece=Vif1Piece{out.unpacks.size(),1,h};
+                if(new_group) {++group;new_group=false;}
+                piece=Vif1Piece{out.unpacks.size(),1,h,group};
             } else if(piece) {
                 // The mesh's code and its first, middle and last quadword (all of it when shorter).
                 const std::size_t quads=data/4;
@@ -187,7 +190,7 @@ bool sameCamera(std::span<const std::uint32_t> older,std::size_t a,std::span<con
 // Pieces paired by signature, then the other unpacks aligned by their codes and sizes (alignSequences).
 std::optional<Vif1Pairing> pairVif1(const Vif1Walk& older,const Vif1Walk& newer,std::size_t max_edits) {
     const auto& a=older.unpacks;const auto& b=newer.unpacks;
-    Vif1Pairing out{&a,&b,{},&older.directs,&newer.directs};
+    Vif1Pairing out{&a,&b,{},&older.directs,&newer.directs,0,&newer.pieces};
     std::vector<char> in_a(a.size(),0),in_b(b.size(),0); // Unpacks of paired pieces.
     // The older pieces by signature (list order among equal ones); each newer piece takes the first free one.
     std::vector<std::pair<std::uint64_t,std::size_t>> by;by.reserve(older.pieces.size());
@@ -238,6 +241,19 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
     // Each camera's screen matrices (its first eight quadwords, as the newer frame has them) and their blend.
     struct Camera {std::array<std::uint32_t,32> newer,blend;};
     std::vector<Camera> cameras;
+    // A fighter's bones (quadwords 0 to 7 of its pieces' constant blocks) are blended only all together: when one turned
+    // or moved too far (a fighter spinning round in a frame: 19 bones past 150 degrees, flip 1,295 of the CPU fight),
+    // those left at the newer pose beside blended ones made a body of two poses. Then the whole fighter is the newer
+    // frame's (camera blended as ever).
+    std::vector<std::size_t> group_of;  // Each newer unpack's group of pieces (0: none).
+    std::vector<char> held;             // By group: a bone refused.
+    struct Bone {std::size_t at,group;std::array<std::uint32_t,16> to;};
+    std::vector<Bone> bones;
+    if(pairing.newer_pieces && !pairing.newer_pieces->empty()) {
+        group_of.assign(b->size(),0);
+        for(const auto& p:*pairing.newer_pieces)for(std::size_t k=0;k<p.count;++k)group_of[p.first+k]=p.group;
+        held.assign(pairing.newer_pieces->back().group+1,0);
+    }
     for(const auto& [i,j]:*pairs) {
         const auto& x=(*a)[i];const auto& y=(*b)[j];
         if(y.format!=0xC)continue; // V4-32
@@ -263,15 +279,22 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
         // before it changed size) is not searched for: a pairing found by a shift could take another bone and put
         // a piece of a fighter elsewhere (measured on in-between pictures, 2026-10-26); it stays the newer frame's.
         std::size_t done=0,transforms=0,turned=0,moved=0;
+        const std::size_t group=group_of.empty() || quadwords!=34?0:group_of[j];
         for(std::size_t q=0;q+4<=quadwords;) {
             if(!rigid(newer,y.start+q*4)) {++q;continue;}
             ++transforms;
             std::array<std::uint32_t,16> to;
             if(rigid(older,x.start+q*4)) {
                 const auto result=blendRigid(older,x.start+q*4,newer,y.start+q*4,t,-0.866f,200.0f,to.data());
-                if(result==RigidBlend::Done) {std::copy(to.begin(),to.end(),out.begin()+std::ptrdiff_t(y.start+q*4));changed+=12;++done;}
-                else ++(result==RigidBlend::Turned?turned:moved);
-            }
+                if(result==RigidBlend::Done && group && q<8) {bones.push_back({y.start+q*4,group,to});++done;}
+                else if(result==RigidBlend::Done) {std::copy(to.begin(),to.end(),out.begin()+std::ptrdiff_t(y.start+q*4));changed+=12;++done;}
+                else {
+                    ++(result==RigidBlend::Turned?turned:moved);
+                    if(group && q<8)held[group]=1;
+                    if(kinds && quadwords==34 && q<8)++(result==RigidBlend::Turned?kinds->bones_turned:kinds->bones_moved); // A piece's own bone.
+                }
+            } else if(kinds && quadwords==34 && q<8)++kinds->bones_unpaired;
+            if(kinds && quadwords==34 && q<8)++kinds->bones;
             q+=4;
         }
         if(!done) {
@@ -279,6 +302,11 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
             if(kinds)++(!transforms?kinds->no_transform:turned?kinds->turned:moved?kinds->moved:kinds->older_not_rigid);
         }
     }
+    for(const auto& bone:bones) {
+        if(held[bone.group]) {if(kinds)++kinds->bones_held;continue;}
+        std::copy(bone.to.begin(),bone.to.end(),out.begin()+std::ptrdiff_t(bone.at));changed+=12;
+    }
+    if(kinds)for(const char h:held)kinds->fighters_held+=std::size_t(h);
     // Every copy of a camera's screen matrices in the newer list's V4-32 data: the blended camera. One walk over
     // the list for all cameras and both halves (a walk per camera and half read the 2.4 MB list again each
     // time); each walk goes on four quadwords after a copy, and the copies are written in the order of those

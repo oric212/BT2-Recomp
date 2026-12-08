@@ -41,7 +41,9 @@ std::optional<std::vector<Vif1Unpack>> vif1Unpacks(std::span<const std::uint32_t
 // is the same every frame wherever the fighter stands, while the two fighters' meshes differ (also for the same
 // character): in 15 dumped frame pairs of the CPU fight this sample paired the pieces exactly as a hash of all the
 // data (2026-12-08), where the first quadword alone took 33 of 93 meshes for the other fighter's.
-struct Vif1Piece {std::size_t first=0,count=0;std::uint64_t signature=0;};
+// `group`: the pieces sent one after another with nothing but mesh codes between them, numbered from 1 in the list:
+// one fighter each (47 and 44 pieces in the CPU fight's lists).
+struct Vif1Piece {std::size_t first=0,count=0;std::uint64_t signature=0;std::size_t group=0;};
 // A list's unpacks, its DIRECT and DIRECTHL blocks (format 0: the GS packets the game builds itself) and its pieces,
 // in one walk; nullopt as for vif1Unpacks.
 struct Vif1Walk {std::vector<Vif1Unpack> unpacks,directs;std::vector<Vif1Piece> pieces;};
@@ -60,7 +62,8 @@ inline constexpr std::size_t vif1_pair_max_edits=4096;
 // two). The other unpacks (pieces without a partner, the stage, effects, cameras) are aligned by their codes and sizes
 // (alignSequences). `older_directs` and `newer_directs`: the lists' DIRECT blocks.
 struct Vif1Pairing {const std::vector<Vif1Unpack>* older=nullptr;const std::vector<Vif1Unpack>* newer=nullptr;std::vector<std::pair<std::size_t,std::size_t>> pairs;
-                    const std::vector<Vif1Unpack>* older_directs=nullptr;const std::vector<Vif1Unpack>* newer_directs=nullptr;std::size_t pieces=0;}; // pieces: paired by signature
+                    const std::vector<Vif1Unpack>* older_directs=nullptr;const std::vector<Vif1Unpack>* newer_directs=nullptr;std::size_t pieces=0;
+                    const std::vector<Vif1Piece>* newer_pieces=nullptr;}; // pieces: paired by signature
 std::optional<Vif1Pairing> pairVif1(const Vif1Walk& older,const Vif1Walk& newer,std::size_t max_edits=vif1_pair_max_edits);
 
 // `newer` with its transforms blended at t (above). `blended` counts the words changed, `unmatched`
@@ -71,7 +74,12 @@ std::vector<std::uint32_t> blendVif1(const Vif1Pairing& pairing,std::span<const 
 // The refused pairs by kind: data with no rigid transform in the newer frame (effects, vertices, colours), and pairs
 // whose transforms were all refused because the older frame has none at that place, an axis turned too far, or the
 // position moved too far (the first of these met in the pair, in that order of checks: turned, then moved).
-struct Vif1Refusals {std::size_t no_transform=0,older_not_rigid=0,turned=0,moved=0;};
+// `bones`: the pieces' own bones (quadwords 0 to 7 of a 34-quadword constant block; the rest of such a block is
+// stale data VU1 never reads) in changed pairs, and of them those left at the newer pose: turned too far, moved too
+// far, or without a rigid transform at their place in the older frame.
+// `fighters_held`: groups of pieces (Vif1Piece::group) left at the newer pose whole because one of their bones turned or
+// moved too far, and `bones_held` their bones that could have been blended.
+struct Vif1Refusals {std::size_t no_transform=0,older_not_rigid=0,turned=0,moved=0,bones=0,bones_turned=0,bones_moved=0,bones_unpaired=0,fighters_held=0,bones_held=0;};
 // The same into `out`, whose storage is reused (a fight frame's list is about 2.4 MB: a new one each time is written
 // to fresh pages).
 void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,

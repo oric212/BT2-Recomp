@@ -87,21 +87,22 @@ void gsPacketTests() {
 // Mesh pieces (docs/plans/graphics/PER_PIECE_BLEND_PLAN.md) as a fighter's list sends them: optionally an MPG of
 // one instruction pair, then a 34-quadword constant block at VU1 address 0 (two rigid transforms at (x, 0, 0)),
 // MSCALF, a 5-quadword header and 10 quadwords of vertices of mesh `mesh`, MSCNT.
-struct PieceSpec {float x;unsigned mesh;std::uint32_t program=0;};
+// `degrees`: the bones turned about z; `new_fighter`: a DIRECT block before the piece (another group of pieces).
+struct PieceSpec {float x;unsigned mesh;std::uint32_t program=0;float degrees=0;bool new_fighter=false;};
 constexpr std::size_t piece_words=1+136+1+1+20+1+40+1;
 std::vector<std::uint32_t> piecesList(const std::vector<PieceSpec>& ps,bool empty_block_first=false) {
     std::vector<std::uint32_t> l{0x01000101u};
-    auto constant=[&](float x) {
+    auto constant=[&](float x,float degrees=0) {
+        const float c=std::cos(degrees*3.14159265f/180),s=std::sin(degrees*3.14159265f/180);
+        const float m[4][4]={{c,s,0,0},{-s,c,0,0},{0,0,1,0},{x,0,0,1}};
         l.push_back(0x6C220000u);
-        for(unsigned q=0;q<34;++q)for(unsigned k=0;k<4;++k) {
-            const unsigned r=q%4;
-            l.push_back(bits(q<8?(r==3?(k==0?x:k==3?1.0f:0.0f):(k==r?1.0f:0.0f)):2.0f));
-        }
+        for(unsigned q=0;q<34;++q)for(unsigned k=0;k<4;++k)l.push_back(bits(q<8?m[q%4][k]:2.0f));
     };
     if(empty_block_first)constant(0);
     for(const auto& p:ps) {
+        if(p.new_fighter)l.insert(l.end(),{0x50000001u,0,0,0,0});
         if(p.program)l.insert(l.end(),{0x4A010000u,p.program,p.program});
-        constant(p.x);
+        constant(p.x,p.degrees);
         l.push_back(0x15000000u);
         l.push_back(0x6C058000u);for(unsigned w=0;w<20;++w)l.push_back(0x1000u+w);
         l.push_back(0x6C0A8005u);for(unsigned w=0;w<40;++w)l.push_back(bits(float(p.mesh*100+w)));
@@ -129,6 +130,16 @@ void pieceTests() {
     // A piece whose mesh changed (a hand or face swapped on the same bones) pairs by place among the rest.
     const auto changed=blendVif1(piecesList({{10,1},{100,2}}),piecesList({{12,1},{104,3}}),0.5f);
     check(changed && pieceX(*changed,0)==11.0f && pieceX(*changed,1)==102.0f,"a changed mesh pairs by place among the unpaired");
+    // A fighter (two pieces) spinning round: one bone turns by 160 degrees. The whole fighter stays the newer frame's
+    // (blending the other piece made a body of two poses); the other fighter, a group of its own, is blended.
+    auto boneX=[](const std::vector<std::uint32_t>& l,std::size_t n){const auto w=walkVif1(l);return value(l[w->unpacks[w->pieces[n].first].start+12]);};
+    const auto older_spin=piecesList({{10,1},{20,2},{100,3,0,0,true}}),newer_spin=piecesList({{12,1},{22,2,0,160},{102,3,0,0,true}});
+    const auto groups=walkVif1(newer_spin);
+    check(groups && groups->pieces.size()==3 && groups->pieces[0].group==groups->pieces[1].group && groups->pieces[2].group!=groups->pieces[1].group,"pieces grouped by fighter");
+    const auto spin=blendVif1(older_spin,newer_spin,0.5f);
+    check(spin && boneX(*spin,0)==12.0f && boneX(*spin,1)==22.0f && boneX(*spin,2)==101.0f,"a fighter with a bone turned too far stays whole at the newer pose");
+    const auto no_spin=blendVif1(older_spin,piecesList({{12,1},{22,2,0,40},{102,3,0,0,true}}),0.5f);
+    check(no_spin && boneX(*no_spin,0)==11.0f && boneX(*no_spin,1)==21.0f && boneX(*no_spin,2)==101.0f,"a fighter turning within the limit is blended");
 }
 
 int main() {
