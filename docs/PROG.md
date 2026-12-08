@@ -116,7 +116,8 @@ Problems that players reported and that are not fixed yet:
   offset from the body; probably the same fault as the one above (same plan).
 - With HD textures, **characters under water** are drawn without them (same plan).
 - At 60 fps, **one tear** in the user's fight of 2026-12-08 after the in-between pictures were made for more frames
-  (a scene-change limit of 9%); when and where not yet known ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), 4h).
+  (a scene-change limit of 9%); when and where not yet known ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), 4h;
+  the fix planned: [in-between pictures decided piece by piece](plans/graphics/PER_PIECE_BLEND_PLAN.md)).
 - Online, **"Press O to recover"** sometimes does not appear. No fault has been found in the port yet. It would help
   to know which fighters, which attack and which side ([online plan](plans/online/ONLINE_BATTLE_PLAN.md)).
 - A texture looked wrong once in the first fight with HD textures. It has not happened again.
