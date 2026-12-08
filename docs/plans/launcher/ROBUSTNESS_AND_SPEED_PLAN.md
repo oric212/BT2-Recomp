@@ -86,6 +86,10 @@ refusing too many pairs, `sameScene`) and 7 camera cuts. Each shows one picture 
 **Next:** count each reason per stretch of play, find which moves make them (save frames around a run of holds for
 the user), and pair more of those frames; then count these holds in the drop log.
 
+**Pairing more fight frames (2026-12-08, the user: "go ahead"):** the scene-change limit raised from 5% to 9% and the
+lists' line-up limit from 1,024 to 4,096 ([60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), 4h). The user's next
+fight: 3.3% of fight frames without an in-between picture (6.3%), "feels better", one tear seen (open, 4h).
+
 **D6 looked into (2026-12-08, the user chose the shader stalls first):**
 
 - **The driver already keeps compiled shaders on disk, across builds.** The first run at 16x with HD (after a build)

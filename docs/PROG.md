@@ -71,6 +71,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-08: fewer 30 fps moments in 60 fps fights.** The drops the user still saw were fight frames that got no
+  in-between picture (about 150 a minute, each shown for two fields). The test that refuses blends at a change of how
+  a fighter is drawn was too strict, and some frames' lists were too different to line up. In the user's next fight
+  3.3% of fight frames were left without one (6.3% before), and it felt better to them; they saw one tear in that fight
+  (open report below).
 - **2026-12-08: no more shader stutter after a driver update.** The first fight after a new graphics driver or a new
   release used to freeze for up to 0.7 s at a time while shaders compiled (54 times in one fight), and the renderer's
   own background compile slowed the whole fight. The shaders BT2 uses are now compiled in about a second before the
@@ -110,6 +115,8 @@ Problems that players reported and that are not fixed yet:
 - **Fighters in fast movement** (Frieza and others, the user, 2026-12-08): the body pale and the outline doubled,
   offset from the body; probably the same fault as the one above (same plan).
 - With HD textures, **characters under water** are drawn without them (same plan).
+- At 60 fps, **one tear** in the user's fight of 2026-12-08 after the in-between pictures were made for more frames
+  (a scene-change limit of 9%); when and where not yet known ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), 4h).
 - Online, **"Press O to recover"** sometimes does not appear. No fault has been found in the port yet. It would help
   to know which fighters, which attack and which side ([online plan](plans/online/ONLINE_BATTLE_PLAN.md)).
 - A texture looked wrong once in the first fight with HD textures. It has not happened again.

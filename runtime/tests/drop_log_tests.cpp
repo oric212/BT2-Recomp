@@ -54,9 +54,10 @@ int main() {
         for(unsigned n=0;n<84;++n)log.inBetween(DropLog::InBetween::Shown);
         log.inBetween(DropLog::InBetween::NotReady);
         for(unsigned n=0;n<15;++n)log.inBetween(DropLog::InBetween::LeftOut);
+        for(unsigned n=0;n<3;++n)log.inBetween(DropLog::InBetween::NotMade);
         log.picture(5.0);log.picture(30.0);
         const auto text=log.summary();
-        check(has(text,"84 in-between pictures shown, 1 not ready in time, 15 ready but left out"));
+        check(has(text,"84 in-between pictures shown, 1 not ready in time, 15 ready but left out to keep a steady 30, 3 not made"));
         check(has(text,"1 of 2 pictures took it longer than a field (the slowest 30.0 ms)"));
     }
     std::cout<<"Drop log checks passed\n";

@@ -30,8 +30,10 @@ public:
         bool film=false;         // The video decoder decoded pictures in it.
     };
     // A 60 fps fight frame's in-between picture: shown; still being drawn at its deadline; ready but left out
-    // because recent ones were not (the cadence stays at 30 until they keep up again).
-    enum class InBetween : std::uint8_t {Shown,NotReady,LeftOut,Count};
+    // because recent ones were not (the cadence stays at 30 until they keep up again); not made, because the two
+    // frames' lists did not pair (a camera cut, a scene change: gs/gpu/in_between_frames.h). Each but the first
+    // shows the frame's picture for two fields.
+    enum class InBetween : std::uint8_t {Shown,NotReady,LeftOut,NotMade,Count};
 
     static Context context(const Field& f) {
         return f.film?Context::Film:f.loading?Context::Loading:f.fight?Context::Fight:Context::Other;
@@ -83,10 +85,10 @@ public:
             text+=line;
         }
         text+=".\n";
-        const auto shown=in_between_[0],not_ready=in_between_[1],left_out=in_between_[2];
-        if(shown+not_ready+left_out) {
-            std::snprintf(line,sizeof line,"Frame drops, 60 fps fights: %llu in-between pictures shown, %llu not ready in time, %llu ready but left out to keep a steady 30.\n",
-                          static_cast<unsigned long long>(shown),static_cast<unsigned long long>(not_ready),static_cast<unsigned long long>(left_out));
+        const auto shown=in_between_[0],not_ready=in_between_[1],left_out=in_between_[2],not_made=in_between_[3];
+        if(shown+not_ready+left_out+not_made) {
+            std::snprintf(line,sizeof line,"Frame drops, 60 fps fights: %llu in-between pictures shown, %llu not ready in time, %llu ready but left out to keep a steady 30, %llu not made (the frames' lists did not pair).\n",
+                          static_cast<unsigned long long>(shown),static_cast<unsigned long long>(not_ready),static_cast<unsigned long long>(left_out),static_cast<unsigned long long>(not_made));
             text+=line;
         }
         if(pictures_) {

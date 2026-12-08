@@ -118,14 +118,15 @@ bool rigid(std::span<const std::uint32_t> d,std::size_t at) {
 // The same transform in both frames, blended at t into `to` (its 16 words): each axis turns (its length
 // blended), the position moves; false when an axis turned further than `min_cos` allows or the position moved
 // further than `max_move` (another bone, a cut).
-bool blendRigid(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b,float t,
+enum class RigidBlend {Done,Turned,Moved};
+RigidBlend blendRigid(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b,float t,
                 float min_cos,float max_move,std::uint32_t* to) {
     float axes[3][3];
     for(unsigned q=0;q<3;++q) {
         float p[3],r[3],lp=0,lr=0,dot=0;
         for(unsigned k=0;k<3;++k) {p[k]=wordFloat(older[a+q*4+k]);r[k]=wordFloat(newer[b+q*4+k]);lp+=p[k]*p[k];lr+=r[k]*r[k];dot+=p[k]*r[k];}
         lp=std::sqrt(lp);lr=std::sqrt(lr);
-        if(dot<min_cos*lp*lr)return false;
+        if(dot<min_cos*lp*lr)return RigidBlend::Turned;
         float m[3],lm=0;
         for(unsigned k=0;k<3;++k) {m[k]=p[k]+t*(r[k]-p[k]);lm+=m[k]*m[k];}
         lm=std::sqrt(lm);
@@ -134,11 +135,11 @@ bool blendRigid(std::span<const std::uint32_t> older,std::size_t a,std::span<con
     }
     float moved=0;
     for(unsigned k=0;k<3;++k) {const float d=wordFloat(newer[b+12+k])-wordFloat(older[a+12+k]);moved+=d*d;}
-    if(!(moved<=max_move*max_move))return false;
+    if(!(moved<=max_move*max_move))return RigidBlend::Moved;
     std::copy(newer.begin()+std::ptrdiff_t(b),newer.begin()+std::ptrdiff_t(b+16),to);
     for(unsigned q=0;q<3;++q)for(unsigned k=0;k<3;++k)to[q*4+k]=floatWord(axes[q][k]);
     for(unsigned k=0;k<3;++k) {const float p=wordFloat(older[a+12+k]),r=wordFloat(newer[b+12+k]);to[12+k]=floatWord(r-(1-t)*(r-p));}
-    return true;
+    return RigidBlend::Done;
 }
 // A camera block (12 quadwords): its last four (the viewport's scale and offset) are the same in both.
 bool sameCamera(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b) {
@@ -168,7 +169,7 @@ std::optional<std::vector<std::uint32_t>> blendVif1(std::span<const std::uint32_
 }
 
 void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
-               std::size_t* blended,std::size_t* unmatched,std::size_t* refused) {
+               std::size_t* blended,std::size_t* unmatched,std::size_t* refused,Vif1Refusals* kinds) {
     const auto* a=pairing.older;const auto* b=pairing.newer;const auto* pairs=&pairing.pairs;
     out.assign(newer.begin(),newer.end());
     if(t>=1)return; // The newer list as it is.
@@ -200,16 +201,22 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
         // pose beside blended ones tears the skin between them). Data that moved within its chunk (something
         // before it changed size) is not searched for: a pairing found by a shift could take another bone and put
         // a piece of a fighter elsewhere (measured on in-between pictures, 2026-10-26); it stays the newer frame's.
-        std::size_t done=0;
+        std::size_t done=0,transforms=0,turned=0,moved=0;
         for(std::size_t q=0;q+4<=quadwords;) {
             if(!rigid(newer,y.start+q*4)) {++q;continue;}
+            ++transforms;
             std::array<std::uint32_t,16> to;
-            if(rigid(older,x.start+q*4) && blendRigid(older,x.start+q*4,newer,y.start+q*4,t,-0.866f,200.0f,to.data())) {
-                std::copy(to.begin(),to.end(),out.begin()+std::ptrdiff_t(y.start+q*4));changed+=12;++done;
+            if(rigid(older,x.start+q*4)) {
+                const auto result=blendRigid(older,x.start+q*4,newer,y.start+q*4,t,-0.866f,200.0f,to.data());
+                if(result==RigidBlend::Done) {std::copy(to.begin(),to.end(),out.begin()+std::ptrdiff_t(y.start+q*4));changed+=12;++done;}
+                else ++(result==RigidBlend::Turned?turned:moved);
             }
             q+=4;
         }
-        if(!done)++others;
+        if(!done) {
+            ++others;
+            if(kinds)++(!transforms?kinds->no_transform:turned?kinds->turned:moved?kinds->moved:kinds->older_not_rigid);
+        }
     }
     // Every copy of a camera's screen matrices in the newer list's V4-32 data: the blended camera. One walk over
     // the list for all cameras and both halves (a walk per camera and half read the 2.4 MB list again each

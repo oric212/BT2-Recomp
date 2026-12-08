@@ -671,8 +671,8 @@ int main(int argc, char** argv) {
                     const bool ready = in_between->ready(), late = !ready && in_between->busy();
                     if (late) ++in_between->late;
                     sixty_fps::keeping_up = in_between->keepsUp(late);
-                    if (in_between_fight && (ready || late))
-                        drop_log.inBetween(late ? DropLog::InBetween::NotReady : sixty_fps::keeping_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
+                    if (in_between_fight)
+                        drop_log.inBetween(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : sixty_fps::keeping_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
                     if (!ready || !sixty_fps::keeping_up) return; // None, or they have not been keeping up: a steady 30.
                     if (direct) {
                         sixty_fps::notePartnerReady(in_between->readyAt());
@@ -904,7 +904,7 @@ int main(int argc, char** argv) {
                         const bool ready = in_between->readyFor(job), late = !ready && in_between->busy();
                         if (late) ++in_between->late;
                         const bool keeps_up = in_between->keepsUp(late);
-                        if (ready || late) drop_log.inBetween(late ? DropLog::InBetween::NotReady : keeps_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
+                        drop_log.inBetween(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : keeps_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
                         if (keeps_up && ready) {
                             const auto size = in_between->pictureSizeFor(job);
                             gpu_mirror.showHeld(&in_between->renderer(), int(job % GpuGsBackend::held_slots));

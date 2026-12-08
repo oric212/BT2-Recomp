@@ -586,6 +586,13 @@ Variants and checks:
 - **`BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>`** records the in-between pictures' GS data in the same form
   as `BT2_GIF_DUMP`, so `gif_dump_draws.py` can list them. With a main dump of the same flips, the draws can be compared
   one by one (the newer frame at the same flip, the older one a flip before).
+- **Fight frames without an in-between picture** are counted in the 60 fps line by reason (the older frame not drawn
+  as it came, a list not walked, lists too different to line up, a camera cut, a scene change, different transfer
+  counts), with the blended lists by their share of refused pairs and the refused pairs by kind. Each shows one picture
+  for two fields; the drop log counts them as "not made". **`BT2_UNPAIRED_LOG=<path>`** writes one line per such frame
+  (flip, reason, refused pairs, pairs, then the refused pairs without a transform, none in the older frame, turned too
+  far, moved too far). **`BT2_SCENE_CHANGE_DUMP=<folder>`** writes the two VIF1 lists of each of the first 64 scene
+  changes (`<flip>-older.bin`, `<flip>-newer.bin`; game-derived, they stay in `work/`).
 - **`BT2_SIXTY_FPS_SLOW=<from flip>:<to flip>:<ms>`** makes each in-between picture of those flips that much slower, to
   check that the pictures pause and resume under load; the end of the run counts these stretches.
 - **`BT2_FIGHT_UNCAPPED=<flip>`** (test runs) lifts the fight's 30 fps wait (`0x28C790`) from that flip on, so the

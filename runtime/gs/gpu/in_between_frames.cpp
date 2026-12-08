@@ -29,11 +29,56 @@ InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned 
     }
 }
 
+const char* InBetweenFrames::unpairedName(Unpaired why) {
+    switch(why) {
+    case Unpaired::NotStreamed:return "older frame not drawn as it came";
+    case Unpaired::Unwalkable:return "list not walked";
+    case Unpaired::TooManyEdits:return "lists too different";
+    case Unpaired::CameraCut:return "camera cut";
+    case Unpaired::SceneChange:return "scene change";
+    case Unpaired::Transfers:return "transfer counts differ";
+    case Unpaired::NoPicture:return "no picture";
+    default:return "none";
+    }
+}
+
+// BT2_UNPAIRED_LOG=<path>: each fight frame without an in-between picture: its flip, why, and for a scene change the
+// changed pairs refused and the pairs.
+void InBetweenFrames::logUnpaired(unsigned flip,Unpaired why,std::size_t refused,std::size_t pairs,const Vif1Refusals& kinds) {
+    static std::ofstream log=[] {const char* p=std::getenv("BT2_UNPAIRED_LOG");return p?std::ofstream(p):std::ofstream();}();
+    if(log.is_open())log<<flip<<','<<unpairedName(why)<<','<<refused<<','<<pairs<<','<<kinds.no_transform<<','<<kinds.older_not_rigid<<','<<kinds.turned<<','<<kinds.moved<<'\n'<<std::flush;
+}
+
+// BT2_SCENE_CHANGE_DUMP=<folder>: the two VIF1 lists of each of the first 64 scene changes, as <flip>-older.bin and
+// <flip>-newer.bin (the words as sent), for offline study of what the blend refused.
+void InBetweenFrames::dumpSceneChange(unsigned flip,const Frame& newer) {
+    static const char* folder=std::getenv("BT2_SCENE_CHANGE_DUMP");
+    static unsigned dumped=0;
+    if(!folder || dumped>=64 || stream_.scene_at>=stream_.older.size())return;
+    const Event* y=nullptr;
+    for(std::size_t n=0,k=0;n<newer.used;++n)if(newer.events[n].vif1 && k++==stream_.scene_at) {y=&newer.events[n];break;}
+    if(!y)return;
+    ++dumped;
+    for(const auto& [name,e]:{std::pair<const char*,const Event*>{"older",stream_.older[stream_.scene_at]},{"newer",y}}) {
+        std::ofstream out(std::string(folder)+"/"+std::to_string(flip)+"-"+name+".bin",std::ios::binary);
+        out.write(reinterpret_cast<const char*>(e->words.data()),std::streamsize(e->words.size()*4));
+    }
+}
+
 InBetweenFrames::~InBetweenFrames() {
     try {thread_.drain();} catch(...) {} // A queued frame uses this.
     std::cerr<<std::dec<<"60 fps battles: "<<drawn<<" in-between pictures drawn, "<<shown<<" shown; "<<unpaired<<" fight frames unpaired, "
         <<not_fights<<" other frames, "<<camera_cuts<<" camera cuts, "<<scene_changes<<" scene changes, "<<blended_words<<" words blended, "<<refused_pairs<<" changed unpack pairs left as the newer frame's; "<<late<<" not ready in time (skipped); the game waited "<<waited_seconds*1000<<" ms for them (over 2 ms at "<<paced_waits<<" flips; "<<rests<<" heavy stretches rested); "
         <<(drawn?drawing_seconds*1000/drawn:0)<<" ms per in-between picture drawn (the longest "<<slowest_seconds*1000<<" ms)";
+    if(unpaired) {
+        std::cerr<<"; fight frames unpaired by reason:";
+        for(std::size_t n=1;n<unpaired_by.size();++n)if(unpaired_by[n])std::cerr<<' '<<unpairedName(Unpaired(n))<<' '<<unpaired_by[n];
+    }
+    std::cerr<<"; lists blended by changed pairs refused (percent of pairs: count):";
+    for(std::size_t n=0;n<refused_share.size();++n)if(refused_share[n])std::cerr<<' '<<n<<(n+1==refused_share.size()?"+":"")<<':'<<refused_share[n];
+    for(const auto& [name,by]:{std::pair<const char*,const Vif1Refusals&>{"lists blended",refusals_blended},{"scene changes",refusals_scene_changes}})
+        std::cerr<<"; refused pairs in "<<name<<": "<<by.no_transform<<" without a transform, "<<by.older_not_rigid<<" none in the older frame, "
+            <<by.turned<<" turned too far, "<<by.moved<<" moved too far";
     if(names_.shared_hits+names_.shared_misses)std::cerr<<"; texture hashes taken from the main renderer's: "<<names_.shared_hits<<" of "<<names_.shared_hits+names_.shared_misses;
     if(drawn) {
         const double per=1000.0/drawn;
@@ -218,15 +263,23 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             const auto* x=older->walk();const auto* y=e->walk();
             auto pairing=x && y?pairVif1(x->unpacks,y->unpacks):std::nullopt;
             if(pairing) {pairing->older_directs=&x->directs;pairing->newer_directs=&y->directs;}
-            if(!pairing)stream_.paired=false;
-            else if(cameraTurn(*pairing,older->words,e->words)<0.906f) {++camera_cuts;stream_.paired=false;}
+            if(!pairing) {stream_.paired=false;stream_.why=x && y?Unpaired::TooManyEdits:Unpaired::Unwalkable;}
+            else if(cameraTurn(*pairing,older->words,e->words)<0.906f) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
             else {
                 std::size_t refused=0,words=0;
-                blendVif1(blended_,*pairing,older->words,e->words,scan_replay?1.0f:0.5f,&words,nullptr,&refused);mid=true;
+                Vif1Refusals kinds;
+                blendVif1(blended_,*pairing,older->words,e->words,scan_replay?1.0f:0.5f,&words,nullptr,&refused,&kinds);mid=true;
                 refused_pairs+=refused;blended_words+=words;
-                if(!sameScene(refused,pairing->pairs.size())) {++scene_changes;stream_.paired=false;mid=false;} // vu/vif1_blend.h
+                const auto pairs=pairing->pairs.size();
+                ++refused_share[std::min<std::size_t>(pairs?refused*100/pairs:0,refused_share.size()-1)];
+                auto& by=sameScene(refused,pairs)?refusals_blended:refusals_scene_changes;
+                by.no_transform+=kinds.no_transform;by.older_not_rigid+=kinds.older_not_rigid;by.turned+=kinds.turned;by.moved+=kinds.moved;
+                if(!sameScene(refused,pairs)) {++scene_changes;stream_.paired=false;mid=false;stream_.why=Unpaired::SceneChange;stream_.refused=refused;stream_.pairs=pairs;stream_.scene_at=stream_.next-1;stream_.kinds=kinds;} // vu/vif1_blend.h
             }
-        } else stream_.paired=false;
+        } else {
+            if(stream_.paired)stream_.why=Unpaired::Transfers; // More transfers in the newer frame.
+            stream_.paired=false;
+        }
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
         stream_.vif1->run(mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words),to_gs,to_gs);
@@ -262,6 +315,13 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
             if(ready)mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
             if(ready && on_picture)on_picture(job.id);
         }
+        if(finished.fight && !ready) {
+            auto why=stream_.why;
+            if(why==Unpaired::None)why=!stream_.paired?Unpaired::Transfers:stream_.next!=stream_.older.size()?Unpaired::Transfers:Unpaired::NoPicture;
+            ++unpaired_by[std::size_t(why)];
+            logUnpaired(job.field,why,stream_.refused,stream_.pairs,stream_.kinds);
+            if(why==Unpaired::SceneChange)dumpSceneChange(job.field,finished);
+        }
         if(ready) {
             ++drawn;
             const double finishing=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
@@ -273,6 +333,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         } else ++(finished.fight?unpaired:not_fights);
     } else {
         if(!replay_only)++(finished.fight?unpaired:not_fights);
+        if(!replay_only && finished.fight) {++unpaired_by[std::size_t(Unpaired::NotStreamed)];logUnpaired(job.field,Unpaired::NotStreamed,0,0);}
         for(std::size_t n=0;n<finished.used;++n)finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
         mirror_.submit();
         if(replay_only) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);ready=picture_.first!=0;}

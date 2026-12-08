@@ -104,6 +104,14 @@ public:
     // Online battles: the other player's view left out here as in the main renderer (GsCommandSink::hidden_view).
     void hideView(unsigned mark) {sink_.hidden_view=mark;}
     unsigned drawn=0,unpaired=0,not_fights=0,camera_cuts=0,scene_changes=0,late=0; // late: counted by the caller.
+    // Why a fight frame had no in-between picture: the older frame was not drawn as it came (not a fight, or resting),
+    // a list could not be walked, the lists differ by too many unpacks, a camera cut, a scene change (sameScene), the
+    // frames have different numbers of VIF1 transfers, or the scanout gave no picture. Counted per fight frame.
+    enum class Unpaired {None,NotStreamed,Unwalkable,TooManyEdits,CameraCut,SceneChange,Transfers,NoPicture,Count};
+    std::array<unsigned,std::size_t(Unpaired::Count)> unpaired_by{};
+    static const char* unpairedName(Unpaired why);
+    Vif1Refusals refusals_blended,refusals_scene_changes; // The refused pairs by kind, in lists blended and in scene changes.
+    std::array<unsigned,12> refused_share{}; // Lists blended, by their changed pairs refused in percent of the pairs (11: 11% or more).
     std::atomic<unsigned> shown{0}; // Counted by whoever shows them (the caller, or on_picture on the thread).
     // Called on the thread as soon as a fight's in-between picture is drawn (its job id), to show it from there.
     std::function<void(std::uint64_t job)> on_picture;
@@ -152,7 +160,7 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;double seconds=0;Split split;};
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;std::size_t refused=0,pairs=0,scene_at=0;Vif1Refusals kinds;double seconds=0;Split split;}; // refused, pairs, scene_at (its transfer): the scene change's.
     Stream stream_;
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
@@ -165,6 +173,8 @@ private:
     std::pair<unsigned,unsigned> picture_{0,0};
     std::uint32_t recent_=~0u; // Whether each of the last 32 pictures was ready at its field (newest in bit 0).
     void send(std::span<const std::uint8_t> data);
+    void logUnpaired(unsigned flip,Unpaired why,std::size_t refused,std::size_t pairs,const Vif1Refusals& kinds={});
+    void dumpSceneChange(unsigned flip,const Frame& newer); // BT2_SCENE_CHANGE_DUMP
     // BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>: the GS data of the in-between pictures of the frames started
     // at those flips (the flips BT2_SIXTY_FPS_SNAPSHOT counts), in BT2_GIF_DUMP's form (tools/graphics/gpu/gif_dump_draws.py
     // lists the draws), to compare them draw by draw with the main pictures around them. The thread's.

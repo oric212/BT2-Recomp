@@ -148,8 +148,18 @@ int main() {
     check(spun && blended==0 && *spun==block(20,5,160,10),"a turn past 150 degrees stays the newer frame's");
     const auto jumped=blendVif1(block(20,5,0,10),block(20,5,0,900),0.5f,&blended);
     check(jumped && blended==0 && *jumped==block(20,5,0,900),"a jump stays the newer frame's");
-    check(sameScene(0,13000) && sameScene(130,13000) && sameScene(650,13000),"a fight's changed pairs keep the scene");
-    check(!sameScene(651,13000) && !sameScene(1400,13000),"a fighter drawn another way is another scene");
+    check(sameScene(0,13000) && sameScene(130,13000) && sameScene(650,13000) && sameScene(1170,13000),"a fight's changed pairs keep the scene (up to 9%)");
+    check(!sameScene(1171,13000) && !sameScene(1400,13000) && !sameScene(1377,8109),"a fighter drawn another way is another scene (10.7%, 17%)");
+    {
+        // A fight frame whose list gained 3,000 unpacks (a fighter's pieces drawn again, an effect) still pairs; 5,000 do not.
+        std::vector<std::uint64_t> older(8000),more,most;
+        for(std::size_t n=0;n<older.size();++n)older[n]=n%97;
+        more=older;more.insert(more.begin()+4000,3000,1000);
+        most=older;most.insert(most.begin()+4000,5000,1000);
+        const auto paired=alignSequences(older,more,vif1_pair_max_edits);
+        check(paired && paired->size()==older.size(),"lists 3,000 unpacks apart pair");
+        check(!alignSequences(older,most,vif1_pair_max_edits),"lists 5,000 unpacks apart do not");
+    }
     // Data shifted in its chunk (here by 3 quadwords) is not searched for: it stays the newer frame's (a pairing
     // found by a shift could take another bone).
     const auto shifted=blendVif1(block(20,5,0,10),block(20,5,10,12,3),0.5f,&blended,nullptr,1024,&refused);
