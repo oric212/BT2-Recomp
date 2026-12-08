@@ -37,7 +37,7 @@ A plain "continue" (any spelling or case) runs a goal-driven pass, automatically
 
 ## Content rules
 
-Never download or commit proprietary game/BIOS content, retail executables, disc images, extracted assets, captures, recordings or proprietary-derived generated code. Local content (`rom/`, `game_data/`), analysis output (`work/`, `research/`), generated code (`game/generated/`) and build output stay ignored. Documents record numbers and descriptions only. `README.md` stays at the root; documentation stays in `docs/`.
+Never download or commit proprietary game/BIOS content, retail executables, disc images, extracted assets, captures, recordings or proprietary-derived generated code. Local content (`rom/`, `game_data/`), analysis output (`work/`, `research/`), generated code (`game/generated/`) and build output stay ignored. Documents record numbers and descriptions only. One exception (the user's decision, 2026-12-08): a few README screenshots in `docs/images/`, chosen for players; keep them few. `README.md` stays at the root; documentation stays in `docs/`.
 
 ## Builds and runs
 

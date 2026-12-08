@@ -48,18 +48,25 @@
 None of the extras changes how the game plays. If your PC can't keep up with one, it steps back instead of slowing
 the game down.
 
-## Differences from the PS2
+## Screenshots
 
-The game plays as on the PS2. A few things are different from the start, and each can be turned off in the launcher's
-Settings or the in-game menu (Escape):
+Every enhancement on: HD textures (Sal9im's pack), 16x super-sampling, widescreen, the HD outline and light depth of
+field.
 
-- **Loading is faster.** The black screens while the game reads the disc pass as fast as your PC allows.
-  Game files > Fast loading, Off.
-- **Pictures come a frame sooner** after a button press. Graphics > More > Low input lag, Off.
-- **Beam struggles can be pushed with Square** (X on an Xbox pad) as well as by turning the sticks. Controls > Beam
-  struggles by buttons, Off.
+<p align="center">
+  <img src="docs/images/fight-counter.jpg" alt="Goku and Super Saiyan Goku trade blows by a tree, every enhancement on" width="98%">
+</p>
 
-Widescreen, 60 fps battles, HD textures and Quick start are off until you turn them on.
+<p align="center">
+  <img src="docs/images/ps2-and-pc.jpg" alt="The same moment with the PS2's picture (left) and every enhancement (right)" width="98%"><br>
+  <sub>The same moment: the PS2's own picture (left) and the PC port with every enhancement (right).</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/main-menu.jpg" alt="The game's main menu in widescreen with HD textures" width="49%">
+  <img src="docs/images/launcher.jpg" alt="The launcher: Play, Online battle, Settings" width="49%"><br>
+  <sub>The game's main menu, and the launcher.</sub>
+</p>
 
 ## Requirements
 
