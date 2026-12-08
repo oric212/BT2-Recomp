@@ -58,6 +58,18 @@ uneven cadence. Changing it would gain little in their play; what the drop log c
 reach the display in fullscreen (D7). Next proposed: one fight of the user's in fullscreen with `BT2_LATENCY_LOG`
 (set in the game's environment; `tools/perf/latency_report.py` gives the intervals between pictures as shown).
 
+**D7 measured (2026-12-08, one fight of the user's in fullscreen, `BT2_LATENCY_LOG`, the build with the shader fix):**
+the game kept up. In about 111 s of fight, 6,398 of 6,549 intervals between handed-over pictures were a field
+(16.7 ms); 89 were two fields, all of them before the presenter (the picture handed over a field later), which
+matches the 92 fight frames without an in-between picture by design (unpaired lists, camera cuts, scene changes); 62
+others were uneven (under 1%). The drop log: 22 of 6,585 fight fields late, 3,230 of 3,230 in-between pictures shown,
+2 pipelines compiled while drawing. Flip to display: median 27.7 ms, 90th percentile 38.3 ms. **The display runs at
+144 Hz with "Variable refresh rate" off**, so 59.94 pictures a second cannot be shown evenly: each stays 2 or 3
+refreshes (13.9 or 20.8 ms) in an irregular pattern (the high frame rate plan, 4g's display entry), whatever the
+game does. DXGI's refresh times confirm the spread (of 8,880 consecutive shown presents, 2,297 a field apart, the
+rest shorter or longer). **Next:** the user plays a fight with "Variable refresh rate" on (Display; their display
+offers VRR) or the display at 119.88 Hz, and judges the motion by eye; DXGI's statistics cannot check a VRR display.
+
 **D6 looked into (2026-12-08, the user chose the shader stalls first):**
 
 - **The driver already keeps compiled shaders on disk, across builds.** The first run at 16x with HD (after a build)
