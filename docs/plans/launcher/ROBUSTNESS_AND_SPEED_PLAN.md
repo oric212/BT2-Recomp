@@ -337,6 +337,19 @@ Headless opening film, 194 film fields: 1,858 to 1,281 ms in all (31% less), the
 heaviest 38.9 to 32.9 ms. Exact: GS memory hashed at each of 1,500 flips and the game's RAM at the end byte-identical
 to the old decoder's; a test compares the conversion with the per-pixel formula. Left: the heaviest field still
 takes about two fields; the rest of its time is the game's code and the runtime's per-call work (P3).
+Then the coefficient codes found through lookup tables indexed by the next 16 bits (built from the code tables in the
+order the linear search used; that search was the largest decoding cost left): 1,281 to 1,215 ms, the heaviest field
+32.9 to 31.2 ms (two runs); exact as above. In all 35% less film work than before D4.
+
+**P3 measured (2026-12-09).** In a fight (CPU fight, flips 1,000 to 1,500, 16x) the dispatcher is the largest single
+cost on the game's thread, 10.5% of its samples, beside the entered-function records' set inserts (2%) and the loop
+checkpoint (2%); in the film 8%. Its cache in front of the function maps works (0.6% of 75 million calls miss): the
+cost is the fixed work of each call (about 50,000 a fight frame), part of which the game's timing depends on (the
+calls counted toward a busy field's VBLANK). Tried and reverted: the records as a bitmap over RAM (its misses in the
+processor's cache cost what the set did) and the dispatcher's error texts out of line; no change beyond the runs'
+noise (3,962 against 4,029 ms of game-thread work over the 500 flips). What is left is calling generated functions
+without the dispatcher (Armada's direct calls): a change to the generated code for a few percent, not started. Fights
+use about 8 ms of the game's thread a frame, a quarter of the frame's time.
 
 **Not adapted, and why:**
 

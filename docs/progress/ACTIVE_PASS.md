@@ -4,7 +4,7 @@ Updated: 2026-12-08. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-12-09, later): **the films' decoder made cheaper** (robustness plan D4, after reading the user's run for D2: the worst drops were in films; the opening film's work 31% less, its heaviest field 38.9 to 32.9 ms, still about two fields; output byte-identical). Next for speed: that field's remaining time is the game's code and the runtime's per-call work (plan P3).
+No pass is open. Last done (2026-12-09, later): **the films' decoder made cheaper** (robustness plan D4, after reading the user's run for D2: the worst drops were in films; the opening film's work 35% less, its heaviest field 38.9 to 31.2 ms, still about two fields; output byte-identical) and **P3 measured** (the dispatcher's per-call work, 10.5% of a fight's game thread; nothing cheap to take; direct calls in the generated code would be the next step, not started).
 
 Before it (2026-12-09): **the edge filter** (setting "Edge smoothing", Graphics, More; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md) step 7), tuned after the user saw the ground shimmer in its first version, and **super-sampling shows the resolution drawn** (Off 640 x 448 to 16x 2,560 x 1,792). Rendering above 16x for a 4K screen is step 8, written down and not started (64 samples, four times the work). The destroyed Namek's 60 fps flicker is put back for a later pass (the user). The Vulkan SDK 1.4.363.1 is installed at `C:\VulkanSDK\1.4.363.1` (glslc for the shaders; it reproduces the existing headers).
 

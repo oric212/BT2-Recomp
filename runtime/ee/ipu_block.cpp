@@ -1,5 +1,7 @@
 #include "ipu_block.h"
+#include <array>
 #include <cstddef>
+#include <iterator>
 #include <string>
 
 namespace {
@@ -102,6 +104,30 @@ int dcDifference(Bits& bits,const DcSize (&table)[12]) {
 
 int clampCoefficient(int value) {return value<-2048?-2048:value>2047?2047:value;}
 
+// The coefficient a code starts with, from the next 16 bits (every code is at most 16 bits before its sign), for
+// table zero or (`one`) table one: lookup tables built once from the tables above by the search the decoder used
+// before (table one's own codes first, then table zero's from shared_code_length on), so each finds the same entry;
+// null where no code matches. The search was the films' largest decoding cost (2026-12-09).
+const Coefficient* coefficientFor(bool one,std::uint32_t next16) {
+    struct Lookup {std::array<std::uint8_t,65536> zero{},one{};}; // Entry + 1 in coefficients (table one's: + 112); 0 none.
+    static const Lookup lookup=[] {
+        Lookup l;
+        for(std::uint32_t v=0;v<65536;++v) {
+            const auto matches=[v](const Coefficient& e){return (v>>(16-e.length))==e.code;};
+            for(std::size_t n=0;n<std::size(coefficients);++n)if(matches(coefficients[n])) {l.zero[v]=std::uint8_t(n+1);break;}
+            for(std::size_t n=0;n<std::size(coefficients_one);++n)if(matches(coefficients_one[n])) {l.one[v]=std::uint8_t(n+112);break;}
+            if(!l.one[v])for(std::size_t n=0;n<std::size(coefficients);++n)
+                if(coefficients[n].length>=shared_code_length && matches(coefficients[n])) {l.one[v]=std::uint8_t(n+1);break;}
+        }
+        return l;
+    }();
+    const unsigned found=(one?lookup.one:lookup.zero)[next16&0xFFFF];
+    return !found?nullptr:found>=112?&coefficients_one[found-112]:&coefficients[found-1];
+}
+static_assert(std::size(coefficients)<112 && std::size(coefficients_one)+112<256,"coefficient lookup indices");
+static_assert([] {for(const auto& e:coefficients)if(e.length>16)return false;for(const auto& e:coefficients_one)if(e.length>16)return false;return true;}(),
+              "coefficient codes of at most 16 bits");
+
 // AC coefficients (or all coefficients of a non-intra block) into `block` (row order), dequantised.
 void coefficientsInto(Bits& bits,const IpuBlockParameters& p,bool intra,std::array<int,64>& block) {
     const auto* scan=p.alternate_scan?alternate_scan:zigzag_scan;
@@ -121,10 +147,7 @@ void coefficientsInto(Bits& bits,const IpuBlockParameters& p,bool intra,std::arr
             if(!level)throw std::runtime_error("IPU BDEC: escape with level 0");
             negative=level<0;if(negative)level=-level;escape=true;
         } else {
-            const Coefficient* found=nullptr;
-            if(one)for(const auto& entry:coefficients_one)if((next>>(17-entry.length))==entry.code){found=&entry;break;}
-            if(!found)for(const auto& entry:coefficients)
-                if((!one || entry.length>=shared_code_length) && (next>>(17-entry.length))==entry.code){found=&entry;break;}
+            const Coefficient* found=coefficientFor(one,next>>1);
             if(!found)throw std::runtime_error("IPU BDEC: invalid DCT coefficient code");
             bits.input.skip(found->length);run=found->run;level=found->level;negative=bits.take(1);
         }
