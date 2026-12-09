@@ -4,7 +4,14 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-12-09, latest): **R6 built** (robustness plan): `host/flight_recorder.h`, the last
+**Open (2026-12-09, latest): films decoded natively** ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md), the
+user's request). Measured: film work 10.5 us a macroblock; of it 21% the IPU decoder's arithmetic, 31% game code, 48%
+the runtime around calls and accesses; the opening's first field 31.9 ms headless. Found: 0x318FC8 decodes one
+picture (once a field), 0x319208 one row of macroblocks (28 a picture), and the row's macroblock loop (plan, Status).
+Next: step 1's trace of one picture call (`work/sofdec/` holds the field log, profile and call counts of this pass;
+analysis output, ignored), then the macroblock layer (0x3186D0, 0x318DA8), then the native row. Nothing built yet.
+
+Before it (2026-12-09): **R6 built** (robustness plan): `host/flight_recorder.h`, the last
 1,200 fields of a paced run (time, lateness, calls, context, both controllers' words, the 60 fps outcome, pictures and
 GPU time), written as `record-<date>-<time>.txt` beside the dump with a crash, a lost device or a stall, and on F8 in a
 player's run; "Make a report" includes the newest. Checked by the unit tests and a Release run stopped by the stall
