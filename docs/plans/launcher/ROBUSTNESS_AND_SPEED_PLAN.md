@@ -305,7 +305,7 @@ local controller is used, because port 2 is the other player.
 
 | # | Adapted from | What | Evidence and check |
 |---|---|---|---|
-| P1 | the Linux fork | **The smooth-motion fixes** (fork part 2): one picture in flight, half-size state copies, a governor that steps back up and watches video memory, Granite's contexts freed at once. | The record at the user's settings: an in-between picture takes 11 to 12 ms, 98% are shown, and the flip waits about 15.6 ms for the presenter ([performance findings](../../reference/PERFORMANCE_FINDINGS.md)). Measured before and after on Windows in a fullscreen fight, Release. Checked with the 60 fps check mode and the gate's battle hash. |
+| P1 | the Linux fork | **The smooth-motion fixes** (fork part 2): one picture in flight, half-size state copies, a governor that steps back up and watches video memory, Granite's contexts freed at once. **Half-size state copies done 2026-12-09:** 0.596 to 0.297 ms of GPU keeping a state and 0.528 to 0.270 taking it at 16x, 60 fps check mode exact (December history). One picture in flight and the governor serve several pictures a frame (120, 240), which this port does not draw; left. The fork does not redraw only what moves either (its in-between picture draws the whole frame), so that remains P2 and the native fight rendering plan's way. | The record at the user's settings: an in-between picture takes 11 to 12 ms, 98% are shown, and the flip waits about 15.6 ms for the presenter ([performance findings](../../reference/PERFORMANCE_FINDINGS.md)). Measured before and after on Windows in a fullscreen fight, Release. Checked with the 60 fps check mode and the gate's battle hash. |
 | P2 | Armada's "run only what changed" (VU1 batches) and the fork's notes on the Tenkaichi 3 port | **A shorter in-between picture.** Do not run VU1 again for batches whose input did not change between the two frames; reuse their output. VIF1 and VU1 take about 3 ms of each in-between picture. | Count the unchanged batches in a fight first (a new counter in the in-between path). Build only if they are a large share. The 60 fps check mode must stay exact. Detail goes into the [native fight rendering plan](../graphics/NATIVE_FIGHT_RENDERING_PLAN.md). |
 | P3 | Armada's codegen options (direct calls through the call table, scratchpad constants inline) | **Shorter hitches at screen changes.** About a third of the 22 to 47 ms fields goes to per-call dispatch and memory checks in the recompiled code. Armada measured +1.5% to +4% of its game thread from such options. | Profile the hitch fields first (`BT2_SAMPLE_PROFILE`). Build a change only where the profile shows it, then measure the hitch fields again. The gate checks that game results do not change. |
 | P4 | Armada's pipeline seed and shader cache | **No stalls the first time a shader is used.** Keep the Vulkan pipeline cache on disk between runs, and warm the variants a fight uses during the launcher's start. | First measure stalls on first use in a fresh run against a second run. Build only if they show. |
@@ -379,6 +379,13 @@ against about 50,000), but at the measured 8 ms of the game's thread a fight fra
 Not reproduced in a scripted run yet: a computer-against-computer fight and a pad script firing blasts and (guessed)
 super-attack inputs at the user's settings had no heavy stretch (16 and 19 late fields, all at the fight's start; the
 longest in-between picture 35 ms).
+
+**The user's next session (2026-12-09, 22 minutes at the same settings, with the game's thread on a core of its own):**
+the game waited 9.9 ms in all for in-between pictures, never over 2 ms at a flip, and rested them for no heavy
+stretch; 23 of 69,655 fight fields late; the longest in-between picture 33.3 ms (12.6 ms on average). So the waits
+of the earlier run came from the in-between thread losing its processor to the game's (and the reverse), which the
+core reserved for the game ended. The steps below stay as protection for slower processors, after the user's report
+of what "slow at times" was.
 
 **The fix, in order (D8):**
 

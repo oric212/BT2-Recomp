@@ -68,6 +68,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: the user's 22-minute session read; cheaper state copies.** Few late frames (23 of 69,655 in fights)
+  and the game never waited for the 60 fps pictures, so the super-attack stutter did not show in it. The user still
+  felt the game slow at times, which these counts do not show: asked what they saw. The second renderer's copies of
+  the graphics memory now move half as much, as the Linux fork does (about 0.56 ms of graphics card time less a fight
+  frame at 60 fps, pictures unchanged).
 - **2026-12-09: HD textures follow every palette the game draws.** Fighters' colours that the game builds on the
   graphics chip (lighting, a hit's flash, Turles' face lines shown or hidden) were named from a copy a few frames old,
   so HD textures could show the wrong variant for a moment: Turles' face without its lines, Frieza's dome red. The port
@@ -112,8 +117,12 @@ Problems that players reported and that are not fixed yet:
   ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
 - **Super attacks and energy blasts stutter for a moment at 60 fps** (the user, 2026-12-09). In their run the game
   waited for the 60 fps in-between pictures, which took up to 54 ms in those scenes: three late frames each time
-  before the port turns them off for a moment. The fix is planned: never wait for them, and turn them off from the
-  first slow one ([robustness and speed plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8).
+  before the port turns them off for a moment. Not seen in their 22-minute session after the game's thread got a core
+  of its own (no wait over 2 ms); the planned fix stays: never wait for them, and turn them off from the first slow one
+  ([robustness and speed plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8).
+- **The game felt slow at times** (the user, 2026-12-09, 60 fps). Their session's counts show neither late frames nor
+  the game slowing; what they saw (sluggish buttons, a jerky picture, a slower game) and where is asked. F8 right
+  after it saves the last 20 seconds.
 - **Fighters look blurry from far away.** Not found yet whether the game draws other textures or models there; the
   BT3 projects have no fix for it (same plan).
 - At 60 fps, the **destroyed Namek** stage still flickers ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
@@ -138,6 +147,7 @@ enhancement on. More in the [performance findings](reference/PERFORMANCE_FINDING
 | Processor time for the game | 10 to 14 ms of each 33 ms frame. |
 | Graphics card time | 6 ms a frame with no enhancements; 8 to 10 ms with 16x super-sampling, HD textures and widescreen. |
 | Button press to screen | 104 to 108 ms with Low input lag on (PCSX2: 108 ms); 76 ms with early pictures (opt-in, 30 fps); 111 ms at 60 fps; 133 ms with Low input lag off. |
+| State copies for the second renderers | 0.3 ms of graphics card time each at 16x, two a fight frame at 60 fps (0.6 ms before 2026-12-09). |
 | In-between pictures (60 fps) | 10.8 ms of work each (the longest 33.7 ms) in a CPU fight at 16x with HD; 11.8 ms in the user's fight. |
 | Memory | 0.7 to 0.85 GB of RAM, and 0.8 to 1.2 GB of video memory. |
 

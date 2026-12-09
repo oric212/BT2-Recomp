@@ -7,7 +7,13 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09):** drawn palettes painted on the CPU (`gs/textures/palette_painter.*`, used by
+**Last done (2026-12-09, late):** the user's 22-minute session read (23 late fight fields of 69,655, no wait for
+in-between pictures over 2 ms, the game at its pace; they felt it "slow at times": asked what they saw), the Linux
+fork consulted again (it does not draw only what moves), and state copies of half the GS buffer adapted from it
+(0.596 to 0.297 ms keeping, 0.528 to 0.270 taking, 60 fps check mode exact without HD). Details in the [December
+history](2026-12.md).
+
+**Before that (2026-12-09):** drawn palettes painted on the CPU (`gs/textures/palette_painter.*`, used by
 `GsTextureNames`), the general fix for Turles' face losing its lines and Frieza's red dome: the sprites the game builds
 a fighter's palettes with are drawn into the names' copy of GS memory with the GS's rules, so a CLUT load reads the
 palette as it is at that moment (swaps within a frame included); anything else keeps the copy's way. Checked against
@@ -35,6 +41,9 @@ is left for the user to delete (hard links to the disc image only).
 
 ## Waiting for the user
 
+- **"The game felt slow at times" (2026-12-09, 60 fps):** what they saw (buttons slow to answer, a jerky picture, the
+  game itself slower) and where (fights, which stage or attack, menus); F8 right after it. Their session's counts show
+  no late frames and no slowing of the game; with 60 fps, Low input lag does not apply in fights (about 101 ms).
 - **Burter (2026-12-09):** their play with the fix: his body (and every fighter's) keeps its lines with HD.
 - **Frieza's red dome and Turles' face (2026-12-09):** their look with the painted palettes; if the dome still turns
   red, whether right after hits or also with no hit near (then another cause); F8 right after it saves the record of

@@ -58,14 +58,16 @@ in-between pictures at 60 fps.** Next, in order:
    [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8): the game's thread waits for
    in-between pictures over budget (up to 54 ms), three times per heavy stretch before they rest. Next: a scripted
    heavy stretch to measure with, then never waiting for an in-between picture, then resting them from the first slow
-   one.
+   one. The user's 22-minute session of 2026-12-09 (the game's thread on its own core) had no such wait over 2 ms;
+   they still felt the game "slow at times", which its counts do not show: their description decides what comes next.
 3. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
    Measured 2026-12-09 (CPU fight at the user's settings, Release headless): 10.8 ms per in-between picture (the
    longest 33.7 ms), of which 2.3 ms pairing and blending, 2.5 ms VIF1 and VU1, 6.0 ms waiting for the second
    renderer, which draws the whole frame again; the profiles are flat. In the user's fight of 2026-12-09: 11.8 ms
    on average, the longest 43.8 ms, 6 not ready in time, 28 ready but left out to keep a steady 30, 56 frames whose
    lists did not pair. The way to a large gain is redrawing only what moves between the frames (the fighters and their
-   effects) over the older frame's picture.
+   effects) over the older frame's picture. The Linux fork has no such step (checked 2026-12-09); its half-size state
+   copies are taken (about 0.56 ms of GPU less a fight frame).
 4. **Fight frames late by a field** (the user's run of 2026-12-09: 4 fields late by a whole field or more, the worst
    36.7 ms at flip 5,637 with 59,085 game calls): profile those frames
    ([robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D2).

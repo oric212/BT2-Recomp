@@ -722,7 +722,9 @@ Cache).
   frame at the end (a card at low clocks shows longer times for the same work). The native passes are a stage of their
   own. Granite's report at the end names each render pass's shading by kind
   (`shading fb <FBP> psm <PSM> x<samples> [textured] [blended] prims <n>+`). To measure one stretch of a fight, make two
-  runs to its start and its end, scale each run's numbers so they add up to its shading total, and subtract.
+  runs to its start and its end, scale each run's numbers so they add up to its shading total, and subtract. With 60
+  fps or predicted frames the summary ends with the second renderers' state copies (`state kept`, `state taken`): GPU
+  milliseconds each and how many per frame context.
 - **`BT2_GPU_PASS_TIMES=<file>`** (turns timestamps on) writes one line per render pass and per native pass: the flip,
   its GPU milliseconds and its kind, so costly passes can be found and recorded with `BT2_GIF_DUMP`.
 
