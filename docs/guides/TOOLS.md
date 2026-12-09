@@ -684,6 +684,14 @@ left out to keep a steady 30. It counts the pictures the graphics card took long
 worst late fields with their flip and game calls. A crash prints the same summary. A player's `user/last-run.log` holds
 it, so a report of drops comes with its numbers.
 
+The flight recorder (`host/flight_recorder.h`; the plan's R6) keeps the last 1,200 fields of a paced run (20 s), one
+line each: the field and flip, its time, how late it was, its game calls, what it was doing (fight, loading, film,
+other; `+fast` when run free), both controllers' words as the game read them (pressed bits:sticks RX RY LX LY), the 60
+fps in-between picture's outcome, and the pictures shown in it with the slowest one's GPU time. It is written as
+`record-<date>-<time>.txt` (the newest five kept) to the player's user folder, or the `BT2_CRASH_DUMPS` folder, when a
+run crashes or stops itself (a lost graphics device, a stall), and in a player's run when F8 is pressed (unless F8 plays
+the game); "Make a report" includes the newest.
+
 ### Shader compiles
 
 Every run with the GPU renderer ends with a "Pipelines:" line: how many of the listed compute pipelines were compiled
@@ -954,7 +962,9 @@ and the game program offers to start again. `BT2_STALL_SECONDS=<n>` sets the wat
 on in test runs; `BT2_TEST_DEVICE_LOST=<flip>` and `BT2_TEST_STALL=<field>` cause each stop on purpose. **Make a report** (launcher, Settings, Help)
 writes `user/report-<date>-<time>.txt` and shows it in Explorer: the version, Windows, the processor, memory, the
 graphics cards and drivers, Smart App Control, the folder and its drive, the settings without the online address, the
-crash dumps' names and the last 400 lines of the last run. The user's name, home folder and PC name are replaced.
+crash dumps' names, the last 400 lines of the last run and the newest flight record (`record-<date>-<time>.txt`,
+written with a crash or a stop and on F8: [Frame drops](#frame-drops)). The user's name, home folder and PC name are
+replaced.
 
 **Quick start.** `BT2_QUICK_START=1` (the setting "Quick start", `probe/quick_start.h`) starts at the main menu. After
 the memory card check, it presses the game's own skips, unseen and in fast forward: Start through the logos, the film

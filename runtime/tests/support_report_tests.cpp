@@ -34,6 +34,9 @@ int main() {
     log+="opened "+home+"\\game.iso\n";
     std::ofstream(root/"user"/"last-run.log",std::ios::binary)<<log;
     std::ofstream(root/"user"/"crash-2026-12-08-120000.dmp")<<"x";
+    // Two flight records: the newest goes in whole.
+    std::ofstream(root/"user"/"record-2026-12-08-110000.txt",std::ios::binary)<<"older record\n";
+    std::ofstream(root/"user"/"record-2026-12-08-120000.txt",std::ios::binary)<<"BT2 Recomp flight record: test.\n1 0 0.0 0.0 5 fight - - - 0 0.0\n";
     const fs::path report=write(root,root,"game.iso");
     check(report.parent_path()==root/"user" && report.filename().string().starts_with("report-") && report.extension()==".txt");
     std::ifstream in(report,std::ios::binary);
@@ -44,6 +47,8 @@ int main() {
     check(has(text,"online_address = (left out)") && !has(text,"192.168.1.7"));
     check(has(text,"line 499\n") && !has(text,"line 50\n")); // The last 400 lines only.
     check(has(text,"opened <home>\\game.iso"));
+    check(has(text,"== The newest flight record (user\\record-2026-12-08-120000.txt)\nBT2 Recomp flight record: test.\n1 0 0.0 0.0 5 fight - - - 0 0.0\n"));
+    check(!has(text,"older record"));
     if(!home.empty())check(!has(text,home));
     if(const auto pc=detail::environment(L"COMPUTERNAME");pc.size()>1)check(!has(text,pc));
     fs::remove_all(root,error);

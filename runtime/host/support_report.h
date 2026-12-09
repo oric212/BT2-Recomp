@@ -1,7 +1,8 @@
 // "Make a report" (docs/plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md, R2): one text file a player attaches to a bug
 // report. A text file rather than a zip, so a forum or a chat shows it at once. In it: the version, Windows, the
 // processor, memory, the graphics cards and their drivers, Smart App Control, the game's folder and its drive, the
-// settings (the online address left out), the disc image's name, the crash dumps' names, and the last run's messages.
+// settings (the online address left out), the disc image's name, the crash dumps' names, the last run's messages and
+// the newest flight record (host/flight_recorder.h: the fields' times and the controllers' words, nothing of the game).
 // Never in it: saves, the disc or anything read from it, the crash dumps themselves (they can hold pieces of the game's
 // memory: send one only when asked). The user's name, home folder and PC name are replaced by <user>, <home>, <pc>.
 // Written to the user folder as report-<date>-<time>.txt (launcher: Settings, Help).
@@ -13,6 +14,7 @@
 #include <windows.h>
 #include <dxgi.h>
 #include <shellapi.h>
+#include "host/flight_recorder.h"
 #include "host/stop_reasons.h"
 #include "host/utf8.h"
 #include <algorithm>
@@ -175,6 +177,16 @@ inline fs::path write(const fs::path& program,const fs::path& root,const std::st
     r<<"\n== Settings (user\\settings)\n"<<settingsWithoutAddress(fileText(user/"settings"));
     const auto log=fileText(user/"last-run.log");
     r<<"\n== The last run's messages (user\\last-run.log, the last 400 lines)\n"<<(log.empty()?"(none)\n":lastLines(log,400));
+    // The newest flight record (host/flight_recorder.h): the last 20 s before a crash, a stop or the record key.
+    std::vector<fs::path> records;
+    for(fs::directory_iterator at(user,error),end;!error && at!=end;at.increment(error))
+        if(FlightRecorder::isRecord(at->path()))records.push_back(at->path());
+    error.clear();
+    if(records.empty())r<<"\n== The newest flight record\n(none)\n";
+    else {
+        const auto newest=*std::max_element(records.begin(),records.end()); // The names hold the date and time.
+        r<<"\n== The newest flight record (user\\"<<utf8(newest.filename())<<")\n"<<fileText(newest);
+    }
     // The user's own names, as Windows has them.
     std::vector<std::pair<std::string,std::string>> names{{environment(L"USERPROFILE"),"<home>"},{environment(L"USERNAME"),"<user>"},{environment(L"COMPUTERNAME"),"<pc>"}};
     if(const auto home=environment(L"USERPROFILE");!home.empty()) {std::string forward=home;std::replace(forward.begin(),forward.end(),'\\','/');names.push_back({forward,"<home>"});}

@@ -14,6 +14,7 @@
 #include "host/crash_handler.h"
 #include "host/stall_watchdog.h"
 #include "host/drop_log.h"
+#include "host/flight_recorder.h"
 #include "host/early_picture.h"
 #include "host/frame_pacer.h"
 #include "host/host_input.h"
@@ -96,6 +97,12 @@ EarlyPicture early;
 std::chrono::steady_clock::time_point shown_at{}; // When the last early picture was handed to the window.
 }
 
+// A 60 fps fight frame's in-between picture: to the drop log and the flight recorder.
+static void inBetweenOutcome(DropLog::InBetween outcome) {
+    drop_log.inBetween(outcome);
+    flight_recorder.inBetween(FlightRecorder::InBetween(unsigned(outcome) + 1)); // The same order, after None.
+}
+
 int main(int argc, char** argv) {
 #if defined(_WIN32) && defined(_DEBUG)
     // Automated runs: the debug library's assertions and heap reports go to the error output, not a dialog.
@@ -104,8 +111,21 @@ int main(int argc, char** argv) {
 #endif
     // A crash says where in the run's messages and leaves a dump (host/crash_handler.h): a player's run in their user
     // folder (beside the settings file), other runs where BT2_CRASH_DUMPS names.
-    if (const char* settings = std::getenv("BT2_PLAYER_SETTINGS")) crash_handler::install(std::filesystem::path(settings).parent_path(), [] {return drop_log.summary();});
-    else if (const char* dumps = std::getenv("BT2_CRASH_DUMPS")) crash_handler::install(dumps, [] {return drop_log.summary();});
+    // The flight recorder's last 20 s (host/flight_recorder.h) are written beside the dump.
+    {
+        std::filesystem::path folder;
+        if (const char* settings = std::getenv("BT2_PLAYER_SETTINGS")) folder = std::filesystem::path(settings).parent_path();
+        else if (const char* dumps = std::getenv("BT2_CRASH_DUMPS")) folder = dumps;
+        if (!folder.empty())
+            crash_handler::install(folder, [folder] {
+                std::string text = drop_log.summary();
+                if (flight_recorder.fields()) {
+                    const auto record = flight_recorder.write(folder, "the run stopped (its reason is in the run's messages, user\\last-run.log).");
+                    text += record.empty() ? "Flight record: could not be written.\n" : "Flight record: the last fields written to " + FlightRecorder::pathText(record) + "\n";
+                }
+                return text;
+            });
+    }
     stopPowerThrottling();
     try {
         prepareOnlineSession(); // BT2_NET: before anything reads the switches a session sets.
@@ -230,10 +250,22 @@ int main(int argc, char** argv) {
                     const std::uint64_t loads = std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls
                                                 + runtime.load_poll_idles + runtime.file_load_idles + runtime.asset_poll_idles;
                     const std::uint64_t field = runtime.vblank_deliveries;
-                    if (!pacer->freeRun())
-                        drop_log.field({field, unsigned(runtime.gs_display_flips), pacer->fieldLateMs(), std::uint32_t(runtime.guest_calls - std::uint32_t(calls_before)),
-                                        sixty_fps::last_fight_field && field <= sixty_fps::last_fight_field + 4, loads != loads_before,
-                                        runtime.ipu.macroblocks != macroblocks_before});
+                    const DropLog::Field dropped{field, unsigned(runtime.gs_display_flips), pacer->freeRun() ? 0.0 : pacer->fieldLateMs(),
+                                                 std::uint32_t(runtime.guest_calls - std::uint32_t(calls_before)),
+                                                 sixty_fps::last_fight_field && field <= sixty_fps::last_fight_field + 4, loads != loads_before,
+                                                 runtime.ipu.macroblocks != macroblocks_before};
+                    if (!pacer->freeRun()) drop_log.field(dropped);
+                    // The flight recorder (host/flight_recorder.h): every field of a paced run, run free or not.
+                    {
+                        const auto pad = [&runtime](unsigned port) {
+                            FlightRecorder::Pad out;
+                            if (const auto held = runtime.padHeld(port)) out = {true, held->pressed, held->sticks};
+                            return out;
+                        };
+                        static constexpr FlightRecorder::What whats[]{FlightRecorder::What::Fight, FlightRecorder::What::Loading, FlightRecorder::What::Film, FlightRecorder::What::Other};
+                        flight_recorder.field({dropped.field, dropped.flip, dropped.late_ms, std::uint32_t(dropped.calls), whats[std::size_t(DropLog::context(dropped))],
+                                               pacer->freeRun(), pad(0), pad(1)});
+                    }
                     calls_before = runtime.guest_calls;loads_before = loads;macroblocks_before = runtime.ipu.macroblocks;
                     // A queue above its target means the fields come faster than the device plays them: lengthen the period a little.
                     const double excess = speaker.device ? (double(speaker.device->queuedFrames()) - AudioMixer::rate / 20) / AudioMixer::rate : 0;
@@ -689,7 +721,7 @@ int main(int argc, char** argv) {
                     if (late) ++in_between->late;
                     sixty_fps::keeping_up = in_between->keepsUp(late);
                     if (in_between_fight)
-                        drop_log.inBetween(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : sixty_fps::keeping_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
+                        inBetweenOutcome(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : sixty_fps::keeping_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
                     if (!ready || !sixty_fps::keeping_up) return; // None, or they have not been keeping up: a steady 30.
                     if (direct) {
                         sixty_fps::notePartnerReady(in_between->readyAt());
@@ -921,7 +953,7 @@ int main(int argc, char** argv) {
                         const bool ready = in_between->readyFor(job), late = !ready && in_between->busy();
                         if (late) ++in_between->late;
                         const bool keeps_up = in_between->keepsUp(late);
-                        drop_log.inBetween(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : keeps_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
+                        inBetweenOutcome(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : keeps_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
                         if (keeps_up && ready) {
                             const auto size = in_between->pictureSizeFor(job);
                             gpu_mirror.showHeld(&in_between->renderer(), int(job % GpuGsBackend::held_slots));

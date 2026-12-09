@@ -81,6 +81,10 @@ film decoder's rounding.
   a fighter is drawn was too strict, and some frames' lists were too different to line up. In the user's next fight
   3.3% of fight frames were left without one (6.3% before), and it felt better to them; they saw one tear in that fight
   (open report below).
+- **2026-12-09: a record of the last 20 seconds.** The game keeps a short record of the last 20 seconds of play: how
+  long each frame took, what was happening and which buttons were pressed. It is saved when the game crashes or stops
+  itself, and whenever the player presses F8 right after something looks wrong. "Make a report" includes it, so a
+  stutter or a glitch can be found frame by frame.
 - **2026-12-09: a frozen game or a graphics driver reset ends cleanly.** When the graphics card stops responding and
   Windows restarts its driver, or the game stops making progress for 20 seconds, the game now says so in plain words,
   saves the details for a report, and offers to start again, instead of leaving a window that no longer answers.

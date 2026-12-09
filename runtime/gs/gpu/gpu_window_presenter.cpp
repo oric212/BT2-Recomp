@@ -8,6 +8,7 @@
 #include "gs/gpu/gpu_window_presenter.h"
 #include "host/display_frame.h"
 #include "host/drop_log.h"
+#include "host/flight_recorder.h"
 #include "gs/gpu/native/shaders/edge_filter_spv.h"
 #include "gs/gpu/native/shaders/present_scale_spv.h"
 #include "thread_id.hpp"
@@ -260,7 +261,9 @@ void GpuWindowPresenter::run() {
             // otherwise count its wait, and hold the pictures after it longer, and they would keep waiting.
             if(copied)copied->wait();
             const auto done=std::chrono::steady_clock::now();
-            if(!request.free_run)drop_log.picture(std::chrono::duration<double,std::milli>(done-started).count()); // host/drop_log.h
+            const double gpu_ms=std::chrono::duration<double,std::milli>(done-started).count();
+            if(!request.free_run)drop_log.picture(gpu_ms); // host/drop_log.h
+            flight_recorder.picture(gpu_ms); // host/flight_recorder.h
             // A free run's pictures (fast loading saturates the GPU: about 60 ms each) would hold the paced ones after
             // it for 120 pictures; they are presented when done.
             const auto at=request.after_last?last_present_+*request.after_last:request.free_run?done:request.due+usualCompletion(done-started);

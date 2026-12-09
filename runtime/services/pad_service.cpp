@@ -97,6 +97,12 @@ bool EeRuntime::padButtonsHeld() const {
     return native_pad_ && native_pad_->pad.buttons!=0xFFFF;
 }
 
+std::optional<PadInput> EeRuntime::padHeld(unsigned port) const {
+    if(!native_pad_ || (port && !native_pad_->second))return std::nullopt;
+    const auto& pad=port?native_pad_->pad2:native_pad_->pad;
+    return PadInput{std::uint16_t(~pad.buttons),pad.sticks};
+}
+
 void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
     auto& state=nativePadState();
     state.pad.advanceField(); // Scripted input changes at field starts; fields count every VBlank.

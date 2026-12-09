@@ -1,10 +1,15 @@
 # Resume handoff
 
-Updated: 2026-12-08. Finished work: [December history](2026-12.md).
+Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 
 ## State
 
-No pass is open. Last done (2026-12-09, latest): **R4 and R5 built** (robustness plan): a lost graphics device
+No pass is open. Last done (2026-12-09, latest): **R6 built** (robustness plan): `host/flight_recorder.h`, the last
+1,200 fields of a paced run (time, lateness, calls, context, both controllers' words, the 60 fps outcome, pictures and
+GPU time), written as `record-<date>-<time>.txt` beside the dump with a crash, a lost device or a stall, and on F8 in a
+player's run; "Make a report" includes the newest. Checked by the unit tests and a Release run stopped by the stall
+hook; F8 not tried by hand. Next in the robustness plan: R7 (a player's session replayed: first whether a live session
+replays to the same battle hash). Before it: **R4 and R5 built** (robustness plan): a lost graphics device
 (`granite_device_lost.patch`, exit code 10) and a stalled game thread (`host/stall_watchdog.h`, 20 s without a field,
 exit code 11) end with their reason and a dump, and the game program offers to start again; tested in child processes
 and with the test hooks in Release runs; a real device loss and the dialog not checked by hand. Before it: the film
@@ -55,6 +60,8 @@ The pass was ended by the user while a session for fight frames 900 and 1500 (`g
 
 ## Waiting for the user
 
+- **The record key (2026-12-09):** F8 in play saves the last 20 s (`user\record-<date>-<time>.txt`, "Record saved" in
+  the window's corner); pressing it right after a stutter or glitch they see gives the fields around it.
 - **Edge smoothing (2026-12-09):** their look in play with the tuned filter (the first version made the ground shimmer); pictures `work/frames/edge-filter/` (`zoom-16x.png`: before and after). Whether to go above 16x for 4K (image quality plan step 8).
 - **Base Goku stretched as he kicked (2026-12-09):** seen in the edge filter's test window (CPU fight, 30 fps, 16x, widescreen; no 60 fps). Not looked at yet: when in the fight, and whether it is seen in their own play.
 - **Shader stalls (2026-12-08):** fixed (plan D6): on an empty driver cache the story fight went from 54 stalls and 1,013 late fight fields to 3 stalls and 22. Their play after the next driver update or release will show it.

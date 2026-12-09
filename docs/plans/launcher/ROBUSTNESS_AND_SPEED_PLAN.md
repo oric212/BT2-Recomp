@@ -40,6 +40,17 @@ The user gave the go for step 1 on 2026-12-08 ("Yes, start them"). Built on 2026
     test hooks in Release runs of the game (codes 10 and 11, the reasons, dumps written); a run through start-up, loading
     and 1,500 flips of a fight with a 2 s limit, never stopped. Not checked: a real device loss (no way to cause one on
     purpose), and the game program's dialog by hand.
+- **R6 (built 2026-12-09):** `runtime/host/flight_recorder.h`, a ring of the last 1,200 fields of a paced run (20 s):
+  each field's number, flip, end time, lateness at its deadline, game calls, context (fight, loading, film, other;
+  run free or not), both ports' pressed bits and sticks as the game read them (`EeRuntime::padHeld`), the 60 fps
+  in-between outcome, and the pictures the presenter showed in it with the slowest GPU time. The game's thread is the
+  only writer; the presenter adds pictures through atomics. Written as `record-<date>-<time>.txt` (newest five kept)
+  beside the dump by the crash handler's extra lines (so a crash, a lost device and a stall each write one), and on
+  F8 in a player's run (not when F8 plays the game; the window's corner says "Record saved"). "Make a report"
+  includes the newest record whole. The record holds no game memory. The plan's "the screen" became the field's
+  context, as the drop log counts it. Checked: the ring's and file's unit test, the report's test with two records,
+  and a Release CPU fight at 60 fps in a window stopped by the stall hook (the record beside the dump: 1,200 fields,
+  986 of them fight fields, 492 in-between pictures shown, 13 not made). Not checked: F8 by hand.
 - **D1:** `runtime/host/drop_log.h`, fed by the pacer, the 60 fps picture path and the presenter. Every paced run's
   messages end with the summary ([tools guide](../../guides/TOOLS.md#frame-drops)).
 
@@ -394,6 +405,28 @@ start from 31.2 to 29.4 ms, but made the fight 2-3% slower in alternating runs a
 checks out of line), so it was reverted. The decoder on its own thread was not tried: the game issues one command
 per macroblock (about 4 us each) and waits for its output, so the hand-over would cost what it saves. The film-start
 field stays as measured above.
+**How the BT3 projects play their films (read 2026-12-09 at the user's request, for the approach only):**
+
+- **Tenkaichi3Decomp's port** (`work/references/t3d`, `aec1f8a`; `port/src/plat_movie.c`, `plat_mpeg2.c`): BT3's movie
+  player calls Sony's libmpeg (`sceMpegDemuxPss`, `sceMpegGetPicture`), which drives the IPU a macroblock at a time.
+  The port replaces the library at that boundary: `sceMpegGetPicture` decodes one whole picture with a small native
+  MPEG-2 decoder for intra pictures (both movies are I-pictures only, 512 x 448, 4:2:0; about a tenth of a full
+  decoder, integer IDCT, checked against ffmpeg's output) reading the movie file itself, and lays it out in the 16 x 16
+  block order the game uploads. The bytes the game feeds to the demuxer are ignored. No IPU, no per-macroblock game
+  code: a picture costs the decoder's work and nothing else. It works there because the decompilation owns the
+  library's call sites.
+- **BT3-Recomp** (`work/references/bt3r`, `e22a34b`): first skipped the films; later the "FMV override" plays an
+  injected MP4 (a 4K opening from the texture pack) through FFmpeg on a thread of its own, draws its frames over the
+  game's, fades out and pokes the game's skip countdown at the end. The game's own film still runs underneath; it is a
+  replacement of the content, not a faster decoder.
+- **For this port:** BT2's films go through CRI's Sofdec, which, like libmpeg, issues one IPU command per macroblock
+  and waits (above: the film-start field is about 75% the game's own film code, 15% the decoder, 10% the scratchpad).
+  The t3d port's gain comes from replacing the per-macroblock loop, not from a faster decoder, which this port already
+  has. The equivalent here is a hand-written replacement of Sofdec's decode-a-picture function: the native IPU decoder
+  run over the whole picture in one call, writing the same output to the same memory. Open before building it: which
+  function is that boundary in BT2, whether its replacement leaves the game's RAM and GS memory byte-identical at every
+  flip, and the game's timing (the calls counted toward a busy field's VBLANK change with it; the gate's startup
+  comparisons pass through the films). Not started.
 
 **Not adapted, and why:**
 
@@ -419,8 +452,8 @@ These are smaller and come after the items above, each only if the user wants it
    causes recorded. Then **D2**, one run of the user's play.
 2. **Fork part 1, Linux** (closes issue 2), then **R10, CI**, so that Linux and Windows stay built.
 3. **D3 with P1 and fork part 2**, measured on Windows; then **D4**; then **D5 to D7** where D2 points.
-4. **R12** (two controllers, not urgent for the user), **R4 and R5** (built 2026-12-09), then **R6 and R7** (R7
-   depends on the replay check).
+4. **R12** (two controllers, not urgent for the user), **R4 and R5** (built 2026-12-09), **R6** (built 2026-12-09),
+   then **R7** (it depends on the replay check).
 5. **R8 and R9**, the updater with fork part 3. (**R11** built 2026-12-08, with release v0.3.)
 6. **P2 to P5**, each after its measurement.
 7. **Fork part 4** (picture settings) and the later features, as the user chooses.

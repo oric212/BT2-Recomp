@@ -4,13 +4,16 @@
 // automated runs never set it.
 #pragma once
 #ifdef _WIN32
+#include "host/flight_recorder.h"
 #include "host/frame_pacer.h"
 #include "host/overlay.h"
 #include "host/press_latch.h"
 #include "services/audio_mixer.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 
 class PlayerSession {
@@ -59,6 +62,12 @@ public:
             std::fprintf(stderr,"Pause test: menu shown at field %u over a picture of %u x %u\n",fields_,picture_.width,picture_.height);
         }
         const bool focused=window_.focused();
+        // The record key: the flight recorder's last 20 s to the user folder, for a report (host/flight_recorder.h).
+        // Not while the key plays the game.
+        const bool record_key=focused && HostInput::keyDown(record_key_code)
+            && std::find(settings.mapping.keys.begin(),settings.mapping.keys.end(),std::uint8_t(record_key_code))==settings.mapping.keys.end();
+        if(record_key && !record_held_)writeRecord();
+        record_held_=record_key;
         if(!focused && !online) {fast_switch_.stop();setFast(false);return {};}
         const auto players=assignPlayers(input_.gamepads());
         const auto& pad=players.one;
@@ -137,7 +146,25 @@ private:
     PressLatch latch_;
     unsigned pause_test_field_=0,pause_test_ms_=0,fields_=0;std::string pause_test_picture_;
     std::string frame_rate_,online_status_;
-    std::string statusLine() const {return frame_rate_.empty() || online_status_.empty()?frame_rate_+online_status_:frame_rate_+"   "+online_status_;}
+    static constexpr unsigned record_key_code=0x77; // F8.
+    bool record_held_=false;
+    std::string notice_;std::chrono::steady_clock::time_point notice_until_{};
+    std::string statusLine() const {
+        std::string line;
+        for(const auto* part:{&frame_rate_,&online_status_,&notice_}) {
+            if(part->empty() || (part==&notice_ && std::chrono::steady_clock::now()>=notice_until_))continue;
+            line+=(line.empty()?"":"   ")+*part;
+        }
+        return line;
+    }
+    void writeRecord() {
+        const auto folder=std::filesystem::path(path_).parent_path();
+        const auto record=flight_recorder.write(folder,"the player pressed F8.");
+        if(record.empty())std::fprintf(stderr,"Flight record: could not be written to %s\n",FlightRecorder::pathText(folder).c_str());
+        else std::fprintf(stderr,"Flight record: the last fields written to %s\n",FlightRecorder::pathText(record).c_str());
+        notice_=record.empty()?"Record not saved":"Record saved";notice_until_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        window_.setStatus(statusLine());
+    }
     DisplayFrame picture_;unsigned pictures_=0;std::chrono::steady_clock::time_point window_start_=std::chrono::steady_clock::now();
 
     void takePicture() {if(picture_source)picture_=picture_source();}

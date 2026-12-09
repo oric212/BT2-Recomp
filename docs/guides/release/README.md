@@ -98,6 +98,12 @@ describes your PC, your settings and the last run, and leaves out your name
 and your online address. If the game crashed, the "user" folder also holds a
 crash file (crash-....dmp). Send it only if we ask for it.
 
+If something looks or feels wrong while you play (a stutter, a glitch), press
+F8 right after it. The game saves a record of the last 20 seconds (how long
+each frame took and the buttons pressed) in the "user" folder, and the
+corner of the window says "Record saved". Make a report includes the newest
+record.
+
 If you see "This disc image is not Dragon Ball Z: Budokai Tenkaichi 2 (USA,
 SLUS-21441)", your .iso is a different version of the game, or it is
 damaged.

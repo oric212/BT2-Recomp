@@ -186,6 +186,8 @@ services answer the game's requests directly ([native services plan](../plans/io
 - `drop_log.h`: the frame-drop log, which counts the paced fields that ran late (in fights, loading, films or
   elsewhere), the 60 fps in-between pictures and the graphics card's slow pictures, and prints a summary at the end
   of a run.
+- `flight_recorder.h`: the last 20 seconds of a paced run, field by field (times, lateness, context, the controllers'
+  words, the 60 fps outcome, the pictures shown), written with a crash or a stop and on F8.
 
 **When something goes wrong.**
 
