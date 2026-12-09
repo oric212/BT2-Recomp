@@ -359,6 +359,14 @@ slot check and the busy-field count (an experiment that drops required work) gav
 at most about 2% of the fight's game thread, about 0.1 ms a frame. The profile's 10.5% in the dispatcher is not
 work that can be taken away (the slot's records and the lookups moved samples but not time). P3 is closed: the
 game thread's time is the game's own code.
+**The films' remaining drops located (2026-12-09).** In the opening films only each film's first field is long (20 ms
+for one picture, 31 ms for two; every later field at most 9 ms): the game decodes the film's first pictures in one
+field, before anything of the film is shown, so the previous picture is held a field longer. The user's three worst
+drops (fields 2622, 2645 and 2670, about 130,000 game calls each) are three such starts; the drops after them are the
+catch-up. Per macroblock that field costs what any film field does (14.5 against 13.3 us): the video decoder about
+15% of it, the scratchpad through the runtime's checked accesses about 10%, the rest the game's own film code. Both
+possible steps (an inline scratchpad path in the generated code, the decoder on its own thread) would leave the field
+near 25 ms; not started.
 
 **Not adapted, and why:**
 
