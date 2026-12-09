@@ -54,17 +54,22 @@ in-between pictures at 60 fps.** Next, in order:
    of its own (the late fields' cause, fixed for every run) 75.7 ms from press to screen against 108 without (PCSX2
    108), 11 late fight fields in 75 s. Next: the user's play with it, then the default, and 60 fps (the in-between
    renderer drawing the predicted frame).
-2. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
+2. **No stutter in super attacks and energy blasts at 60 fps** (the user, 2026-12-09;
+   [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8): the game's thread waits for
+   in-between pictures over budget (up to 54 ms), three times per heavy stretch before they rest. Next: a scripted
+   heavy stretch to measure with, then never waiting for an in-between picture, then resting them from the first slow
+   one.
+3. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
    Measured 2026-12-09 (CPU fight at the user's settings, Release headless): 10.8 ms per in-between picture (the
    longest 33.7 ms), of which 2.3 ms pairing and blending, 2.5 ms VIF1 and VU1, 6.0 ms waiting for the second
    renderer, which draws the whole frame again; the profiles are flat. In the user's fight of 2026-12-09: 11.8 ms
    on average, the longest 43.8 ms, 6 not ready in time, 28 ready but left out to keep a steady 30, 56 frames whose
    lists did not pair. The way to a large gain is redrawing only what moves between the frames (the fighters and their
    effects) over the older frame's picture.
-3. **Fight frames late by a field** (the user's run of 2026-12-09: 4 fields late by a whole field or more, the worst
+4. **Fight frames late by a field** (the user's run of 2026-12-09: 4 fields late by a whole field or more, the worst
    36.7 ms at flip 5,637 with 59,085 game calls): profile those frames
    ([robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D2).
-4. **The user's open reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): Burter's lines fixed
+5. **The user's open reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): Burter's lines fixed
    2026-12-09 (their play left); Full Power Frieza's dome red and Turles' face without its lines for a moment (drawn
    palettes named from a copy a few frames old: fixed 2026-12-09 for every fighter by painting them on the CPU, their
    look left); fighters blurry from far away (next: which textures and LOD the far draws
@@ -72,14 +77,14 @@ in-between pictures at 60 fps.** Next, in order:
    [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); base Goku stretched once as he kicked (not looked at);
    the widescreen guard-break glow a third too large. Stops in a player's play are mapped with
    `discovery_loop.py --player-stop`.
-5. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed (first
+6. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed (first
    whether a live session replays to the same battle hash), then R8 onwards.
-6. **Picture:** rendering above 16x for a 4K screen (image quality plan step 8, the user's decision); the menu video's
+7. **Picture:** rendering above 16x for a 4K screen (image quality plan step 8, the user's decision); the menu video's
    first field (18.3 ms, [plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).
-7. **Later:** online's Dragon Rush prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md));
+8. **Later:** online's Dragon Rush prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md));
    textures the HD pack lacks upscaled by the port ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the
    exhaustive battle sweep; run-ahead (responsiveness step 8).
-8. **The user's decisions:** a matchmaking server, rollback, publishing releases ([release plan](../plans/launcher/RELEASE_PLAN.md)).
+9. **The user's decisions:** a matchmaking server, rollback, publishing releases ([release plan](../plans/launcher/RELEASE_PLAN.md)).
 
 ## Working method
 

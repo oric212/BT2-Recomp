@@ -352,6 +352,7 @@ mode".
 | D5 | **The graphics card as the limit.** If D2 shows it on heavy stages at 16x, an opt-in "Hold the frame rate" setting lowers super-sampling one step while the GPU falls behind, and raises it again when there is room (P5, for the main renderer). | GPU times (`BT2_GPU_PASS_TIMES`) on the heaviest stage at 16x, and the share of fields on time with the setting on. |
 | D6 | **Streaming and first use.** If D2 shows waits for HD textures or new shaders, load the textures a scene needs before it starts, and keep the pipeline cache on disk (P4). | D1's wait counters in a fresh run against a second run. |
 | D7 | **The presenter.** If D2 shows pictures ready but shown a refresh late, compare fullscreen with a window, variable refresh on and off, and the compositor's effect, and fix the present timing. | The presents' intervals (as in the responsiveness plan's evenness count) in the user's mode. |
+| D8 | **No wait for in-between pictures in heavy stretches** (super attacks, energy blasts; the user, 2026-12-09). The game's thread never waits for an in-between picture at a flip, and the pictures rest from the first one over budget. Steps and evidence below ("Super attacks and energy blasts"). | Late fields and the game's waits for in-between pictures on a scripted heavy stretch, before and after. |
 
 **D2 read (2026-12-09), the user's run of 2026-12-08 (`user/last-run.log`, fullscreen, 16x, HD, widescreen, 60 fps):**
 33 of 11,135 fields late. 60 fps fights: 4,467 in-between pictures shown, 13 not ready, 0 left out to keep a steady
@@ -360,6 +361,45 @@ field per burst (about 128,000 game calls, 25 to 34 ms late, the next fields lat
 about 23 flips apart. Reproduced headless in the opening film: field 2,211 decodes 2,160 macroblocks (two pictures)
 in 38.9 ms; a usual film field 550 to 780 in 9 ms. Its time: the IPU decoder 40%, the game's code 25%, the runtime
 around it 22%.
+
+**Super attacks and energy blasts stutter at 60 fps (the user, 2026-12-09: "super attacks and energy blasts still cause
+some stutter").** Read from the user's run (`user/last-run.log`, fullscreen, 16x, HD, widescreen, 60 fps, about six
+minutes of play): 34 of 22,934 fields late; the worst ten are two bursts of three flips each (flips 12,497 to 12,499
+and 12,595 to 12,597, about 100 flips apart), 23 to 68 ms late, the fields after each heavy one late by the
+carry-over. The cause is the game waiting for the in-between pictures: in that run it waited 317 ms for them in all,
+over 2 ms at 11 flips, and the in-between pictures rested twice ("2 heavy stretches rested"); the longest in-between
+picture took 53.8 ms (13.4 ms on average). Not the graphics card (2 of 22,614 pictures took it longer than a field,
+the slowest 20.2 ms) and not loading (the fight reads one sector now and then for its sounds). The rule behind it
+(`InBetweenFrames::keepPace`, `gs/gpu/in_between_frames.*`): at a flip the game's thread waits until the in-between
+thread is at most one frame behind, and only after 3 such waits in 8 flips does it rest the in-between pictures for
+90 flips. So every heavy stretch (a super attack's beam and explosion, a volley of energy blasts, the stage
+destroyed) costs the three waits it takes to notice it, each as long as the in-between picture is over budget: the
+three late flips of each burst. The heavy frames also have more of the game's own work (67,000 to 79,000 game calls
+against about 50,000), but at the measured 8 ms of the game's thread a fight frame that alone stays within the field.
+Not reproduced in a scripted run yet: a computer-against-computer fight and a pad script firing blasts and (guessed)
+super-attack inputs at the user's settings had no heavy stretch (16 and 19 late fields, all at the fight's start; the
+longest in-between picture 35 ms).
+
+**The fix, in order (D8):**
+
+1. **A scripted heavy stretch to measure with.** A pad script that reliably fires a super attack and a volley of
+   blasts in the demo fight (the inputs checked against the game's own command list, the attack seen in saved frames),
+   or the user's own session recorded (`run_startup_probe.py --play --record`) and replayed. Measured before and after
+   each step: late fields, the game's waits for in-between pictures, the in-between pictures shown.
+2. **Never make the game wait for an in-between picture.** At a flip, when the in-between thread is still busy with
+   the last pair, the next pair gets no in-between picture (that flip is shown at 30 fps) instead of the game's thread
+   waiting. What has to be settled first: whether the second renderer can skip a frame (it starts each picture from
+   the main renderer's kept GS state, `keepState` slots, so it may need only that frame's state, not its replay), or
+   needs a cheaper replay of the skipped frame's GS input. Check: the user's kind of run with 0 waits over 2 ms, the
+   pictures the same as before outside the heavy stretches (`BT2_PREDICTED_CHECK`-style comparison of the shown
+   pictures).
+3. **Skip ahead of time.** Rest the in-between pictures from the first over-budget picture, not the third wait (the
+   last picture's draw time, and the frame's size in GS words as the early sign), so a heavy stretch costs no late
+   flip at all; a steady 30 for its length looks better than a stutter.
+4. **Cheaper in-between pictures** (implementation plan item 2: redraw only what moves), so fewer heavy stretches fall
+   back to 30 at all.
+5. **30 fps:** if the user sees the stutter at 30 fps too (no in-between pictures there), the cause is the game's own
+   work in those frames: profile one with `BT2_SAMPLE_PROFILE` on the scripted stretch.
 
 **D4, the films' decoder (2026-12-09):** the input's bit reader in a fixed ring with its hot path inline (it was a
 deque read a byte at a time per peek), the colour conversion's chroma terms once per 2 x 2 pixels and its input read

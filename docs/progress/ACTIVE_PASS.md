@@ -17,8 +17,13 @@ about 3,700 of 13,400), uploaded 0 of 11,490. Before that: responsiveness step 7
 plan](../plans/ee/RESPONSIVENESS_PLAN.md)).
 
 **Next pass:** the user's look at Turles' face and Frieza's dome; their play with `BT2_PREDICTED_FRAMES=1` (60 fps
-off) before it becomes the default; then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order
-(input lag, then cheaper in-between pictures). Open in the painter's scope: the first relight of a page before its
+off) before it becomes the default; then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order:
+input lag, then the super-attack stutter at 60 fps (D8 in the [robustness and speed
+plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md): the game waits for in-between pictures over budget, three
+times per heavy stretch; first a scripted heavy stretch to measure with, then no waiting), then cheaper in-between
+pictures. Measured after the palette painter (2026-12-09, demo fight at the user's settings, 75 s): late fight fields
+12 and 12 at 30 fps (the previous commit 8 and 11), 10 with prediction, 14 at 60 fps; press to screen with HD
+101.2 ms, 83.1 with prediction. Open in the painter's scope: the first relight of a page before its
 first CLUT load (one frame per fighter page at a fight's start) still takes the copy's way.
 
 **Useful ids:** fighters Goku 0, Frieza 27 (first form), 28, 29, 30 (final), 31 (Full Power), 32 (Mecha); Burter 24,

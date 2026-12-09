@@ -110,6 +110,10 @@ Problems that players reported and that are not fixed yet:
   moment (the user, 2026-12-09). One cause: HD textures followed a copy of the fighter's colours taken a few frames
   earlier. Fixed for every fighter on 2026-12-09, measured in a scripted fight; waiting for the user's look
   ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
+- **Super attacks and energy blasts stutter for a moment at 60 fps** (the user, 2026-12-09). In their run the game
+  waited for the 60 fps in-between pictures, which took up to 54 ms in those scenes: three late frames each time
+  before the port turns them off for a moment. The fix is planned: never wait for them, and turn them off from the
+  first slow one ([robustness and speed plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8).
 - **Fighters look blurry from far away.** Not found yet whether the game draws other textures or models there; the
   BT3 projects have no fix for it (same plan).
 - At 60 fps, the **destroyed Namek** stage still flickers ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
