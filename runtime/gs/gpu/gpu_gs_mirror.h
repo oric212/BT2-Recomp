@@ -48,6 +48,11 @@ public:
     // From `source`'s thread, without pausing this renderer: GpuGsBackend::presentPictureOf.
     bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after) {return gpu_.presentPictureOf(source.gpu_,after);}
     bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at) {return gpu_.presentPictureAt(source.gpu_,at);}
+    bool presentHeld(unsigned slot,std::chrono::steady_clock::duration after) {return gpu_.presentHeld(slot,after);}
+    // Runs `task` on the GS thread after the data pushed so far (here at once without one): work on this renderer that
+    // the pushing thread should not wait for.
+    void queue(std::function<void()> task) {if(thread_)thread_->pushTask(std::move(task));else task();}
+    bool presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at) {return gpu_.presentHeldAt(slot,at);}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     void flip() {const auto hold=use();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();whileFollowersPaused([this]{gpu_.changeFrame();});}
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}

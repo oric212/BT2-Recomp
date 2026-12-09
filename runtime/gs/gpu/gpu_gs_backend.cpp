@@ -538,6 +538,16 @@ bool GpuGsBackend::presentPictureAt(const GpuGsBackend& source,std::chrono::stea
     return state_->presenter && source.state_->picture && state_->presenter->showPictureAt(source.state_->picture,at);
 }
 
+bool GpuGsBackend::presentHeld(unsigned slot,std::chrono::steady_clock::duration after) {
+    const auto& picture=state_->held.at(slot);
+    return state_->presenter && picture && state_->presenter->showPicture(picture,after);
+}
+
+bool GpuGsBackend::presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at) {
+    const auto& picture=state_->held.at(slot);
+    return state_->presenter && picture && state_->presenter->showPictureAt(picture,at);
+}
+
 void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uint64_t budget_bytes,GsTextureNames& names,bool playstation_buttons,
                                     const std::filesystem::path& overrides) {
     if(!budget_bytes) {

@@ -7,7 +7,13 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09, night):** responsiveness step 7 at 60 fps built (press to screen 75.7 ms against 111.1),
+**Last done (2026-12-09, late night):** early pictures at 60 fps (responsiveness plan, step 7): at the end of a
+fight frame's list field the in-between renderer finishes its picture and the main renderer's finished picture
+follows a field later; 69.4 ms press to screen instead of 111.1; checked against both neighbours; late fields as
+before. Waiting for the user's play. Next in this pass: the look of effects without HD textures (beams, ki blasts;
+the user's request).
+
+**Before that (2026-12-09, night):** responsiveness step 7 at 60 fps built (press to screen 75.7 ms against 111.1),
 played by the user with live logs ("really bad"), found wrong (its in-between pictures were copies of the next frame:
 the predicted list holds nothing that moves) and taken back; the working design is in the [responsiveness
 plan](../plans/ee/RESPONSIVENESS_PLAN.md). The frame rate display's text mentions 60 fps fights. Live logging of a
@@ -35,7 +41,7 @@ about 3,700 of 13,400), uploaded 0 of 11,490. Before that: responsiveness step 7
 (`BT2_PREDICTED_FRAMES=1`), and the game's thread on a core of its own ([responsiveness
 plan](../plans/ee/RESPONSIVENESS_PLAN.md)).
 
-**Next pass:** the user's look at Turles' face and Frieza's dome; the 60 fps early pictures by the plan's design; then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order:
+**Next pass:** the user's look at Turles' face and Frieza's dome; the user's play with the 60 fps early pictures; the look of effects without HD textures (beams, ki blasts); then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order:
 input lag, then the super-attack stutter at 60 fps (D8 in the [robustness and speed
 plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md): the game waits for in-between pictures over budget, three
 times per heavy stretch; first a scripted heavy stretch to measure with, then no waiting), then cheaper in-between

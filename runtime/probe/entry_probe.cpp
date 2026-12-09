@@ -90,6 +90,11 @@ inline std::chrono::steady_clock::duration partnerReadyAfterFlip() {
 }
 unsigned fight_waits = 0;
 bool counting = false;
+// Early pictures (with Low input lag; BT2_SIXTY_FPS_EARLY=0 turns them off): a fight frame's in-between picture and its
+// own go out from the end of the field its list was sent in, a field apart (InBetweenFrames::finishEarly), instead of
+// around its flip two fields later. `early_shown`: an early in-between picture went out since the game's thread last looked.
+bool early = false;
+std::atomic<bool> early_shown{false};
 std::uint64_t last_fight_field = 0; // The field in which a fight frame last waited for its step (the drop log's context).
 }
 
@@ -725,6 +730,7 @@ int main(int argc, char** argv) {
                     }
                     in_between_started = false;
                     if (!viewer_mode || !viewer.gpuPresented() || (pacer && pacer->freeRun()) || in_between->replay_only || in_between->scan_replay) return;
+                    if (sixty_fps::early) return; // Presented at their lists' fields' ends (or, not drawn so, from the thread).
                     const bool direct = sixty_fps::direct && sixty_fps::main_flip == in_between_flip;
                     if (pacer) while (!in_between->ready() && in_between->busy() && std::chrono::steady_clock::now() < pacer->deadline()) Sleep(0);
                     if (pacer && !direct) {if (at_deadline) pacer->wait(); else pacer->waitToShow();}
@@ -808,12 +814,67 @@ int main(int argc, char** argv) {
                     viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, field);
                     return true;
                 };
+                // A 60 fps fight frame's early pictures (sixty_fps::early): the main renderer's picture of the frame whose
+                // list this field sent (complete now; the game shows it two flips later) is held, and the in-between
+                // renderer finishes the in-between picture before it and presents both a field apart. Whether they started.
+                static const auto show_early_sixty = [&runtime](unsigned field) {
+                    // Neither picture waits on this thread: the main renderer's is scanned out by its own GS thread after the
+                    // list's packets (a scanout here waited about 4 ms for them), the in-between one on its thread; whichever
+                    // is done second presents the main renderer's, a field after the in-between picture.
+                    struct Pair {
+                        std::mutex lock;unsigned slot = 0;bool pending = false, main_done = false, main_ok = false, in_between_done = false, in_between_shown = false;
+                        std::chrono::steady_clock::time_point at{};
+                        void presentMain() { // The second one, under the lock.
+                            if (!main_ok) return;
+                            if (in_between_shown) gpu_mirror.presentHeld(slot, std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds)));
+                            else gpu_mirror.presentHeldAt(slot, at);
+                        }
+                    };
+                    static std::array<Pair, GpuGsBackend::held_slots> pairs;
+                    static unsigned next_slot = 0;
+                    const unsigned slot = next_slot;
+                    auto& pair = pairs[slot];
+                    {
+                        std::lock_guard hold(pair.lock);
+                        if (pair.pending && !(pair.main_done && pair.in_between_done)) return false; // Still busy from four frames ago.
+                        pair.pending = true;pair.main_done = pair.main_ok = pair.in_between_done = pair.in_between_shown = false;pair.slot = slot;
+                    }
+                    const auto display = low_lag::early.afterNext();
+                    const unsigned crt = runtime.gs_crt_request[1];
+                    try {
+                        if (!in_between->finishEarly(display, crt, field, pacer->deadline(), pacer->period(),
+                                                     [&pair](bool shown, std::chrono::steady_clock::time_point at) {
+                                                         drop_log.inBetween(shown ? DropLog::InBetween::Shown : DropLog::InBetween::NotReady);
+                                                         if (shown) sixty_fps::early_shown = true;
+                                                         std::lock_guard hold(pair.lock);
+                                                         pair.in_between_done = true;pair.in_between_shown = shown;pair.at = at;
+                                                         if (pair.main_done) pair.presentMain();
+                                                     })) {
+                            std::lock_guard hold(pair.lock);pair.pending = false;
+                            return false;
+                        }
+                    } catch (const std::exception& e) {stop_in_between(e);return false;}
+                    next_slot = (next_slot + 1) % GpuGsBackend::held_slots;
+                    gpu_mirror.queue([&pair, display, crt, field] {
+                        // The frame's work goes to the GPU before its scanout (as below, for the light depth of field).
+                        gpu_mirror.submit();
+                        const auto [width, height] = gpu_mirror.vsync(display, crt, field);
+                        if (width) gpu_mirror.holdPicture(pair.slot);
+                        std::lock_guard hold(pair.lock);
+                        pair.main_done = true;pair.main_ok = width != 0;
+                        if (pair.in_between_done) pair.presentMain();
+                    });
+                    low_lag::shown_at = std::chrono::steady_clock::now();
+                    if (player) {player->shown();if (sixty_fps::early_shown.exchange(false)) player->shown();}
+                    viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, field);
+                    return true;
+                };
                 low_lag::field_picture = [&runtime] {
                     // The pattern needs the write pointer at every kick field's end, before anything else is decided.
                     std::optional<ListPrediction::List> list;
-                    if (predicted) {
+                    if (predicted || sixty_fps::early) {
                         std::uint32_t pointer;std::memcpy(&pointer, runtime.memory().data() + ListPrediction::end_pointer, 4);
-                        if (list_prediction.kickIn(runtime.vblank_deliveries)) predicted->kickFieldEnded();
+                        if (list_prediction.kickIn(runtime.vblank_deliveries) && predicted) predicted->kickFieldEnded();
                         list = list_prediction.fieldEnded(runtime.vblank_deliveries, pointer);
                     }
                     const auto registers = low_lag::early.fieldEnded(runtime.gs_sink.transfers);
@@ -823,6 +884,7 @@ int main(int argc, char** argv) {
                     // The frame's work so far goes to the GPU first, as the flip's frame change does before its scanout: a
                     // scanout over work not yet submitted spoiled later pictures where the light depth of field rewrites the
                     // frame's alpha (a green outline around a fighter in Frieza's Death Ball; the user, 2026-11-11).
+                    if (list && sixty_fps::early && in_between && in_between_fight && show_early_sixty(next + 1)) return;
                     gpu_mirror.submit();
                     if (list && predicted && show_predicted(*list, next + 1)) return;
                     const auto [width, height] = gpu_mirror.vsync(*registers, runtime.gs_crt_request[1], next);
@@ -837,6 +899,16 @@ int main(int argc, char** argv) {
                                                 << low_lag::early.shown_at_flip << " at their flip." << std::endl;}
                 } low_lag_summary;
                 std::cerr << "Low input lag: on" << std::endl;
+                // With 60 fps battles, early pictures (sixty_fps::early); the list's field is found as for predicted frames.
+                if (in_between && !in_between->replay_only && !in_between->scan_replay && viewer.gpuPresented() && !delay_fights
+                    && !(std::getenv("BT2_SIXTY_FPS_EARLY") && std::string_view(std::getenv("BT2_SIXTY_FPS_EARLY")) == "0")) {
+                    if (runtime.on_vif1_list) throw std::runtime_error("60 fps early pictures: the VIF1 lists are already followed");
+                    runtime.on_vif1_list = [&runtime](std::uint32_t start, std::uint32_t end_tag, std::span<const std::uint32_t>) {
+                        list_prediction.kicked(runtime.vblank_deliveries + 1, start, end_tag);
+                    };
+                    sixty_fps::early = true;
+                    std::cerr << "60 fps battles: early pictures on" << std::endl;
+                }
                 if (!in_between && viewer.gpuPresented() && std::getenv("BT2_PREDICTED_FRAMES") && std::string_view(std::getenv("BT2_PREDICTED_FRAMES")) == "1") {
                     if (runtime.gs_sink.on_input || runtime.on_vif1_list) throw std::runtime_error("BT2_PREDICTED_FRAMES: the GS input is already recorded");
                     predicted = std::make_unique<PredictedFrames>(gpu_mirror, super_sampling,
@@ -880,7 +952,7 @@ int main(int argc, char** argv) {
                 // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
                 // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
                 // flip's own picture already went out so (host/early_picture.h).
-                const bool low_lag_allowed = low_lag::field_picture && pacer && !pacer->freeRun() && !(in_between && sixty_fps::fight_waits > 0);
+                const bool low_lag_allowed = low_lag::field_picture && pacer && !pacer->freeRun() && !(in_between && sixty_fps::fight_waits > 0 && !sixty_fps::early);
                 const bool early_shown = low_lag::field_picture && low_lag::early.flipped(runtime.gs_privileged, runtime.gs_sink.transfers, low_lag_allowed);
                 // BT2_SAMPLE_PROFILE=<path>: sample where this thread executes, from flip
                 // BT2_SAMPLE_FROM (default 1) to the end of the run or to flip BT2_SAMPLE_TO (host/sample_profiler.h).

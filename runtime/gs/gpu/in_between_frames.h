@@ -64,6 +64,18 @@ public:
     // both were fight frames whose lists pair, scanning it out with `privileged` (display registers that
     // show the newer frame's buffer); otherwise it replays the newer frame.
     void start(bool fight,const Vif1& vif1,const std::array<std::uint64_t,15>& privileged,unsigned crt_mode,unsigned field,unsigned next_slot);
+    // Early pictures (60 fps fights with Low input lag; docs/plans/ee/RESPONSIVENESS_PLAN.md, step 7 at 60 fps): at the end
+    // of the field in which the frame being recorded sent its list, its picture is complete (the game shows it two
+    // flips later), and so is the in-between picture streamed as the list came. The thread finishes that picture now,
+    // scanned out with `display` (the registers that will show the newer frame), and presents it in the main
+    // renderer's window at the moment such pictures are usually drawn after `field_end` (unless later than `limit`
+    // after it); then calls `then(shown,at)` with whether it was presented and when, for the newer frame's picture to
+    // follow a field later. False, starting nothing, when the recording was not drawn as it came. The flip's job then
+    // draws no picture of its own.
+    using Clock=std::chrono::steady_clock;
+    bool finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,Clock::duration limit,
+                     std::function<void(bool shown,Clock::time_point at)> then);
+    unsigned early_shown=0,early_late=0,early_unpaired=0; // On the thread: early in-between pictures presented, too late, not paired.
     // Waits for the frame (rethrowing its failure); returns whether an in-between picture is
     // ready. Called before the main renderer's flip, before showing or reading the second renderer's
     // picture, and harmless when nothing is running.
@@ -141,7 +153,7 @@ private:
     // frame's. A deque: the thread reads the events handed to it while the game's thread adds more.
     // `handed`: the events already handed to the thread (drawn as they came); `slot`: the keepState slot
     // holding the main renderer's state as the frame started.
-    struct Frame {std::deque<Event> events;std::size_t used=0,handed=0;std::unique_ptr<Vif1> start;bool fight=false,streamed=false;unsigned slot=0;Event& next(bool vif1);};
+    struct Frame {std::deque<Event> events;std::size_t used=0,handed=0;std::unique_ptr<Vif1> start;bool fight=false,streamed=false,early=false;unsigned slot=0;Event& next(bool vif1);};
     Frame recording_,previous_; // recording_ is the game's thread's; previous_ (the older frame) the thread's.
     std::vector<Frame> free_; // Frames the thread is done with, to record into again (under lock_).
     bool previous_fight_=false; // The game's thread's copy of the last finished frame's `fight`.
@@ -161,6 +173,10 @@ private:
     // events in order and how many were used, whether the lists paired so far, the time spent.
     struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;}; // bones: the pieces' bones left at the newer pose.
     Stream stream_;
+    bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
+    std::array<Clock::duration,120> early_after_{};std::size_t early_next_=0,early_count_=0; // When early pictures were drawn after their field's end.
+    Clock::duration earlyMoment(Clock::duration after); // Notes `after`; the 99th percentile of the last 120, plus 1 ms.
+    Clock::duration earlyMomentNow() const;
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.

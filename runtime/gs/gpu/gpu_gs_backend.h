@@ -44,6 +44,10 @@ public:
     bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after);
     // The same, presented at `at` (once its copy is done; a predicted fight frame, predicted_frames.h).
     bool presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at);
+    // The same with this renderer's held picture in `slot` (holdPicture), from any thread: a field after the picture
+    // before it, or at `at` (the early pictures of 60 fps fights, in_between_frames.h).
+    bool presentHeld(unsigned slot,std::chrono::steady_clock::duration after);
+    bool presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at);
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);
     // Completes queued work and returns GS memory (4 MB, GS address order) for comparison.

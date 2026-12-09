@@ -200,11 +200,36 @@ every transfer of the frame (about 13,000 words a frame). The check with `BT2_SI
 all the way, a list that does not move equals the newer frame either way. **Lesson:** a check of an in-between picture
 must compare it with both neighbours, not only at t = 1.
 
-**A design that works (not built):** the in-between renderer keeps streaming the frame's transfers as they come and
-blending them against the older frame's (as now); at the end of the kick field, with the frame's last list predicted
-(the prediction renderer's list), it blends and runs that list too and presents the picture then, instead of waiting
-for the kick. The predicted frame's picture stays the prediction renderer's. Before it: a check of the in-between
-picture against both neighbours, and the GPU budget for three pictures a fight frame at the user's settings.
+**What was really going on (measured the same night).** A fight frame has one VIF1 list (695,106 words in the demo
+fight; the 26,412-word lists of the first debug lines were before the fight), and the blend worked (3,738 pairs, about
+8,400 words blended a frame). But the predicted renderer's pictures did not depend on what it drew: its in-between and
+predicted pictures were equal although their lists differed, and the predicted picture of flip N equalled the main
+renderer's at flip N. **At the end of the field a fight frame's list is sent in, the main renderer has already drawn
+the picture the game shows two flips later** (the game keeps a frame of buffering); scanning the main renderer out
+then with the registers of the flip after next gives it. The predicted renderer's own drawing went into a buffer not
+shown; the 30 fps gain of predicted frames came from showing that finished picture.
+
+**Built instead (2026-12-09): early pictures at 60 fps** (`sixty_fps::early`, on with 60 fps battles and Low input
+lag; `BT2_SIXTY_FPS_EARLY=0` turns it off). At the end of the field in which a fight frame's list was sent (found as
+for predicted frames, `host/list_prediction.h`), the in-between renderer, which blended the list against the last
+frame's as it came, finishes its picture then (`InBetweenFrames::finishEarly`; scanned out with the registers of the
+flip after next) and presents it at the moment such pictures are usually done after the field's end; the main
+renderer's picture of that frame is scanned out by its own GS thread after the list's packets
+(`GpuGsMirror::queue`; on the game's thread that scanout waited about 4 ms for them, every frame, and made 90 late
+fields in 1,500 flips) and held; whichever is done second presents it a field after the in-between picture. The flip's
+own picture is then not presented (Low input lag's rule).
+
+| CPU fight at the user's settings, 3,000 flips | Before | Early pictures |
+| --- | --- | --- |
+| Press to screen (median of about 40) | 111.1 ms | **69.4 ms** (p10 56.3, p90 90.1) |
+| In-between pictures shown | 2,972 | 2,964 (4 too late, 24 unpaired) |
+| Late fight fields | 22 | 18 |
+| Gaps off a field by over 1 ms (steady state) | 1.0% | 1.5% |
+
+**Checked against both neighbours** (CPU fight, 1x, flips 598 to 606, `BT2_SIXTY_FPS_SNAPSHOT` and
+`BT2_GPU_GS_SNAPSHOT`): each in-between picture lies between two consecutive frames and equals neither (for example
+4.73 and 3.32 from frames whose own difference is 5.57; the taken-back form gave 0.00). **Follow-up:** predicted frames
+at 30 fps can be replaced by the same early scanout of the main renderer, without the second renderer.
 
 ## Verification
 

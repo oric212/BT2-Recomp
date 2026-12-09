@@ -68,6 +68,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: buttons answer sooner at 60 fps.** At the end of the field the game sends a fight frame in, its
+  picture is already drawn; the port now shows the in-between picture and that picture from then, a field apart,
+  instead of two fields later: 69.4 ms from a button to the screen instead of 111.1 (median of about 40 presses), the
+  in-between pictures checked to lie between their neighbours, no more late frames than before. On with 60 fps and
+  Low input lag (`BT2_SIXTY_FPS_EARLY=0` turns it off). Waiting for the user's play.
 - **2026-12-09: early pictures at 60 fps tried and taken back.** Built to answer buttons sooner at 60 fps (75.7 ms
   from press to screen instead of 111.1), but the user found fights "really bad" in play: its in-between pictures were
   copies of the next frame, so fights moved at 30. The fighters come in parts of the frame the early drawing did not
@@ -131,9 +136,8 @@ Problems that players reported and that are not fixed yet:
   ([robustness and speed plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8).
 - **The game felt slow at times** (the user, 2026-12-09, 60 fps): buttons answering late and a jerky picture. The
   jerk: in-between pictures presented up to a millisecond late, fixed 2026-12-09 (their look left). The buttons: at 60
-  fps Low input lag does not apply in fights (111 ms); early pictures at 60 fps were tried and taken back the same
-  day (their in-between pictures did not move; [responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7, a
-  working design written).
+  fps with Low input lag the pictures now go out two fields sooner (69.4 ms instead of 111; 2026-12-09,
+  [responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7); the user's play left.
 - **Fighters look blurry from far away.** Not found yet whether the game draws other textures or models there; the
   BT3 projects have no fix for it (same plan).
 - At 60 fps, the **destroyed Namek** stage still flickers ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).

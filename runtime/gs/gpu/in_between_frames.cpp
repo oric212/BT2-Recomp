@@ -93,6 +93,7 @@ InBetweenFrames::~InBetweenFrames() {
             <<by.turned<<" turned too far, "<<by.moved<<" moved too far";
     std::cerr<<"; the pieces' bones left at the newer pose: "<<refusals.bones_turned<<" turned too far, "<<refusals.bones_moved<<" moved too far, "
         <<refusals.bones_unpaired<<" without one in the older frame, of "<<refusals.bones<<" in changed pairs, in "<<frames_with_bones_left<<" in-between pictures; fighters held whole at the newer pose for it: "<<refusals.fighters_held;
+    if(early_shown+early_late+early_unpaired)std::cerr<<"; early (at their list's field's end): "<<early_shown<<" shown, "<<early_late<<" too late, "<<early_unpaired<<" unpaired";
     if(names_.shared_hits+names_.shared_misses)std::cerr<<"; texture hashes taken from the main renderer's: "<<names_.shared_hits<<" of "<<names_.shared_hits+names_.shared_misses;
     if(drawn) {
         const double per=1000.0/drawn;
@@ -187,7 +188,7 @@ void InBetweenFrames::start(bool fight,const Vif1& vif1,const std::array<std::ui
         if(free_.empty())recording_=Frame{};
         else {recording_=std::move(free_.back());free_.pop_back();}
     }
-    recording_.used=0;recording_.handed=0;recording_.fight=false;recording_.streamed=false;
+    recording_.used=0;recording_.handed=0;recording_.fight=false;recording_.streamed=false;recording_.early=false;
     recording_.start=std::make_unique<Vif1>(vif1);recording_.slot=next_slot;
     previous_fight_=fight && !replay_only && !resting_; // The next frame is drawn as it comes (not while resting: keepPace).
     {
@@ -234,6 +235,46 @@ void InBetweenFrames::hand() {
     });
 }
 
+InBetweenFrames::Clock::duration InBetweenFrames::earlyMoment(Clock::duration after) {
+    early_after_[early_next_++%early_after_.size()]=after;early_count_=std::min(early_count_+1,early_after_.size());
+    return earlyMomentNow();
+}
+
+InBetweenFrames::Clock::duration InBetweenFrames::earlyMomentNow() const {
+    if(!early_count_)return std::chrono::milliseconds(20);
+    auto recent=early_after_;std::sort(recent.begin(),recent.begin()+early_count_);
+    return recent[std::min(early_count_-1,early_count_*99/100)]+std::chrono::milliseconds(1);
+}
+
+bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,
+                                  Clock::duration limit,std::function<void(bool shown,Clock::time_point at)> then) {
+    if(!recording_.streamed || recording_.early)return false;
+    hand(); // What came after the list in this field.
+    recording_.early=true;
+    thread_.pushTask([this,display,crt_mode,field,field_end,limit,then=std::move(then)] {
+        {std::lock_guard<std::mutex> hold(lock_);if(failure_)return;}
+        try {
+            early_drawn_=true;
+            mirror_.submit();
+            bool shown_now=false;Clock::time_point at=field_end;
+            if(!stream_.paired || stream_.older.empty() || stream_.next!=stream_.older.size())++early_unpaired;
+            else {
+                picture_=mirror_.vsync(display,crt_mode,field);
+                const auto after=Clock::now()-field_end;
+                if(!picture_.first || after>limit)++early_late;
+                else {
+                    at=field_end+std::max(after,earlyMoment(after));
+                    shown_now=primary_.presentPictureAt(mirror_,at);
+                    if(shown_now)++early_shown;
+                }
+            }
+            if(!shown_now)at=field_end+earlyMomentNow();
+            then(shown_now,at);
+        } catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
+    });
+    return true;
+}
+
 void InBetweenFrames::send(std::span<const std::uint8_t> data) {
     if(data.empty())return;
     if(gif_dump_.is_open()) {
@@ -255,7 +296,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     const auto begin=Clock::now();
     const double begin_processor=threadProcessorSeconds();
     if(first) {
-        stream_=Stream{};
+        stream_=Stream{};early_drawn_=false;
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
         mirror_.takeState(primary_,slot);
@@ -322,7 +363,10 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         for(std::size_t n=finished.handed;n<finished.used;++n)finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
         mirror_.submit();
         if(finished.fight)dumpListedFlip(job.field,finished);
-        if(finished.fight && stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size()) {
+        if(early_drawn_) {
+            // Drawn and shown at its list's field's end (finishEarly): no picture of its own here.
+            ready=finished.fight && stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size() && picture_.first!=0;
+        } else if(finished.fight && stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size()) {
             picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
             ready=picture_.first!=0;
             if(ready)mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.

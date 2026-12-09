@@ -771,6 +771,9 @@ Cache).
 - **`BT2_GAME_CORE=off`** leaves the game's thread where Windows puts it. By default a paced run (window or sound) on
   a processor with 6 cores or more gives the game's thread the last core and keeps the port's other threads off it
   (`host/thread_priority.h`; the run's messages name the core); compare with it off when timing a change.
+- **`BT2_SIXTY_FPS_EARLY=0`** turns off the early pictures of 60 fps fights with Low input lag (on otherwise:
+  `InBetweenFrames::finishEarly`, responsiveness plan step 7). The run ends with their count ("early (at their list's
+  field's end)").
 - **`BT2_PREDICTED_FRAMES=1`** (with Low input lag, without 60 fps) draws each fight frame's picture from its list a
   game frame before the game sends it, on a second renderer, and checks it when the list is sent
   (`gs/gpu/predicted_frames.h`, `host/list_prediction.h`, responsiveness plan step 7). The end of the run prints how
