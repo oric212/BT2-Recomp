@@ -27,12 +27,6 @@
 // The renderer's GS registers follow the main one's: every GS input of the game is replayed here in order, except the
 // prologue and the list of a kick that was predicted, which this renderer already ran. Its GS memory is taken from the
 // main renderer before each prediction, so a replay's drawing is only for the registers and the texture names.
-//
-// With 60 fps battles (`in_between`, docs/plans/ee/RESPONSIVENESS_PLAN.md, step 7 at 60 fps) the renderer first draws the
-// in-between picture of the list just sent and the predicted one (the prologue, then the two lists blended at a half,
-// vu/vif1_blend.h; none across a camera cut), then takes the state again and draws the predicted frame, presented a
-// field after the in-between picture. A prediction still being drawn when the next one is due is not waited for: that
-// frame gets the caller's usual picture.
 #pragma once
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
@@ -57,9 +51,7 @@ public:
     using Registers=std::array<std::uint64_t,15>;
     static constexpr unsigned thread_index=4; // Its GS thread's and its task thread's command pools (gpu_gs_backend.h).
 
-    // `in_between`: 60 fps battles (above); `blend`: the in-between picture's place between the two lists (1 for checks: it
-    // must then equal the predicted picture).
-    PredictedFrames(GpuGsMirror& primary,unsigned super_sampling,bool hd_textures,bool in_between=false,float blend=0.5f);
+    PredictedFrames(GpuGsMirror& primary,unsigned super_sampling,bool hd_textures);
     ~PredictedFrames(); // Prints the summary.
 
     // Every GS transfer of the game as it arrives (GsCommandSink::on_input); `from_vif1`: VIF1's or VU1's output.
@@ -73,7 +65,7 @@ public:
     // memory now; taken), on a copy of VIF1/VU1 now, over the main renderer's GS memory now, kept in its slot `slot` (the
     // caller submitted its work and called keepState). The picture is scanned out with `display` and `crt_mode` as field
     // `field` and presented in the main renderer's window (above), the field having started at `field_start`. Returns
-    // false, starting nothing, when no prologue of two kicks back is known or the last prediction is still being drawn.
+    // false, starting nothing, when no prologue of two kicks back is known.
     bool start(std::vector<std::uint32_t>& words,const Vif1& vif1,unsigned slot,const Registers& display,unsigned crt_mode,unsigned field,
                unsigned vif1_codes,Clock::time_point field_start,Clock::duration limit);
     // Whether a prediction is still unchecked.
@@ -85,12 +77,6 @@ public:
     DisplayFrame takePicture();
 
     std::atomic<unsigned> shown{0},late{0}; // Counted on the renderer's thread.
-    unsigned busy=0; // Predictions not started: the last one was still being drawn.
-    // With `in_between`, on the renderer's thread: in-between pictures shown, drawn too late, not drawn (the lists did not
-    // pair, or a camera cut); with blend 1 and keep_pictures, in-between pictures equal to the predicted one and not.
-    std::atomic<unsigned> in_between_shown{0},in_between_late{0},in_between_unpaired{0},camera_cuts{0},in_between_same{0},in_between_different{0};
-    const bool in_between;
-    const float blend;
     unsigned predicted=0,confirmed=0,differed=0;
     // How the differing ones differed: in the list's words, in its length, in the prologue, or by VIF1 codes in between.
     unsigned differed_words=0,differed_length=0,differed_prologue=0,differed_vif1=0;
@@ -113,14 +99,6 @@ private:
     GpuGsMirror mirror_;
     std::unique_ptr<Vif1> vif1_; // The copy the prediction runs on (the task's).
     std::vector<std::uint32_t> words_; // The predicted list (read by the task and by kicked; written only when idle).
-    // With `in_between`: the list sent last (kicked), and the one the task blends with (taken from it when idle).
-    std::vector<std::uint32_t> sent_,older_list_,blended_;
-    bool sent_known_=false,older_list_known_=false;
-    std::unique_ptr<Vif1> vif1_blended_; // The copy the in-between picture runs on.
-    Clock::duration last_offset_{}; // The task's: where after its field's start the last first picture was presented.
-    // On the task thread: the in-between picture; whether it was presented, and when (for the predicted one after it).
-    bool drawInBetween(unsigned slot,const Registers& display,unsigned crt_mode,unsigned field,Clock::time_point field_start,Clock::duration limit,
-                       DisplayFrame* kept);
     Input prologue_;                  // The predicted prologue (the task's while it runs).
     Input recording_;                 // The prologue coming now (after a kick field's end).
     Input older_,newer_;              // The prologues of the last kick but one and of the last kick.

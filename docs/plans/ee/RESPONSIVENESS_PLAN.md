@@ -175,8 +175,8 @@ frame (two fields) sooner:
   predicted one; the predicted ones equal the main renderer's (`BT2_PREDICTED_CHECK`). Measured: press to screen, the
   cadence on the user's display (`BT2_LATENCY_LOG`), late fields, and the share of fight frames with both pictures.
 
-**Built the same day (`PredictedFrames` with `in_between`; on by default with 60 fps and Low input lag, the user's
-decision; `BT2_PREDICTED_FRAMES=0` turns it off).** Checked (CPU fight, 1,800 flips, windowed, no HD): with
+**Built the same day and taken back the same evening** (`PredictedFrames` with `in_between`; it was on by default with
+60 fps and Low input lag for a few hours). Checked (CPU fight, 1,800 flips, windowed, no HD): with
 `BT2_SIXTY_FPS=check` every in-between picture equal to the predicted one (582 of 582; the others were too late under
 the check's readbacks), every predicted picture equal to the main renderer's (1,790 of 1,790). Press to screen at 60
 fps (`press_to_screen.py`, 40 presses, Low input lag): **75.7 ms** (p10 62.8, p90 90.2) against 111.1 without
@@ -188,6 +188,23 @@ predicted one a field after it (the next frame's are drawn after them on the sam
 frame in 90 whose prediction cannot start because the last is still being drawn (10 to 17 in 1,500 flips; waiting up
 to 3 ms for it halved those but added half again to the game's late fields, so not done), and the GPU draws three
 pictures a fight frame (the main renderer's only for its state).
+
+**Why it was taken back.** The user played it with live logs (2026-12-09): "the fight felt really bad, character
+movement and animations". The pictures were evenly spaced (96% of gaps a field), so their content was checked: with
+`BT2_PREDICTED_DUMP` (since removed) every in-between picture was identical to the predicted one after it (mean
+difference 0.00 over 11 frames), so each game frame was shown twice: 30 fps motion. The cause: the predicted list (the
+chain at `ListPrediction::end_pointer`, 26,412 words in the demo fight) holds almost nothing that moves (54 words
+blended, the camera); the fighters come in the frame's earlier VIF1 transfers, which the game sends before the kick
+field ends and which reach the predicted renderer only as GS output in the prologue. The in-between renderer blends
+every transfer of the frame (about 13,000 words a frame). The check with `BT2_SIXTY_FPS=check` could not see it: blended
+all the way, a list that does not move equals the newer frame either way. **Lesson:** a check of an in-between picture
+must compare it with both neighbours, not only at t = 1.
+
+**A design that works (not built):** the in-between renderer keeps streaming the frame's transfers as they come and
+blending them against the older frame's (as now); at the end of the kick field, with the frame's last list predicted
+(the prediction renderer's list), it blends and runs that list too and presents the picture then, instead of waiting
+for the kick. The predicted frame's picture stays the prediction renderer's. Before it: a check of the in-between
+picture against both neighbours, and the GPU budget for three pictures a fight frame at the user's settings.
 
 ## Verification
 

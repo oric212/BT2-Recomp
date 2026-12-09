@@ -238,7 +238,7 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     buttons.note="With HD textures: the pack's PlayStation buttons, or its Xbox ones. From the next start.";
     buttons.available=[&s]{return s.hd_textures;};
     screen.entries.push_back(buttons);
-    screen.entries.push_back(toggle("Frame rate display",s.show_frame_rate,changed,"Pictures per second in the corner: 60 in menus, 30 in fights."));
+    screen.entries.push_back(toggle("Frame rate display",s.show_frame_rate,changed,"Pictures per second in the corner: 60 in menus, 30 in fights (60 with 60 fps battles)."));
     return screen;
 }
 // `pack`: the launcher's look in data/textures, the pack's folder name or empty when there is none; not given (the
