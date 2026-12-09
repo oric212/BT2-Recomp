@@ -7,7 +7,12 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09, late):** the user's 22-minute session read (23 late fight fields of 69,655, no wait for
+**Last done (2026-12-09, evening):** the jerk at 60 fps on the user's display traced to the presenter's wait (a
+condition variable woken up to a millisecond late; in-between pictures 0.5 to 1.2 ms late for 6.2% of a fight's
+frames) and fixed with a high resolution timer (1.7%). How to measure it: a fullscreen run at the user's settings with
+`BT2_LATENCY_LOG`, gaps between main and in-between pictures from the presents (the December history).
+
+**Before that (2026-12-09, late):** the user's 22-minute session read (23 late fight fields of 69,655, no wait for
 in-between pictures over 2 ms, the game at its pace; they felt it "slow at times": asked what they saw), the Linux
 fork consulted again (it does not draw only what moves), and state copies of half the GS buffer adapted from it
 (0.596 to 0.297 ms keeping, 0.528 to 0.270 taking, 60 fps check mode exact without HD). Details in the [December
@@ -41,9 +46,9 @@ is left for the user to delete (hard links to the disc image only).
 
 ## Waiting for the user
 
-- **"The game felt slow at times" (2026-12-09, 60 fps):** what they saw (buttons slow to answer, a jerky picture, the
-  game itself slower) and where (fights, which stage or attack, menus); F8 right after it. Their session's counts show
-  no late frames and no slowing of the game; with 60 fps, Low input lag does not apply in fights (about 101 ms).
+- **"The game felt slow at times" (2026-12-09, 60 fps): both buttons late and a jerky picture.** The jerk's cause
+  found and fixed the same day (the presenter's wait woke late; off-beat in-between pictures 6.2% to 1.7% in a fight
+  on their display): their look at 60 fps. The buttons: early pictures at 60 fps, the next step.
 - **Burter (2026-12-09):** their play with the fix: his body (and every fighter's) keeps its lines with HD.
 - **Frieza's red dome and Turles' face (2026-12-09):** their look with the painted palettes; if the dome still turns
   red, whether right after hits or also with no hit near (then another cause); F8 right after it saves the record of

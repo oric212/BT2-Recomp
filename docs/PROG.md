@@ -68,6 +68,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: a steadier picture at 60 fps.** The user found the game jerky at times. On their display, about one in
+  16 in-between pictures went out up to a millisecond late, because the port's wait for the picture's moment woke too
+  late. It now waits with a precise timer: off-beat pictures in a fight from 6.2% to 1.7%. Waiting for the user's
+  look; the late-feeling buttons at 60 fps are next.
 - **2026-12-09: the user's 22-minute session read; cheaper state copies.** Few late frames (23 of 69,655 in fights)
   and the game never waited for the 60 fps pictures, so the super-attack stutter did not show in it. The user still
   felt the game slow at times, which these counts do not show: asked what they saw. The second renderer's copies of
@@ -120,9 +124,10 @@ Problems that players reported and that are not fixed yet:
   before the port turns them off for a moment. Not seen in their 22-minute session after the game's thread got a core
   of its own (no wait over 2 ms); the planned fix stays: never wait for them, and turn them off from the first slow one
   ([robustness and speed plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8).
-- **The game felt slow at times** (the user, 2026-12-09, 60 fps). Their session's counts show neither late frames nor
-  the game slowing; what they saw (sluggish buttons, a jerky picture, a slower game) and where is asked. F8 right
-  after it saves the last 20 seconds.
+- **The game felt slow at times** (the user, 2026-12-09, 60 fps): buttons answering late and a jerky picture. The
+  jerk: in-between pictures presented up to a millisecond late, fixed 2026-12-09 (their look left). The buttons: with
+  60 fps, Low input lag does not apply in fights (about 101 ms); early pictures at 60 fps are next
+  ([responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7).
 - **Fighters look blurry from far away.** Not found yet whether the game draws other textures or models there; the
   BT3 projects have no fix for it (same plan).
 - At 60 fps, the **destroyed Namek** stage still flickers ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).

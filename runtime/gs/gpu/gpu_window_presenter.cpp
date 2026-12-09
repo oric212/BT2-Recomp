@@ -262,6 +262,11 @@ bool GpuWindowPresenter::showAgain(const DisplayFrame& status) {
 
 void GpuWindowPresenter::run() {
     Util::register_thread_index(thread_index);
+    // The precise part of the wait for a picture's time (below): a high resolution waitable timer, as the frame pacer's.
+    struct Timer {
+        HANDLE handle=CreateWaitableTimerExW(nullptr,nullptr,0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */,TIMER_ALL_ACCESS);
+        ~Timer() {if(handle)CloseHandle(handle);}
+    } timer;
     for(;;) {
         Request request;
         {
@@ -289,13 +294,20 @@ void GpuWindowPresenter::run() {
             // it for 120 pictures; they are presented when done.
             const auto at=request.after_last?last_present_+*request.after_last:request.free_run?done:request.due+usualCompletion(done-started);
             {
-                // A wait's wake-up on Windows is late by up to the system's timer tick (about 0.9 ms measured, the
-                // in-between picture then 17.6 instead of 16.7 ms after the flip's): the last millisecond is waited
-                // for by yielding, as the frame pacer does.
+                // A condition variable's wake-up on Windows is late by up to the system's timer tick, sometimes past a
+                // millisecond: waking 1 ms early, 5% of the in-between pictures still went out 0.5 to 1.2 ms late, and the
+                // flip's picture after each came that much less than a field later (the user's display at their
+                // settings, 2026-12-09). So the stoppable wait ends 3 ms early, a high resolution timer waits to 0.2 ms
+                // before the time, and the rest is waited for by yielding, as the frame pacer does.
                 std::unique_lock guard(lock_);
-                const auto early=at-std::chrono::milliseconds(1);
+                const auto early=at-std::chrono::milliseconds(3);
                 while(!stop_ && std::chrono::steady_clock::now()<early)changed_.wait_until(guard,early);
                 if(stop_)return;
+            }
+            const auto left=at-std::chrono::microseconds(200)-std::chrono::steady_clock::now();
+            if(timer.handle && left>std::chrono::microseconds(0)) {
+                LARGE_INTEGER due;due.QuadPart=-std::chrono::duration_cast<std::chrono::nanoseconds>(left).count()/100; // Relative, in 100 ns.
+                if(SetWaitableTimer(timer.handle,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer.handle,INFINITE);
             }
             while(std::chrono::steady_clock::now()<at)YieldProcessor();
             last_present_=std::chrono::steady_clock::now();

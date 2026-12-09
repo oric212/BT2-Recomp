@@ -52,8 +52,9 @@ in-between pictures at 60 fps.** Next, in order:
    ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7). Built 2026-12-09 at 30 fps, opt-in
    (`BT2_PREDICTED_FRAMES=1`): every predicted picture equal to the main renderer's; with the game's thread on a core
    of its own (the late fields' cause, fixed for every run) 75.7 ms from press to screen against 108 without (PCSX2
-   108), 11 late fight fields in 75 s. Next: the user's play with it, then the default, and 60 fps (the in-between
-   renderer drawing the predicted frame).
+   108), 11 late fight fields in 75 s. The user plays at 60 fps and finds the buttons late there (2026-12-09): 60 fps
+   first (the in-between renderer drawing the predicted frame and the in-between picture before it), then their play
+   with it and the default.
 2. **No stutter in super attacks and energy blasts at 60 fps** (the user, 2026-12-09;
    [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D8): the game's thread waits for
    in-between pictures over budget (up to 54 ms), three times per heavy stretch before they rest. Next: a scripted
