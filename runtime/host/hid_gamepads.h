@@ -54,8 +54,8 @@ public:
     bool finished() const {return finished_;}
     const char* name() const {return kind_==Kind::DualSense?"DualSense":kind_==Kind::DualShock4?"DualShock 4":"HID gamepad";}
     GamepadState state() {std::lock_guard lock(mutex_);return state_;}
-    // The buttons held in any report since the last call (each report arrives on this reader's thread).
-    std::uint32_t takeSeen() {std::lock_guard lock(mutex_);const auto seen=seen_|state_.buttons;seen_=0;return seen;}
+    // The buttons that went down in any report since the last call (each report arrives on this reader's thread).
+    std::uint32_t takePressed() {std::lock_guard lock(mutex_);const auto pressed=pressed_;pressed_=0;return pressed;}
     // BT2_PAD_TIMING=1 (a diagnostic): how old the newest report is when the game reads it, and whether reports waited
     // in Windows' queue before the reader took them (each read that returns at once was waiting).
     struct Timing {unsigned reports=0,waited=0;double longest_gap_ms=0;};
@@ -120,7 +120,7 @@ private:
             if(!ReadFile(device_,report.data(),DWORD(report.size()),&read,nullptr))break; // Unplugged, or cancelled at shutdown.
             const auto now=std::chrono::steady_clock::now();
             if(const auto parsed=parse(std::span<std::uint8_t>(report.data(),read))) {
-                std::lock_guard lock(mutex_);state_=*parsed;received_=now;seen_|=parsed->buttons;
+                std::lock_guard lock(mutex_);pressed_|=parsed->buttons&~state_.buttons;state_=*parsed;received_=now;
                 ++timing_.reports;
                 if(now-asked<std::chrono::microseconds(500))++timing_.waited;
                 timing_.longest_gap_ms=std::max(timing_.longest_gap_ms,std::chrono::duration<double,std::milli>(now-last).count());
@@ -132,7 +132,7 @@ private:
     }
     HANDLE device_;Kind kind_;bool bluetooth_;unsigned report_bytes_;PHIDP_PREPARSED_DATA parsed_;GenericLayout layout_;
     Values values_;
-    std::mutex mutex_;GamepadState state_;std::uint32_t seen_=0;
+    std::mutex mutex_;GamepadState state_;std::uint32_t pressed_=0;
     std::chrono::steady_clock::time_point received_{};Timing timing_;
     std::atomic<bool> stop_{false},finished_{false};
     std::thread thread_; // Last member: it starts in the constructor and uses the others.

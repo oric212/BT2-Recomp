@@ -40,6 +40,13 @@ void alphaFillPrepare(Vulkan::Device& device);
 bool inkEdgesDraw(const ParallelGS::RegisterState& registers); // ink_edges.cpp
 bool inkEdges(const NativeRenderPass& pass,NativeContext& context);
 void inkEdgesPrepare(Vulkan::Device& device);
+// The outline's look above 1x (BT2_INK_OUTLINE, ink_edges.cpp): Fine (the default: thin edges, the band per sample by
+// ink-band), Continuous (the game's band, edges up and down too), Game (the game's edges across only).
+enum class InkOutline {Fine,Continuous,Game};
+InkOutline inkOutline();
+bool inkBandDraw(const ParallelGS::RegisterState& registers); // ink_band.cpp
+bool inkBand(const NativeRenderPass& pass,NativeContext& context);
+void inkBandPrepare(Vulkan::Device& device);
 bool glowDraw(const ParallelGS::RegisterState& registers); // glow.cpp
 bool glow(const NativeRenderPass& pass,NativeContext& context);
 void glowPrepare(Vulkan::Device& device);

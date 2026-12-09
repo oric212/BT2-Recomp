@@ -20,6 +20,7 @@ layout(push_constant) uniform Pass
 	uint plane;     // Halfwords per plane of GS memory.
 	uint samples;   // Per pixel: 1, 4 or 16 (a square grid).
 	uint reference; // Non-zero: GS memory has super-sample planes.
+	uint extend;    // Non-zero: edge samples extended down within their game pixel (not for the outline "Fine").
 } pass;
 
 uint ct16_half(uint block, uint width, uvec2 p)
@@ -66,7 +67,7 @@ void main()
 	for (uint s = 0u; s < pass.samples; s++)
 	{
 		uint value = result(local, s);
-		if ((value & 0x7FFFu) == 0u)
+		if ((value & 0x7FFFu) == 0u && pass.extend != 0u)
 		{
 			uvec2 q = position(s);
 			for (uint k = 1u; k < side; k++)

@@ -504,6 +504,11 @@ Each of these is also a player setting in the launcher.
   render passes each one drew ([hybrid rendering plan](../plans/graphics/HYBRID_RENDERING_PLAN.md)). The passes:
   - `ink-edges`: the ink outline's edges per sample; the game's own at 1x, sharp with super-sampling. On by default;
     the player setting "HD outline" off sets `-ink-edges`.
+  - `ink-band`: the outline's band written into the frame's alpha per sample from the thin edges of the fine outline,
+    in place of the game's clear and whole-pixel copies. On by default; runs with super-sampling only.
+- **`BT2_INK_OUTLINE=fine|continuous|game`** chooses the outline's look above 1x: `fine` (the default) thin edges
+  and the band per sample (`ink-band`); `continuous` the game's band with edges up and down too; `game` the game's
+  edges across only (the look before 2026-12-09).
   - `glow`: glows such as a super attack's (blended, textured, depth-tested triangles that don't write depth), shaded
     once per game pixel. Only with super-sampling; on by default.
   - `fighters`: the fighters' two layers drawn by the GPU's rasterizer at one pixel per sample. On with 60 fps battles,

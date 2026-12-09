@@ -84,13 +84,13 @@ public:
         const bool fast_button=settings.fast_forward_button<GamepadState::Count && pad.connected && pad.held(GamepadState::Button(settings.fast_forward_button));
         if(!online)setFast(fast_switch_.update((settings.fast_forward_key && HostInput::keyDown(std::uint8_t(settings.fast_forward_key))) || fast_button,settings.fast_forward_toggle));
         auto mapped=mapInput(settings.mapping,masked(pad),[keyboard](std::uint8_t key){return keyboard && HostInput::keyDown(key);});
-        // Presses since the last field, sampled between fields, kept for the game for two fields at least (press_latch.h).
+        // Each press since the last field, sampled between fields, given to the game so that its reads see it (press_latch.h).
         input_.sampleBetweenFields(std::vector<std::uint8_t>(settings.mapping.keys.begin(),settings.mapping.keys.end()));
-        const auto seen=input_.takeSeen();
-        GamepadState seen_pad=pad;
-        if(!seen.pads.empty())seen_pad.buttons|=seen.pads.front();
-        const auto seen_mapped=mapInput(settings.mapping,masked(seen_pad),[keyboard,&seen](std::uint8_t key){return keyboard && key && seen.keys[key];});
-        mapped.pressed=latch_.field(mapped.pressed,std::uint16_t(seen_mapped.pressed|mapped.pressed));
+        const auto presses=fieldPresses();
+        GamepadState pressed_pad=pad;
+        pressed_pad.buttons=presses.pads.empty()?0u:presses.pads.front();
+        const auto pressed=mapInput(settings.mapping,masked(pressed_pad),[keyboard,&presses](std::uint8_t key){return keyboard && key && presses.keys[key];});
+        mapped.pressed=latch_.field(mapped.pressed,pressed.pressed);
         // What was held when the menu closed (the button that confirmed Resume) reaches the game only after its release.
         if(swallow_) {if(mapped.pressed)mapped.pressed=0;else swallow_=false;}
         return mapped;
@@ -111,10 +111,22 @@ public:
     // Once per field with "Player 2 controller" (asked before padInput): port 2's controller state, the second
     // gamepad's or, with one gamepad, the keyboard's (assignPlayers). The in-game menu and fast forward stay player 1's.
     PadInput pad2Input() {
+        presses_=input_.takePressed();presses_taken_=true; // This field's presses, for both ports (fieldPresses).
         if(!window_.focused())return {};
         const auto players=assignPlayers(input_.gamepads());
-        if(players.keyboard_two)return mapInput(settings.mapping,GamepadState{},&HostInput::keyDown);
-        return mapInput(settings.mapping,players.two,[](std::uint8_t){return false;});
+        PadInput mapped;
+        GamepadState pressed_pad=players.two;
+        if(players.keyboard_two) {
+            mapped=mapInput(settings.mapping,GamepadState{},&HostInput::keyDown);
+            pressed_pad.buttons=0;
+        } else {
+            mapped=mapInput(settings.mapping,players.two,[](std::uint8_t){return false;});
+            pressed_pad.buttons=presses_.pads.size()>1?presses_.pads[1]:0u;
+        }
+        const bool keys=players.keyboard_two;
+        const auto pressed=mapInput(settings.mapping,pressed_pad,[&](std::uint8_t key){return keys && key && presses_.keys[key];});
+        mapped.pressed=latch2_.field(mapped.pressed,pressed.pressed); // As port 1's (press_latch.h).
+        return mapped;
     }
     // Each picture shown: counted for the frame rate display; a picture given here is kept for the
     // in-game menu's background (when there is no picture_source).
@@ -143,7 +155,14 @@ public:
 private:
     std::string path_;ViewerWindow& window_;HostInput& input_;AudioMixer& mixer_;FramePacer* pacer_;
     OverlayTrigger trigger_;FastForward fast_switch_;bool fast_=false,swallow_=false;
-    PressLatch latch_;
+    PressLatch latch_,latch2_;
+    HostInput::Pressed presses_;bool presses_taken_=false;
+    // The presses since the last field: taken by pad2Input when port 2 is asked (before padInput), else here.
+    HostInput::Pressed fieldPresses() {
+        if(!presses_taken_)presses_=input_.takePressed();
+        presses_taken_=false;
+        return presses_;
+    }
     unsigned pause_test_field_=0,pause_test_ms_=0,fields_=0;std::string pause_test_picture_;
     std::string frame_rate_,online_status_;
     static constexpr unsigned record_key_code=0x77; // F8.

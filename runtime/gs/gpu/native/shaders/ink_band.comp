@@ -1,0 +1,113 @@
+#version 450
+// Native pass "ink-band" (runtime/gs/gpu/native/ink_band.cpp): the ink outline's band written into the frame's alpha
+// per sample from the thin edge buffer of the outline "Fine", in place of the game's alpha clear and its copies of the
+// edge buffer whole game pixels down (a band that steps at the game's pixels). A sample's alpha is `strength` times
+// the share of edge samples in the 3 x 3 samples around it, weighted 1 2 1 / 2 4 2 / 1 2 1, so the band's sides are
+// soft. GS memory as paraLLEl-GS holds it: per word the resolved value, the super-sample reference one plane later and
+// sample s at plane s + 2; samples kept only while they differ and resolved as the renderer averages them.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
+
+layout(push_constant) uniform Pass
+{
+	uvec2 origin;      // The rectangle's first pixel.
+	uvec2 size;        // Its size in pixels.
+	uint frame;        // The frame's block and width (PSMCT32).
+	uint frame_width;
+	uint edges;        // The edge buffer's block and width (PSMCT16).
+	uint edges_width;
+	uint plane;        // Words per plane of GS memory.
+	uint samples;      // Per pixel: 4 or 16 (a square grid).
+	uint strength;     // The alpha of a sample with edges all around it.
+} pass;
+
+uint ct32_word(uint block, uint width, uvec2 p)
+{
+	uint bx = (p.x & 63u) >> 3u, by = (p.y & 31u) >> 3u;
+	uint b = (bx & 1u) | ((by & 1u) << 1u) | ((bx & 2u) << 1u) | ((by & 2u) << 2u) | ((bx & 4u) << 2u);
+	uint px = p.x & 7u, py = p.y & 7u;
+	uint pixel = (px & 1u) | ((py & 1u) << 1u) | ((px & 6u) << 1u) | ((py & 6u) << 3u);
+	return (block * 64u + ((p.y >> 5u) * width + (p.x >> 6u)) * 2048u + b * 64u + pixel) & 0xFFFFFu;
+}
+
+uint ct16_half(uint block, uint width, uvec2 p)
+{
+	uint bx = (p.x & 63u) >> 4u, by = (p.y & 63u) >> 3u;
+	uint b = (by & 1u) | ((bx & 1u) << 1u) | ((by & 2u) << 1u) | ((bx & 2u) << 2u) | ((by & 4u) << 2u);
+	uint px = p.x & 15u, py = p.y & 7u;
+	uint pixel = ((px & 8u) >> 3u) | ((px & 1u) << 1u) | ((py & 1u) << 2u) | ((px & 2u) << 2u) | ((px & 4u) << 2u);
+	return ((block + ((p.y >> 6u) * width + (p.x >> 6u)) * 32u + b) * 128u + (py >> 1u) * 32u + pixel) & 0x1FFFFFu;
+}
+
+uint half_at(uint h)
+{
+	uint w = words[h >> 1u];
+	return (h & 1u) != 0u ? w >> 16u : w & 0xFFFFu;
+}
+
+// Sample s's place in the pixel's grid as the renderer puts it: bits 0 and 2 are y, bits 1 and 3 are x.
+uvec2 position(uint s) { return uvec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u), (s & 1u) | ((s >> 1u) & 2u)); }
+uint sample_at(uvec2 q) { return (q.y & 1u) | ((q.x & 1u) << 1u) | ((q.y & 2u) << 1u) | ((q.x & 2u) << 2u); }
+
+// 1 where the edge buffer has an edge at sample position q (in samples from the frame's corner); none outside the
+// rectangle, as the game's copies stop at its clear's edges.
+uint edge(ivec2 q, uint side)
+{
+	ivec2 first = ivec2(pass.origin * side), last = ivec2((pass.origin + pass.size) * side) - 1;
+	if (any(lessThan(q, first)) || any(greaterThan(q, last)))
+		return 0u;
+	uint h = ct16_half(pass.edges, pass.edges_width, uvec2(q) / side);
+	uint plane16 = pass.plane * 2u;
+	uint value = half_at(h);
+	if (half_at(h + plane16) == 0xFFFFu)
+		value = half_at(h + (sample_at(uvec2(q) % side) + 2u) * plane16);
+	return (value & 0x7FFFu) != 0u ? 1u : 0u;
+}
+
+void main()
+{
+	uvec2 local = gl_GlobalInvocationID.xy;
+	if (any(greaterThanEqual(local, pass.size)))
+		return;
+	uvec2 p = pass.origin + local;
+	uint side = pass.samples == 16u ? 4u : 2u;
+	uint i = ct32_word(pass.frame, pass.frame_width, p);
+	bool sampled = words[i + pass.plane] == ~0u;
+	uint v[16];
+	bool differ = false;
+	for (uint s = 0u; s < pass.samples; s++)
+	{
+		ivec2 q = ivec2(p * side + position(s));
+		uint weight = 0u;
+		for (int dy = -1; dy <= 1; dy++)
+			for (int dx = -1; dx <= 1; dx++)
+				weight += edge(q + ivec2(dx, dy), side) << uint(2 - abs(dx) - abs(dy));
+		uint colour = sampled ? words[i + (s + 2u) * pass.plane] : words[i];
+		v[s] = (colour & 0xFFFFFFu) | (((pass.strength * weight + 8u) / 16u) << 24u);
+		differ = differ || v[s] != v[0];
+	}
+	if (!differ)
+	{
+		words[i] = v[0];
+		words[i + pass.plane] = 0u;
+		return;
+	}
+	vec4 sum[16];
+	for (uint s = 0u; s < pass.samples; s++)
+	{
+		words[i + (s + 2u) * pass.plane] = v[s];
+		sum[s] = unpackUnorm4x8(v[s]);
+	}
+	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
+	for (uint stride = pass.samples >> 1u; stride >= 1u; stride >>= 1u)
+	{
+		vec4 next[16];
+		for (uint s = 0u; s < pass.samples; s++)
+			next[s] = sum[s] + sum[s ^ stride];
+		for (uint s = 0u; s < pass.samples; s++)
+			sum[s] = next[s];
+	}
+	words[i] = packUnorm4x8(sum[0] / float(pass.samples));
+	words[i + pass.plane] = ~0u;
+}

@@ -22,7 +22,8 @@ layout(set = 0, binding = 2, std140) uniform Pass
 	uvec4 area;    // Origin x, y and size of the pixels written.
 	uvec4 buffers; // The 16-bit buffer's block and width; the ids' block and width (64-word blocks, 64-pixel units).
 	uvec4 texture; // Texture width - 1, height - 1, palette block, number of layers.
-	uvec4 memory;  // Words per plane of GS memory, samples per pixel, reference planes (non-zero: present).
+	uvec4 memory;  // Words per plane of GS memory, samples per pixel, reference planes (non-zero: present), flags
+	               // (1: edges up and down too, 2: the ids half a game pixel apart; above 1x).
 	Layer layers[8];
 } pass;
 
@@ -84,6 +85,36 @@ int blend_input(uint mode, int source, int destination)
 	return mode == 0u ? source : (mode == 1u ? destination : 0);
 }
 
+// A layer's texel for the sample at `at` (in samples): the id through the palette, as DECAL with the vertex colour's
+// alpha unless TCC. Samples lie on a side x side grid (x: bits 1 and 3 of the index, y: bits 0 and 2); at 1x the
+// sample is the pixel.
+uint texel_colour(ivec2 at, uint side, uint s, uint flags, uint vertex)
+{
+	ivec2 inside = at & ivec2(int(side) - 1);
+	uint neighbour = uint(inside.y & 1) | (uint(inside.x & 1) << 1u) | (uint(inside.y >> 1) << 2u) | (uint(inside.x >> 1) << 3u);
+	uvec2 texel = uvec2(at >> int(findLSB(side))) & pass.texture.xy;
+	uint t = palette(id_at(texel, side == 1u ? s : neighbour));
+	return (t & 0xFFFFFFu) | (((flags & FLAG_TCC) != 0u ? t : vertex) & 0xFF000000u);
+}
+
+// The GS blend of `source` over `destination` (ALPHA's A, B, C, D and FIX packed in `blend`), with the colour clamp.
+uint blend_over(uint source, uint destination, uint blend, uint flags)
+{
+	int as = int(source >> 24u), ad = int(destination >> 24u);
+	uint c_mode = (blend >> 4u) & 3u;
+	int c = c_mode == 0u ? as : (c_mode == 1u ? ad : int((blend >> 8u) & 255u));
+	uint result = source & 0xFF000000u;
+	for (uint channel = 0u; channel < 3u; channel++)
+	{
+		int cs = int((source >> (8u * channel)) & 255u), cd = int((destination >> (8u * channel)) & 255u);
+		int r = (((blend_input(blend & 3u, cs, cd) - blend_input((blend >> 2u) & 3u, cs, cd)) * c) >> 7) +
+		        blend_input((blend >> 6u) & 3u, cs, cd);
+		r = (flags & FLAG_COLCLAMP) != 0u ? clamp(r, 0, 255) : (r & 255);
+		result |= uint(r) << (8u * channel);
+	}
+	return result;
+}
+
 void main()
 {
 	uvec2 local = gl_GlobalInvocationID.xy;
@@ -106,38 +137,34 @@ void main()
 		uint flags = layer.state.w;
 		uint vertex = layer.state.y;
 		uint source = vertex;
+		uint side = pass.memory.y == 16u ? 4u : (pass.memory.y == 4u ? 2u : 1u);
+		ivec2 sample_at = ivec2(p) * int(side) + ivec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u), (s & 1u) | ((s >> 1u) & 2u));
+		// How far apart the ids are compared, in samples: a game pixel, or half of one for the outline "Fine"; every
+		// read is moved back by half of that, so the edge lies centred on the boundary.
+		int reach = (pass.memory.w & 2u) != 0u && side > 1u ? int(side >> 1u) : int(side);
+		int centre = side > 1u ? reach >> 1 : 0;
 		if ((flags & FLAG_TEXTURED) != 0u)
 		{
 			// The ids a game pixel apart as the game compares them, with every read moved half a game pixel left:
 			// the band keeps the game's width (so its copies one and two pixels down join on slanted edges) but is
 			// centred on the boundary instead of lying a whole pixel beside it (the game's rule is one-sided, and
-			// a pixel's band outside a fighter's left side read as a shadow copy at 16x). Samples lie on a
-			// side x side grid (x: bits 1 and 3 of the index, y: bits 0 and 2); at 1x the sample is the pixel.
-			uint side = pass.memory.y == 16u ? 4u : (pass.memory.y == 4u ? 2u : 1u);
-			ivec2 sub = ivec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u), (s & 1u) | ((s >> 1u) & 2u));
-			ivec2 at = ivec2(p) * int(side) + sub + layer.offset.xy * int(side) - ivec2(int(side >> 1u), 0);
-			ivec2 inside = at & ivec2(int(side) - 1);
-			uint neighbour = uint(inside.y & 1) | (uint(inside.x & 1) << 1u) | (uint(inside.y >> 1) << 2u) | (uint(inside.x >> 1) << 3u);
-			uvec2 texel = uvec2(at >> int(findLSB(side))) & pass.texture.xy;
-			uint t = palette(id_at(texel, side == 1u ? s : neighbour));
-			source = (t & 0xFFFFFFu) | (((flags & FLAG_TCC) != 0u ? t : vertex) & 0xFF000000u); // DECAL
+			// a pixel's band outside a fighter's left side read as a shadow copy at 16x).
+			source = texel_colour(sample_at + layer.offset.xy * reach - ivec2(centre, 0), side, s, flags, vertex);
 		}
-		uint result = source;
-		if ((flags & FLAG_BLEND) != 0u)
+		uint result = (flags & FLAG_BLEND) != 0u ? blend_over(source, destination, layer.state.z, flags) : source;
+		// The continuous outline (above 1x): the game compares a pixel with its right-hand neighbour only (its other
+		// layer, read half a pixel up, finds the same texel), so a boundary above or below a pixel has no edge and a
+		// near-level edge shows as dashes a sample row apart. The layer that compares across also compares with the
+		// ids half a game pixel up, centred as across, and keeps the larger difference per channel.
+		if ((pass.memory.w & 1u) != 0u && side > 1u && (flags & (FLAG_TEXTURED | FLAG_BLEND)) == (FLAG_TEXTURED | FLAG_BLEND) &&
+		    layer.offset.x != 0 && layer.offset.y == 0)
 		{
-			uint blend = layer.state.z;
-			int as = int(source >> 24u), ad = int(destination >> 24u);
-			uint c_mode = (blend >> 4u) & 3u;
-			int c = c_mode == 0u ? as : (c_mode == 1u ? ad : int((blend >> 8u) & 255u));
-			result = source & 0xFF000000u;
+			uint up = blend_over(texel_colour(sample_at - ivec2(0, centre), side, s, flags, vertex), destination,
+			                     layer.state.z, flags);
+			uint larger = result & 0xFF000000u;
 			for (uint channel = 0u; channel < 3u; channel++)
-			{
-				int cs = int((source >> (8u * channel)) & 255u), cd = int((destination >> (8u * channel)) & 255u);
-				int r = (((blend_input(blend & 3u, cs, cd) - blend_input((blend >> 2u) & 3u, cs, cd)) * c) >> 7) +
-				        blend_input((blend >> 6u) & 3u, cs, cd);
-				r = (flags & FLAG_COLCLAMP) != 0u ? clamp(r, 0, 255) : (r & 255);
-				result |= uint(r) << (8u * channel);
-			}
+				larger |= max((result >> (8u * channel)) & 255u, (up >> (8u * channel)) & 255u) << (8u * channel);
+			result = larger;
 		}
 		uint mask = layer.state.x;
 		destination = expand16(pack16((result & ~mask) | (destination & mask)));

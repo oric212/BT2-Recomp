@@ -335,6 +335,47 @@ void nativeUnderwater(GpuGsBackend& gpu) {
     }
 }
 
+// Native pass "ink-band" (gs/gpu/native/ink_band.cpp), the outline "Fine": an edge buffer (PSMCT16, page 12) with a
+// vertical edge two pixels wide at x 20 and 21, then the game's band as BT2 draws it into the frame's alpha (page 0): a
+// flat clear and copies of the edge buffer 2, 0 and 1 pixels down through an alpha test. At 16x the pass writes the
+// alpha per sample: full on the edge, none away from it, a soft side beside it, the colours kept. Not at 1x.
+void nativeInkBand(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native ink band: ")+what);};
+    const auto passes=[](const char* value) {
+#ifdef _WIN32
+        _putenv_s("BT2_NATIVE_PASSES",value);
+#else
+        setenv("BT2_NATIVE_PASSES",value,1);
+#endif
+    };
+    passes("ink-band");GpuGsBackend native;native.initShared(gpu,16);GpuGsBackend single;single.initShared(gpu,1);
+    passes("");
+    const auto xy=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
+    const std::uint64_t frame=1ull<<16,alpha_only=frame|(0x00FFFFFFull<<32),edges=12|(1ull<<16)|(2ull<<24);
+    const std::uint64_t tex0=384|(1ull<<14)|(2ull<<20)|(6ull<<26)|(5ull<<30)|(1ull<<34)|(1ull<<35); // The edge buffer, CT16.
+    std::vector<std::pair<std::uint64_t,std::uint64_t>> writes={{0x1A,1},{0x18,0},{0x40,0x001F0000003F0000ULL},
+        {0x4E,2|(1ull<<32)},{0x47,0x30000},{0x00,6},
+        {0x4C,frame},{0x01,0x80406080},{0x05,xy(0,0)},{0x05,xy(64,32)},
+        {0x4C,edges},{0x01,0},{0x05,xy(0,0)},{0x05,xy(64,32)},{0x01,0x80FFFFFF},{0x05,xy(20,0)},{0x05,xy(22,32)},
+        // The band: the clear, then the copies.
+        {0x4C,alpha_only},{0x01,0},{0x05,xy(0,0)},{0x05,xy(64,32)},
+        {0x06,tex0},{0x47,0x3000D},{0x00,0x116},{0x01,0x80808080}};
+    for(const unsigned down:{2u,0u,1u})
+        writes.insert(writes.end(),{{0x03,xy(0,down)},{0x05,xy(0,0)},{0x03,xy(64,32+down)},{0x05,xy(64,32)}});
+    writes.insert(writes.end(),{{0x47,0x30000},{0x00,6},{0x4C,0x10|(1ull<<16)},{0x01,0},{0x05,xy(0,0)},{0x05,xy(1,1)}});
+    const auto draw=packet(writes);
+    for(auto* r:{&native,&single})r->transfer(draw);
+    const auto n=native.readVram();
+    require(native.nativePassSummary()=="Native passes: ink-band 1","the pass ran at 16x");
+    single.readVram();
+    require(single.nativePassSummary().empty(),"not at 1x");
+    const auto alpha=[&](unsigned x){return pixel(n,x,10)>>24;};
+    // On the edge's pixels the samples beside the side are softer (0xEF resolved); beside it one sample column of four.
+    require(alpha(20)==alpha(21) && alpha(21)>=0xE0 && alpha(40)==0 && alpha(19)==alpha(22) && alpha(19)>0 && alpha(19)<0x40,
+            "the band on the edge with a soft side");
+    require((pixel(n,40,10)&0xFFFFFFu)==0x406080u && (pixel(n,21,10)&0xFFFFFFu)==0x406080u,"the colours kept");
+}
+
 // A 24-bit host-to-local upload (PSMCT24) as BT2 fades into a fight: 512 x 224 at block 0x1c00, 3 bytes a pixel. On the
 // GS each pixel's colour goes into the low three bytes of its 32-bit word and the top byte is kept. paraLLEl-GS
 // unpacks it on the GPU (vram_copy.comp); its 3-byte vector loads and stores came out striped on an RX 9070 XT
@@ -418,6 +459,7 @@ int main() try {
     nativeInkEdges(gpu);
     nativeGlow(gpu);
     nativeUnderwater(gpu);
+    nativeInkBand(gpu);
     ct24Upload(gpu);
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
     // The pipelines BT2 draws with were compiled when the renderer started, each found in this build (the list matches the
@@ -426,6 +468,6 @@ int main() try {
     unsigned ahead=0,listed=0;
     if(std::sscanf(pipelines.c_str(),"Pipelines: %u of %u listed",&ahead,&listed)!=2 || listed==0 || ahead==0)
         throw std::runtime_error("The listed pipelines were not compiled ahead: "+pipelines);
-    std::cout<<"GPU GS draws the sprite and the strip as expected; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; a 24-bit upload keeps each word's top byte; HD textures load on their thread\n";
+    std::cout<<"GPU GS draws the sprite and the strip as expected; a second renderer on the compute queue takes the kept state and scans out the same picture; the native alpha fill and ink edges leave the same GS memory and the glow the same picture; the underwater pass draws the frame back from its own samples; the ink band is written per sample at 16x; a 24-bit upload keeps each word's top byte; HD textures load on their thread\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

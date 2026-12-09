@@ -16,6 +16,9 @@ constexpr std::array passes{
     // The ink outline's edges per sample: the game's at 1x, its thickness with smooth edges with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 2); on, the look the user chose on 2026-10-27.
     NativePass{"ink-edges",NativePass::On,inkEdgesDraw,inkEdges,inkEdgesPrepare},
+    // The outline's band written per sample from the thin edges of the outline "Fine", in place of the game's alpha
+    // clear and its whole-pixel copies (ink_band.cpp); on, with super-sampling.
+    NativePass{"ink-band",NativePass::On,inkBandDraw,inkBand,inkBandPrepare},
     // A super attack's glow and the blended layers between its quads, shaded once per game pixel with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3); on (the user's decision of 2026-10-27).
     NativePass{"glow",NativePass::On,glowDraw,glow,glowPrepare},

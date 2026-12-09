@@ -55,19 +55,20 @@ public:
         return pads;
     }
     // Sampling between fields (press_latch.h): from the first call on, a thread reads the connected XInput pads and
-    // `keys` (virtual-key codes) about every millisecond; takeSeen gives what was held at any moment since its last call,
-    // in gamepads()' order (the pads connected at its last call; each HID pad's own reader sees each report).
+    // `keys` (virtual-key codes) about every millisecond; takePressed gives the buttons and keys that went down at any
+    // moment since its last call, in gamepads()' order (the pads connected at its last call; each HID pad's own reader
+    // sees each report).
     void sampleBetweenFields(std::vector<std::uint8_t> keys) {
         {std::lock_guard lock(seen_mutex_);watched_keys_=std::move(keys);}
         if(!sampler_.joinable())sampler_=std::thread([this]{sample();});
     }
-    struct Seen {std::vector<std::uint32_t> pads;std::array<bool,256> keys{};};
-    Seen takeSeen() {
-        Seen out;
+    struct Pressed {std::vector<std::uint32_t> pads;std::array<bool,256> keys{};};
+    Pressed takePressed() {
+        Pressed out;
         std::lock_guard lock(seen_mutex_);
-        for(DWORD user=0;user<XUSER_MAX_COUNT;++user)if(xinput_slots_>>user&1) {out.pads.push_back(seen_pads_[user]);seen_pads_[user]=0;}
-        for(const auto& pad:hid_listed_)out.pads.push_back(pad.reader->takeSeen());
-        out.keys=seen_keys_;seen_keys_={};
+        for(DWORD user=0;user<XUSER_MAX_COUNT;++user)if(xinput_slots_>>user&1) {out.pads.push_back(pressed_pads_[user]);pressed_pads_[user]=0;}
+        for(const auto& pad:hid_listed_)out.pads.push_back(pad.reader->takePressed());
+        out.keys=pressed_keys_;pressed_keys_={};
         return out;
     }
     ~HostInput() {
@@ -111,8 +112,12 @@ private:
             }
             {
                 std::lock_guard lock(seen_mutex_);
-                for(DWORD user=0;user<XUSER_MAX_COUNT;++user)seen_pads_[user]|=pads[user];
-                for(const auto key:watched_keys_)if(keyDown(key))seen_keys_[key]=true;
+                for(DWORD user=0;user<XUSER_MAX_COUNT;++user) {pressed_pads_[user]|=pads[user]&~held_pads_[user];held_pads_[user]=pads[user];}
+                for(const auto key:watched_keys_) {
+                    const bool down=keyDown(key);
+                    if(down && !held_keys_[key])pressed_keys_[key]=true;
+                    held_keys_[key]=down;
+                }
             }
             if(timer) {LARGE_INTEGER due{};due.QuadPart=-10000;SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE);WaitForSingleObject(timer,20);}
             else Sleep(1);
@@ -120,7 +125,8 @@ private:
         if(timer)CloseHandle(timer);
     }
     std::atomic<unsigned> xinput_slots_{0}; // The XInput slots connected at gamepads()' last call.
-    std::mutex seen_mutex_;std::array<std::uint32_t,XUSER_MAX_COUNT> seen_pads_{};std::array<bool,256> seen_keys_{};
+    std::mutex seen_mutex_;
+    std::array<std::uint32_t,XUSER_MAX_COUNT> pressed_pads_{},held_pads_{};std::array<bool,256> pressed_keys_{},held_keys_{};
     std::vector<std::uint8_t> watched_keys_;
     std::atomic<bool> stop_sampling_{false};
     std::thread sampler_;

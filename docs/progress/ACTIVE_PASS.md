@@ -7,7 +7,12 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09, night, later):** fights keep their super-samples (image quality plan, step 9:
+**Last done (2026-12-09, late night):** the fine outline (hybrid rendering plan step 2: `ink-band` and
+`BT2_INK_OUTLINE`), the far fighters' doubled outline gone; every press counted (`press_latch.h`: the sampler counts
+presses, each shown two fields down after two fields up, port 2 too). Release v0.5 packed locally (tag not pushed,
+notes in `docs/guides/release/RELEASE_NOTES_v0.5.md`), not published: the user decides.
+
+**Before that (2026-12-09, night, later):** fights keep their super-samples (image quality plan, step 9:
 `parallel_gs_masked_samples.patch`; the beams, ki blasts and the whole scene at full detail; GPU 10.4 ms a frame
 against 9.7). 120 fps and 64-sample 4K measured against the budget and not built (high frame rate plan, image quality
 step 8): the user's decision. Next: the user's look; the effects' own textures by the texture upscaling plan.
@@ -71,8 +76,10 @@ is left for the user to delete (hard links to the disc image only).
 - **Frieza's red dome and Turles' face (2026-12-09):** their look with the painted palettes; if the dome still turns
   red, whether right after hits or also with no hit near (then another cause); F8 right after it saves the record of
   the last 20 seconds.
-- **Far fighters (2026-12-09):** a screenshot of a fighter far away with HD on, and whether PCSX2 with the same pack
-  looks sharper there.
+- **Far fighters and the outline (2026-12-09):** their look with the fine outline (`BT2_INK_OUTLINE=continuous` or
+  `game` for the earlier looks).
+- **Beam struggles and Dragon Rushes (2026-12-09):** whether mashing and the Dragon Rush buttons answer now.
+- **Release v0.5:** the notes and the package (`dist/`); publishing is their word.
 - **The record key (2026-12-09):** F8 right after a stutter or glitch saves `user\record-<date>-<time>.txt`.
 - **Edge smoothing (2026-12-09):** their look in play; whether to go above 16x for 4K (image quality plan step 8).
 - **Base Goku stretched as he kicked (2026-12-09):** seen once in a test window; not looked at.

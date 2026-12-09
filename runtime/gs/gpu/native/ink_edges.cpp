@@ -8,10 +8,15 @@
 // so the copies one and two game pixels up join into the original's band (shaders/ink_edges_resolve.comp). At 1x the
 // result is the renderer's exactly.
 #include "gs/gpu/native/native_pass.h"
+#include "gs/gpu/native/native_passes.h"
 #include "gs/gpu/native/shaders/ink_edges_resolve_spv.h"
 #include "gs/gpu/native/shaders/ink_edges_spv.h"
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace {
 using namespace ParallelGS;
@@ -21,7 +26,7 @@ constexpr std::uint32_t flagTextured=1,flagTcc=2,flagBlend=4,flagColclamp=8; // 
 
 struct Layer {std::uint32_t rect[4],state[4];std::int32_t offset[4];};
 struct Uniforms {std::uint32_t area[4],buffers[4],texture[4],memory[4];Layer layers[maxLayers];};
-struct ResolvePush {std::uint32_t origin[2],size[2],block,width,plane,samples,reference;};
+struct ResolvePush {std::uint32_t origin[2],size[2],block,width,plane,samples,reference,extend;};
 
 struct Rect {int x0,y0,x1,y1;};
 // One layer: consecutive sprites drawn with the same state, colour, texture and texel offset.
@@ -55,6 +60,18 @@ std::uint32_t blendFields(std::uint32_t mode,std::uint32_t fix) {
 // Its programs (also made when the passes start: gpu/pipeline_warmup.h).
 void inkEdgesPrepare(Vulkan::Device& device) {
     nativeComputeProgram(device,ink_edges_spv,2,0,1);nativeComputeProgram(device,ink_edges_resolve_spv,2,sizeof(ResolvePush));
+}
+
+InkOutline inkOutline() {
+    static const InkOutline outline=[] {
+        const char* setting=std::getenv("BT2_INK_OUTLINE");
+        const std::string_view text(setting?setting:"fine");
+        if(text=="fine")return InkOutline::Fine;
+        if(text=="continuous")return InkOutline::Continuous;
+        if(text=="game")return InkOutline::Game;
+        throw std::runtime_error("BT2_INK_OUTLINE: fine, continuous or game, not '"+std::string(text)+"'");
+    }();
+    return outline;
 }
 
 bool inkEdgesDraw(const RegisterState& registers) {
@@ -177,8 +194,14 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     uniforms.buffers[0]=frame.FBP*32u;uniforms.buffers[1]=frame.FBW;uniforms.buffers[2]=tex0.TBP0;uniforms.buffers[3]=tex0.TBW;
     uniforms.texture[0]=std::uint32_t(tex_w-1);uniforms.texture[1]=std::uint32_t(tex_h-1);uniforms.texture[2]=tex0.CBP;uniforms.texture[3]=count;
     uniforms.memory[0]=plane_words;uniforms.memory[1]=samples;uniforms.memory[2]=reference;
+    // Above 1x: Continuous and Fine also find edges up and down (shaders/ink_edges.comp); Fine compares the ids half a
+    // game pixel apart, a thin edge that the resolve does not extend down to the game pixel's edge, because ink-band
+    // puts it into the frame per sample in place of the game's copies.
+    const InkOutline outline=inkOutline();
+    const bool fine=outline==InkOutline::Fine && nativePassEnabled("ink-band");
+    uniforms.memory[3]=(outline!=InkOutline::Game?1u:0u)|(fine?2u:0u);
     const ResolvePush push{{std::uint32_t(area.x0),std::uint32_t(area.y0)},{width,height},frame.FBP*32u,frame.FBW,
-                           plane_words*2u,samples,reference};
+                           plane_words*2u,samples,reference,fine?0u:1u};
 
     auto* edges=nativeComputeProgram(context.device,ink_edges_spv,2,0,1);
     auto* resolve=nativeComputeProgram(context.device,ink_edges_resolve_spv,2,sizeof push); // As inkEdgesPrepare.

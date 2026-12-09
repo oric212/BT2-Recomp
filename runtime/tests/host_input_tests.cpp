@@ -19,17 +19,40 @@ unsigned bit(std::string_view name) {
 
 int main() {
     {
-        // Short presses kept (press_latch.h): a tap between two fields reaches the game for two fields; a press seen at
-        // one field only is given at the next too; a long press is passed as it is, its release not delayed.
-        PressLatch latch;
+        // Every press reaches the game (press_latch.h): each press shown two fields down at least, after two fields up
+        // at least, as the game's reads every other field need; a long press passed as it is, its release not delayed.
         constexpr std::uint16_t triangle=1u<<12,square=1u<<15;
-        check(latch.field(0,triangle)==triangle && latch.field(0,0)==triangle && latch.field(0,0)==0,"a tap between fields: two fields");
-        check(latch.field(triangle,triangle)==triangle && latch.field(0,triangle)==triangle && latch.field(0,0)==0,"a tap at one field: one more");
-        std::uint16_t out=0;
-        for(int n=0;n<5;++n)out=latch.field(square,square);
-        check(out==square && latch.field(0,square)==0,"a long press released at once");
-        check(latch.field(triangle,triangle)==triangle && latch.field(triangle,triangle)==triangle && latch.field(0,triangle)==0,"two fields held: no more");
-        check(latch.field(triangle|square,triangle|square)==(triangle|square) && latch.field(0,square)==(triangle|square),"each button on its own");
+        const auto run=[](PressLatch& latch,std::initializer_list<std::pair<std::uint16_t,std::uint16_t>> fields) {
+            std::vector<std::uint16_t> out;for(const auto& [now,pressed]:fields)out.push_back(latch.field(now,pressed));return out;
+        };
+        using V=std::vector<std::uint16_t>;
+        {PressLatch latch;check(run(latch,{{0,triangle},{0,0},{0,0}})==V{triangle,triangle,0},"a tap between fields: two fields");}
+        {PressLatch latch;check(run(latch,{{triangle,0},{0,0},{0,0}})==V{triangle,triangle,0},"a tap at one field: one more");}
+        {
+            PressLatch latch;
+            const auto out=run(latch,{{square,square},{square,0},{square,0},{square,0},{0,0},{0,0}});
+            check(out==V{square,square,square,square,0,0},"a long press released at once");
+        }
+        {
+            // Mashing: pressed, released and pressed again within the fields a press is shown. The second press waits
+            // until the button has been up two fields, so the game counts both.
+            PressLatch latch;
+            const auto out=run(latch,{{triangle,triangle},{0,0},{triangle,triangle},{0,0},{0,0},{0,0},{0,0},{0,0}});
+            check(out==V{triangle,triangle,0,0,triangle,triangle,0,0},"two quick presses: two presses with a release between");
+        }
+        {
+            // Released and pressed again between two fields, held at both: still two presses.
+            PressLatch latch;
+            const auto out=run(latch,{{triangle,triangle},{triangle,0},{triangle,triangle},{triangle,0},{triangle,0},{triangle,0},{0,0}});
+            check(out==V{triangle,triangle,0,0,triangle,triangle,0},"a press again between fields while held");
+        }
+        {
+            // Faster than the game can read: one press more is kept, the rest are dropped, so the presses never lag.
+            PressLatch latch;
+            const auto out=run(latch,{{0,triangle},{0,triangle},{0,triangle},{0,triangle},{0,0},{0,0},{0,0},{0,0},{0,0}});
+            check(out==V{triangle,triangle,0,0,triangle,triangle,0,0,0},"mashing too fast: no press falls behind");
+        }
+        {PressLatch latch;check(run(latch,{{triangle|square,triangle|square},{0,0}})==V{triangle|square,triangle|square},"each button on its own");}
     }
     const InputMapping mapping;
     const auto none=[](std::uint8_t){return false;};

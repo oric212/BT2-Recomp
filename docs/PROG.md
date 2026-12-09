@@ -68,6 +68,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: a smooth outline, and every button press counts.** The fighters' ink outline is now drawn per sample
+  instead of in game-pixel steps: thin and even, and the dark copies beside fighters far away are gone (0.2 ms more
+  GPU time a frame; 60 fps check mode exact). Presses are counted between fields and each one is shown to the game
+  down and then up long enough for its reads: before, mashing in a beam struggle or a Dragon Rush could merge two
+  presses into one. Unit-tested; waiting for the user's play.
+
 - **2026-12-09: fights keep their HD detail.** A depth-of-field pass the game runs every fight frame wrote only a
   few bits of each pixel, and paraLLEl-GS, counting it as opaque, drew it with one sample per game pixel: from then on
   the whole picture (fighters' edges, trees, ground, glows, beams, ki blasts) was back at the game's own resolution
