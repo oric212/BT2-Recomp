@@ -9,7 +9,8 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(len(problems(log)), 2)
 
     def test_clean_log(self):
-        log = 'Audio device: 2400 fields played\nHD textures: 0 files refused\nThe run ended without an error\n'
+        log = ('Audio device: 2400 fields played\nHD textures: 0 files refused\nThe run ended without an error\n'
+               '[INFO]: Found layer: VK_LAYER_LUNARG_crash_diagnostic.\n')
         self.assertEqual(problems(log), [])
 
     def test_case_ignored(self):

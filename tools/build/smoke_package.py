@@ -18,8 +18,9 @@ from pathlib import Path
 
 # Lines that mean the run went wrong (the crash handler, the stop reasons, a failed check at a boundary).
 BAD = ('error', 'crash', 'exception', 'access violation', 'stopped:', 'unsupported', 'fatal', 'assert')
-# Lines that name those words without a fault.
-FINE = ('0 errors', 'no error', 'without an error', 'errors: 0')
+# Lines that name those words without a fault (the Vulkan loader lists the PC's layers, such as LunarG's
+# crash_diagnostic one, by name).
+FINE = ('0 errors', 'no error', 'without an error', 'errors: 0', 'found layer:')
 
 
 def problems(log_text):
