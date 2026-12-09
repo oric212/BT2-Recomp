@@ -277,7 +277,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             const auto* x=older->walk();const auto* y=e->walk();
             auto pairing=x && y?pairVif1(*x,*y):std::nullopt;
             if(!pairing) {stream_.paired=false;stream_.why=x && y?Unpaired::TooManyEdits:Unpaired::Unwalkable;}
-            else if(cameraTurn(*pairing,older->words,e->words)<0.906f) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
+            else if(cameraTurn(*pairing,older->words,e->words)<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
             else {
                 std::size_t refused=0,words=0;
                 Vif1Refusals kinds;

@@ -151,6 +151,44 @@ window's messages were handled only there: the window stopped answering ("the wi
 music", the user's report during a measurement). The game's thread now keeps the window's title, layout and messages
 up to date for each predicted picture (`ViewerWindow::presentedElsewhere`).
 
+**Step 7 at 60 fps (designed 2026-12-09; the user plays at 60 fps and finds the buttons late there).** Without
+prediction, a 60 fps fight shows the in-between picture of frames K and K + 1 a field after flip K's picture and K + 1's
+own at its flip, about 101 ms from press to screen; Low input lag does not apply. With prediction both come a game
+frame (two fields) sooner:
+
+- **When and from what:** at the end of the field in which list K was sent, list K + 1 is predicted (as at 30 fps).
+  The in-between renderer's picture of K and K + 1 starts from the main renderer's GS memory and VIF1/VU1 as frame
+  K + 1 starts, at K's flip; nothing reaches the GS between that field's end and the flip (the prologue follows the
+  flip), so the state kept at the field's end serves both pictures.
+- **What is drawn, on the prediction's renderer:** first the in-between picture (the predicted prologue, then list K
+  blended with list K + 1 at a half, `vu/vif1_blend.h`, no picture across a camera cut), then the state taken again
+  and the predicted prologue and list K + 1 as they are. Both scanned out with the registers that will show K + 1.
+- **When shown:** the in-between picture at the moment predicted pictures are usually drawn after the field's start
+  (as at 30 fps), the predicted frame exactly a field after it (or, with no in-between picture, a field after that
+  moment). The flip's own picture is then not presented (Low input lag's rule, as at 30 fps).
+- **The in-between renderer is not made** in this mode: the GPU draws three pictures a fight frame (the game's, the
+  in-between, the predicted), as it draws two now plus the one prediction adds. Outside predicted stretches (menus, a
+  broken pattern) the pictures are Low input lag's at 30.
+- **Never waiting:** a prediction still being drawn at the next field's end is not waited for: that frame gets the
+  usual early picture (at 30 and 60 fps).
+- **Checked:** with `BT2_SIXTY_FPS=check` the in-between picture is blended all the way (t = 1) and must equal the
+  predicted one; the predicted ones equal the main renderer's (`BT2_PREDICTED_CHECK`). Measured: press to screen, the
+  cadence on the user's display (`BT2_LATENCY_LOG`), late fields, and the share of fight frames with both pictures.
+
+**Built the same day (`PredictedFrames` with `in_between`; on by default with 60 fps and Low input lag, the user's
+decision; `BT2_PREDICTED_FRAMES=0` turns it off).** Checked (CPU fight, 1,800 flips, windowed, no HD): with
+`BT2_SIXTY_FPS=check` every in-between picture equal to the predicted one (582 of 582; the others were too late under
+the check's readbacks), every predicted picture equal to the main renderer's (1,790 of 1,790). Press to screen at 60
+fps (`press_to_screen.py`, 40 presses, Low input lag): **75.7 ms** (p10 62.8, p90 90.2) against 111.1 without
+prediction. At the user's settings (fullscreen, 16x, HD, VRR; 3,000 flips): the gaps between pictures as before (1.1%
+off a field by over 1 ms against 1.0%), 22 late fight fields. **The user saw it jitter:** in-between and predicted
+pictures drawn past their limit were left out (25 and 20 in 1,500 flips; drawn about 27 ms after the field's start
+against a limit of 32), each holding a picture two fields. Now a late picture goes out as soon as drawn and the
+predicted one a field after it (the next frame's are drawn after them on the same thread): 0 and 3. Left: about one
+frame in 90 whose prediction cannot start because the last is still being drawn (10 to 17 in 1,500 flips; waiting up
+to 3 ms for it halved those but added half again to the game's late fields, so not done), and the GPU draws three
+pictures a fight frame (the main renderer's only for its state).
+
 ## Verification
 
 Each step: the gate (game state unchanged), step 1's numbers before and after, `BT2_FIELD_LOG` for hitches and loading, and the user's feel in play.

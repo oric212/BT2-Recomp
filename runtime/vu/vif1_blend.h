@@ -92,6 +92,7 @@ std::optional<std::vector<std::uint32_t>> blendVif1(std::span<const std::uint32_
 // The smallest cosine between a camera view axis of `older` and the same axis of `newer` over their
 // aligned camera blocks (1 when there is none, or when the lists do not pair): below cos 25 degrees the
 // camera cut.
+constexpr float vif1_camera_cut=0.906f; // cos 25 degrees: a cameraTurn below it is a cut (no in-between picture).
 float cameraTurn(const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer);
 float cameraTurn(std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,std::size_t max_edits=vif1_pair_max_edits);
 

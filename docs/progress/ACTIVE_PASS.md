@@ -7,7 +7,14 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09, evening):** the jerk at 60 fps on the user's display traced to the presenter's wait (a
+**Last done (2026-12-09, night):** responsiveness step 7 at 60 fps: with 60 fps and Low input lag the predicted
+frames' renderer draws the in-between picture and the predicted frame a game frame sooner (the in-between renderer is
+not made); on by default, `BT2_PREDICTED_FRAMES=0` off. Press to screen 75.7 ms against 111.1; checks exact. The
+user saw jitter in its first form (late pictures dropped, about one a second); late pictures are now shown as soon as
+drawn. Waiting for their look. Not done: true 4K (image quality plan step 8; 64 samples, a large paraLLEl-GS change;
+the user asked to do it now only if small).
+
+**Before that (2026-12-09, evening):** the jerk at 60 fps on the user's display traced to the presenter's wait (a
 condition variable woken up to a millisecond late; in-between pictures 0.5 to 1.2 ms late for 6.2% of a fight's
 frames) and fixed with a high resolution timer (1.7%). How to measure it: a fullscreen run at the user's settings with
 `BT2_LATENCY_LOG`, gaps between main and in-between pictures from the presents (the December history).
@@ -27,8 +34,7 @@ about 3,700 of 13,400), uploaded 0 of 11,490. Before that: responsiveness step 7
 (`BT2_PREDICTED_FRAMES=1`), and the game's thread on a core of its own ([responsiveness
 plan](../plans/ee/RESPONSIVENESS_PLAN.md)).
 
-**Next pass:** the user's look at Turles' face and Frieza's dome; their play with `BT2_PREDICTED_FRAMES=1` (60 fps
-off) before it becomes the default; then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order:
+**Next pass:** the user's look at Turles' face and Frieza's dome; their look at predicted 60 fps (default now); then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order:
 input lag, then the super-attack stutter at 60 fps (D8 in the [robustness and speed
 plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md): the game waits for in-between pictures over budget, three
 times per heavy stretch; first a scripted heavy stretch to measure with, then no waiting), then cheaper in-between

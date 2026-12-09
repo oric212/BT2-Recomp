@@ -683,7 +683,16 @@ int main(int argc, char** argv) {
                 runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr; // field_picture checks in_between.
                 in_between_started = false;in_between.reset();
             };
-            if (const char* sixty = std::getenv("BT2_SIXTY_FPS")) {
+            // 60 fps battles with Low input lag (below) predict their frames by default (BT2_PREDICTED_FRAMES=0 turns it off; the
+            // user's decision, 2026-12-09): the in-between pictures are drawn by the predicted frames' renderer, a game frame
+            // sooner, and the in-between renderer is not made (docs/plans/ee/RESPONSIVENESS_PLAN.md, step 7 at 60 fps).
+            // "check" blends all the way there too.
+            const auto env_is = [](const char* name, std::string_view value) {const char* v = std::getenv(name);return v && std::string_view(v) == value;};
+            const char* sixty_setting = std::getenv("BT2_SIXTY_FPS");
+            const bool sixty_predicted = sixty_setting && std::string_view(sixty_setting) != "replay" && viewer_mode && !std::getenv("BT2_VIEWER_GDI")
+                                         && !env_is("BT2_PREDICTED_FRAMES", "0") && env_is("BT2_LOW_INPUT_LAG", "1") && pacer
+                                         && !std::getenv("BT2_PICTURE_AT_DEADLINE") && !std::getenv("BT2_NET");
+            if (const char* sixty = sixty_predicted ? nullptr : sixty_setting) {
                 if (std::getenv("BT2_VIF1_DUMP") || std::getenv("BT2_VIF1_REPLACE")) throw std::runtime_error("BT2_SIXTY_FPS excludes BT2_VIF1_DUMP and BT2_VIF1_REPLACE");
                 in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling,
                                                                std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
@@ -762,7 +771,7 @@ int main(int argc, char** argv) {
                 viewer.setPresenter(&gpu_mirror.windowPresenter());
                 if (player) player->picture_source = [] { return gpu_mirror.readback(); };
             }
-            // BT2_PREDICTED_FRAMES=1 (with Low input lag, without 60 fps battles; gs/gpu/predicted_frames.h): at the end of a
+            // BT2_PREDICTED_FRAMES=1 (with Low input lag; by default with 60 fps battles; gs/gpu/predicted_frames.h): at the end of a
             // fight frame's kick field the next frame's list is complete (host/list_prediction.h); its picture is drawn from
             // it by a second renderer and shown then, a game frame sooner, and checked when the game sends the list.
             static std::unique_ptr<PredictedFrames> predicted;
@@ -837,10 +846,11 @@ int main(int argc, char** argv) {
                                                 << low_lag::early.shown_at_flip << " at their flip." << std::endl;}
                 } low_lag_summary;
                 std::cerr << "Low input lag: on" << std::endl;
-                if (!in_between && viewer.gpuPresented() && std::getenv("BT2_PREDICTED_FRAMES") && std::string_view(std::getenv("BT2_PREDICTED_FRAMES")) == "1") {
+                if (!in_between && viewer.gpuPresented() && (sixty_predicted || env_is("BT2_PREDICTED_FRAMES", "1"))) {
                     if (runtime.gs_sink.on_input || runtime.on_vif1_list) throw std::runtime_error("BT2_PREDICTED_FRAMES: the GS input is already recorded");
                     predicted = std::make_unique<PredictedFrames>(gpu_mirror, super_sampling,
-                                                                  std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr);
+                                                                  std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
+                                                                  sixty_predicted, env_is("BT2_SIXTY_FPS", "check") ? 1.0f : 0.5f);
                     predicted->keep_pictures = std::getenv("BT2_PREDICTED_CHECK") != nullptr;
                     runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) {predicted->gsInput(data, runtime.vif1_running);};
                     // The field a kick comes in ends with vblank_deliveries one higher (the field's end is counted first).
@@ -850,7 +860,7 @@ int main(int argc, char** argv) {
                         list_prediction.kicked(runtime.vblank_deliveries + 1, start, end_tag);
                     };
                     if (const char* folder = std::getenv("BT2_PREDICTED_CHECK")) predicted_check.folder = folder;
-                    std::cerr << "Predicted fight frames: on" << std::endl;
+                    std::cerr << "Predicted fight frames: on" << (sixty_predicted ? ", with their in-between pictures (60 fps battles)" : "") << std::endl;
                 }
             }
             // GPU-only: VRAM lives in the renderer, which also answers local->host transfers.
