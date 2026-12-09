@@ -8,10 +8,10 @@ void GpuGsMirror::attach(GsCommandSink& cpu,unsigned super_sampling) {
     startThread(cpu,0);
 }
 
-void GpuGsMirror::attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling) {
+void GpuGsMirror::attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling,unsigned thread_index) {
     primary.drain();
     gpu_.initShared(primary.gpu_,super_sampling);
-    startThread(cpu,1);
+    startThread(cpu,thread_index);
     primary_=&primary;primary.followers_.push_back(this);
 }
 
@@ -40,7 +40,7 @@ void GpuGsMirror::startThread(GsCommandSink& cpu,unsigned thread_index) {
         if(transfer && named_.texture_names)named_.transfer(data);else gpu_.transfer(data);
     },[thread_index]{
         GpuGsBackend::registerRenderThread(thread_index);
-        if(thread_index!=0)giveWayToTheGame(); // A second renderer's (the in-between pictures): optional work.
+        if(thread_index==1)giveWayToTheGame(); // The in-between pictures' renderer: optional work (a predicted frame is not).
     });
     cpu.on_accepted=[this](std::span<const std::uint8_t> data){thread_->push(data,false);};
     cpu.on_accepted_transfer=[this](std::span<const std::uint8_t> data){thread_->push(data,true);};

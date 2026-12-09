@@ -30,10 +30,10 @@
 class GpuGsMirror {
 public:
     void attach(GsCommandSink& cpu,unsigned super_sampling=1);
-    // A second renderer on `primary`'s device fed by `cpu` (the in-between pictures of 60 fps battles). Its
-    // GS thread has thread index 1, and so must the one thread that makes its other calls
-    // (GpuGsBackend::registerRenderThread).
-    void attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling=1);
+    // A second renderer on `primary`'s device fed by `cpu` (the in-between pictures of 60 fps battles, index 1; the
+    // predicted fight frames, gs/gpu/predicted_frames.h, index 4). Its GS thread has thread index `thread_index`, and
+    // so must the one thread that makes its other calls (GpuGsBackend::registerRenderThread).
+    void attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling=1,unsigned thread_index=1);
     // The texture names follow the renderer's input (BT2_TEXTURE_NAMES, HD textures). Before the first transfer.
     void nameTextures(GsTextureNames& names);
     void shareHdTextures(const GpuGsMirror& primary,GsTextureNames& names,bool late_palettes) {drain();gpu_.shareHdTextures(primary.gpu_,names,late_palettes);named_.texture_names=&names;}
@@ -47,6 +47,7 @@ public:
     void showHeld(const GpuGsMirror* source,int slot) {gpu_.showHeld(source?&source->gpu_:nullptr,slot);}
     // From `source`'s thread, without pausing this renderer: GpuGsBackend::presentPictureOf.
     bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after) {return gpu_.presentPictureOf(source.gpu_,after);}
+    bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at) {return gpu_.presentPictureAt(source.gpu_,at);}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     void flip() {const auto hold=use();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();whileFollowersPaused([this]{gpu_.changeFrame();});}
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}

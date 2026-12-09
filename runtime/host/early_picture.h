@@ -43,6 +43,10 @@ public:
         pending_=true;predicted_=history_[1];input_at_show_=gs_input;
         return predicted_;
     }
+    // After fieldEnded returned registers: those of the flip after the next one (the last flip's, as the display
+    // alternates), which will show the picture drawn after the next flip (a predicted fight frame,
+    // gs/gpu/predicted_frames.h).
+    const Registers& afterNext() const {return history_[2];}
     // The early picture could not be shown after all (no scanout): the next flip presents its own.
     void cancel() {pending_=false;}
 

@@ -211,6 +211,18 @@ equal with and without HD, 106,85,130 against 108,83,128), so it depends on timi
   entries); first a diagnostic that logs, per load, whether the copy's frame drew the block the same way, to measure
   how often a fighter is named by a stale copy.
 
+### Turles' face without its lines for a moment (the user, 2026-12-09)
+
+The user, watching the demo fight (Piccolo against Turles) at their settings: around flip 1,200 Turles' face "became
+smooth", like Burter's and Frieza's faults. Not the predicted pictures (2,246 of 2,246 equal to the main renderer's in
+that run). The face's lines are a texture of their own drawn over the head with a palette (`35d9304c5d99cf49`, eyes
+open; `a28015898dc0de91`, eyes closed): the pack holds each with its lines and blank (palette `a1957bacb2220029`, the
+lines hidden). The game shows one and hides the other by swapping their palettes. `BT2_HD_VARIANT_LOG` over 55 s: the
+blank variant chosen 2 to 3 times for each while the game's texture had no lines (spread 0.0 to 0.4) and the lined one
+when it had (37). A swap shown with a copy taken before it draws the blank variant over a visible face: the same
+cause as the red dome above (a palette named from a copy one to three frames old). **The fix is the one the dome
+needs, for every drawn palette:** name it from what it holds at the CLUT load.
+
 ### Fighters blurry from far away (the user, 2026-12-09)
 
 The user: character models look bad from afar; asked whether the BT3 projects fix it. Not in the references: neither

@@ -7,15 +7,21 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09):** Burter's HD lines (the lit variants' detail compared as a ratio; `BT2_HD_VARIANT_LOG`);
-Full Power Frieza's red dome traced to drawn palettes named from a copy older than a hit's flash (a fix by draw colours
-tried and reverted; next steps in the [HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)); the far-fighter
-blur looked into (no fix in the BT3 references); the in-between pictures measured; PROG.md, this handoff and the
-implementation plan rewritten. Gate: passed (31/31, battle hash `aeff76be1011da3b`).
+**Last done (2026-12-09):** responsiveness step 7 built at 30 fps, opt-in (`BT2_PREDICTED_FRAMES=1` with Low input
+lag; `host/list_prediction.h`, `gs/gpu/predicted_frames.*`): every predicted picture equal to the main renderer's
+(`BT2_PREDICTED_CHECK`). The late fields it brought (the user's played fight: 128, 21 by a whole field) were the
+game's busiest fields slowed by the renderers' threads on its core: the game's thread now has a core of its own in
+every paced run (`reserveCoreForTheGame`, `host/thread_priority.h`; `BT2_GAME_CORE=off`): 7 late fight fields without
+prediction, 11 with it (were 33 to 87 and 303 to 456); press to screen 75.7 ms with prediction against 108.4. The
+window no longer stops answering during predicted fights (`ViewerWindow::presentedElsewhere`). The user's report of
+Turles' face losing its lines traced to the same cause as Frieza's red dome (below). Results in the
+[responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md).
 
-**Next pass: [responsiveness](../plans/ee/RESPONSIVENESS_PLAN.md) step 7**, a fight frame's picture drawn from its
-finished lists a frame sooner, on the second renderer, checked at the kick. Its design is in the plan ("Step 7
-checked"). Measure before and after with `press_to_screen.py` (104 ms with Low input lag, 111 ms at 60 fps).
+**Next pass: drawn palettes named from what they hold when drawn** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md),
+"Full Power Frieza's head dome" and "Turles' face"), a general fix for every fighter (the user: "make a general fix
+and not targeted only at Turles so the bug won't return"). The demo fight (`BT2_START_BATTLE` as in
+`press_to_screen.py`: Piccolo against Turles) shows Turles' face; `BT2_HD_VARIANT_LOG` records each lit variant
+choice. Then the user's play with `BT2_PREDICTED_FRAMES=1` (60 fps off) before it becomes the default.
 
 **Useful ids:** fighters Goku 0, Frieza 27 (first form), 28, 29, 30 (final), 31 (Full Power), 32 (Mecha); Burter 24,
 Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at night (with houses), 0 the Wasteland.

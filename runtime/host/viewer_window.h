@@ -69,6 +69,16 @@ public:
         if(covered_)showOnGpu(&cover_,cover_.width,cover_.height);else showOnGpu(nullptr,width,height);
         pump();
     }
+    // A picture of the renderer presented from another thread (a predicted fight frame, gs/gpu/predicted_frames.h): the
+    // window's title, its layout and status line for that picture, and its messages, as presentRenderer does for its own.
+    void presentedElsewhere(unsigned width,unsigned height,unsigned flip) {
+        if(closed_)return;
+        if(!presenter_)throw std::runtime_error("Viewer: the renderer's picture needs a GPU presenter");
+        if(!hwnd_)create();
+        setTitle("BT2 Recomp - frame "+std::to_string(flip));
+        if(!covered_)showOnGpu(nullptr,width,height,true);
+        pump();
+    }
     // Fast forward or fast loading (WindowPresenter::freeRun).
     void setFreeRun(bool free_run) {if(presenter_)presenter_->freeRun(free_run);}
     void setPresenter(WindowPresenter* presenter) {presenter_=presenter;}
@@ -174,15 +184,16 @@ private:
         }
         return {int(client_width-w)/2,int(client_height-h)/2,w,h};
     }
-    void showOnGpu(const DisplayFrame* frame,unsigned width,unsigned height) {
+    void showOnGpu(const DisplayFrame* frame,unsigned width,unsigned height,bool layout_only=false) {
         RECT client;GetClientRect(hwnd_,&client);
         if(client.right<=0 || client.bottom<=0 || !width || !height)return; // Minimized.
         const auto at=placement(client.right,client.bottom,width,height);
         if(status_!=status_drawn_) {status_drawn_=status_;status_image_=drawStatus(status_);}
         // Whole multiples keep pixels as blocks; any other stretch (widescreen, scaling off) is filtered.
         const bool smooth=at.width%int(width) || at.height%int(height);
-        presenter_->show(hwnd_,frame,at,unsigned(client.right),unsigned(client.bottom),smooth,status_image_,
-            {at.x+6,at.y+4,int(status_image_.width),int(status_image_.height)});
+        const WindowPresenter::Rect status_at{at.x+6,at.y+4,int(status_image_.width),int(status_image_.height)};
+        if(layout_only)presenter_->layout(hwnd_,at,unsigned(client.right),unsigned(client.bottom),smooth,status_image_,status_at);
+        else presenter_->show(hwnd_,frame,at,unsigned(client.right),unsigned(client.bottom),smooth,status_image_,status_at);
     }
     // The status text as the GDI path draws it (yellow on black), as a picture.
     static DisplayFrame drawStatus(const std::string& text) {

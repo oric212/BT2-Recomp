@@ -3,12 +3,14 @@
 #include <stdexcept>
 #include <string>
 
-DmaChain walkDmaSourceChain(std::span<const std::uint8_t> ram,std::uint32_t tadr,const char* channel) {
+DmaChain walkDmaSourceChain(std::span<const std::uint8_t> ram,std::uint32_t tadr,const char* channel,std::uint32_t end_at) {
     auto fail=[&](const char* what){throw std::runtime_error(std::string(channel)+what);};
+    static constexpr std::uint8_t nops[8]{};
     DmaChain chain;std::uint32_t tag=tadr;
     std::uint32_t returns[2];unsigned depth=0; // The channel's two address stack registers (ASR0, ASR1).
     for(unsigned n=0;;++n) {
         if(n>=65536 || tag%16 || tag>=ram.size()-16)fail(" DMA chain outside RAM");
+        if(tag==end_at) {chain.segments.push_back({tag,nops,{}});chain.next_tadr=tag+16;return chain;}
         std::uint64_t lo;std::memcpy(&lo,ram.data()+tag,8);
         const std::uint32_t qwc=std::uint32_t(lo&0xFFFF),id=std::uint32_t((lo>>28)&7),addr=std::uint32_t((lo>>32)&0x7FFFFFF0);
         if(lo&0x80000000)fail(" DMA tag IRQ is not modelled");
@@ -29,5 +31,15 @@ DmaChain walkDmaSourceChain(std::span<const std::uint8_t> ram,std::uint32_t tadr
             tag=returns[--depth];continue;
         }
         tag=id==1?tag+16+qwc*16:id==2?addr:tag+16; // CNT: after the data; NEXT: ADDR; REF/REFS: next qword.
+    }
+}
+
+void chainWords(const DmaChain& chain,std::vector<std::uint32_t>& words,std::vector<std::pair<std::size_t,std::uint32_t>>* tags) {
+    const auto append=[&](const std::uint8_t* bytes,std::size_t count) {
+        const auto* from=reinterpret_cast<const std::uint32_t*>(bytes);words.insert(words.end(),from,from+count);
+    };
+    for(const auto& c:chain.segments) {
+        if(tags)tags->emplace_back(words.size(),c.tag);
+        append(c.tag_words,2);append(c.data.data(),c.data.size()/4);
     }
 }

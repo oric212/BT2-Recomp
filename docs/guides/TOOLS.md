@@ -758,6 +758,15 @@ Cache).
   at the end of that flip's field, instead of at the next flip (`host/early_picture.h`, responsiveness plan step 6).
   The end of the run prints how many pictures went out early. It is not used in fast forward, online, with
   `BT2_PICTURE_AT_DEADLINE`, or in 60 fps fights.
+- **`BT2_GAME_CORE=off`** leaves the game's thread where Windows puts it. By default a paced run (window or sound) on
+  a processor with 6 cores or more gives the game's thread the last core and keeps the port's other threads off it
+  (`host/thread_priority.h`; the run's messages name the core); compare with it off when timing a change.
+- **`BT2_PREDICTED_FRAMES=1`** (with Low input lag, without 60 fps) draws each fight frame's picture from its list a
+  game frame before the game sends it, on a second renderer, and checks it when the list is sent
+  (`gs/gpu/predicted_frames.h`, `host/list_prediction.h`, responsiveness plan step 7). The end of the run prints how
+  many were predicted, sent as predicted, shown and drawn too late. **`BT2_PREDICTED_CHECK=<absolute folder>`** also
+  reads each predicted picture back and compares it with the main renderer's picture at its flip, writing the first
+  differing pairs to the folder.
 - **`BT2_PICTURE_AT_DEADLINE=1`** shows every picture at its field's deadline instead of ahead of it
   (`FramePacer::waitToShow`).
 - **`BT2_VARIABLE_REFRESH=1`** (the setting "Variable refresh rate") shows each picture at once, with tearing allowed,

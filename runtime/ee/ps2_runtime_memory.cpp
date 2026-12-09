@@ -87,13 +87,7 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     const auto chain=walkDmaSourceChain(std::span<const std::uint8_t>(memory_.data(),ram_size),v.tadr,"VIF1");
     // The list's words and the first word index and address of each tag; the buffers are kept between lists.
     auto& words=vif1_list_words_;auto& tags=vif1_list_tags_;words.clear();tags.clear();
-    const auto append=[&](const std::uint8_t* bytes,std::size_t count) {
-        const auto* from=reinterpret_cast<const std::uint32_t*>(bytes);words.insert(words.end(),from,from+count);
-    };
-    for(const auto& c:chain.segments) {
-        tags.emplace_back(words.size(),c.tag);
-        append(c.tag_words,2);append(c.data.data(),c.data.size()/4);
-    }
+    chainWords(chain,words,&tags);
     auto blocked=[&](std::uint32_t code,std::uint32_t tag) {
         v.blocked_code=code;v.blocked_tag=tag;v.blocked_tadr=v.tadr;++v.unsupported;
         throw UnsupportedGuestMemory(0x10009000,4); // Checked boundary at the channel start.
@@ -101,6 +95,7 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     const auto codes=vif1.codes,directs=vif1.directs;const auto direct_qwords=vif1.direct_qwords;
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs),of_vu1(frame_profile.vu1_gs);gs_sink.transfer(data);};
     if(on_vif1_transfer)on_vif1_transfer(words);
+    if(on_vif1_list)on_vif1_list(v.tadr,chain.segments.back().tag,words);
     const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words):std::span<const std::uint32_t>(words);
     try {FrameProfile::Scope timed(frame_profile.vif1);vif1.check(list);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(list,to_gs,to_gs);}
     catch(const Vif1Unsupported& u) {

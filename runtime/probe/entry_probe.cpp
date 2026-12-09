@@ -1,6 +1,7 @@
 #ifdef BT2_GPU_GS
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/in_between_frames.h"
+#include "gs/gpu/predicted_frames.h"
 #endif
 #ifdef _WIN32
 #include "host/viewer_window.h"
@@ -16,6 +17,7 @@
 #include "host/drop_log.h"
 #include "host/flight_recorder.h"
 #include "host/early_picture.h"
+#include "host/list_prediction.h"
 #include "host/frame_pacer.h"
 #include "host/host_input.h"
 #include "host/input_mapping.h"
@@ -23,9 +25,11 @@
 #include "host/player_session.h"
 #include "host/power_throttling.h"
 #include "host/sample_profiler.h"
+#include "host/thread_priority.h"
 #include "host/wav_writer.h"
 #include "vu/vu1_program.h"
 #include "ee/ee_runtime.h"
+#include "ee/dma_chain.h"
 #include "ee/game_patches.h"
 #include "ee/guest_image.h"
 #include "ee/struggle_buttons.h"
@@ -95,6 +99,7 @@ namespace low_lag {
 std::function<void()> field_picture; // Called at each field's end, after sixty_fps::field_picture, before the deadline.
 EarlyPicture early;
 std::chrono::steady_clock::time_point shown_at{}; // When the last early picture was handed to the window.
+std::pair<unsigned, unsigned> picture_size{}; // The size of the last flip's picture (a predicted one's, which another thread presents).
 }
 
 // A 60 fps fight frame's in-between picture: to the drop log and the flight recorder.
@@ -214,7 +219,11 @@ int main(int argc, char** argv) {
         }
         // BT2_MASTER_VOLUME=<percent> (tool runs): the mix's volume, as the setting (0: the device paces the run in silence).
         if (const char* volume = std::getenv("BT2_MASTER_VOLUME")) runtime.audio_mixer.master_percent = static_cast<unsigned>(std::stoul(volume));
-        if (viewer_mode || speaker.device) pacer = std::make_unique<FramePacer>();
+        if (viewer_mode || speaker.device) {
+            pacer = std::make_unique<FramePacer>();
+            // A paced run: the game's busiest fields must not share a core with the renderers (host/thread_priority.h).
+            if (const auto reserved = reserveCoreForTheGame(); !reserved.empty()) std::cerr << "Game thread: " << reserved << '.' << std::endl;
+        }
         // The frame-drop log (host/drop_log.h): every paced field's lateness with what it was doing, summed up at the
         // run's end in its messages (a player's user/last-run.log).
         static struct DropSummary {
@@ -753,12 +762,60 @@ int main(int argc, char** argv) {
                 viewer.setPresenter(&gpu_mirror.windowPresenter());
                 if (player) player->picture_source = [] { return gpu_mirror.readback(); };
             }
+            // BT2_PREDICTED_FRAMES=1 (with Low input lag, without 60 fps battles; gs/gpu/predicted_frames.h): at the end of a
+            // fight frame's kick field the next frame's list is complete (host/list_prediction.h); its picture is drawn from
+            // it by a second renderer and shown then, a game frame sooner, and checked when the game sends the list.
+            static std::unique_ptr<PredictedFrames> predicted;
+            static ListPrediction list_prediction;
+            // BT2_PREDICTED_CHECK=<absolute folder> (a check): each picture predicted, read back when drawn, compared with
+            // the main renderer's picture at the flip that shows it, when the game sent what was predicted; the first
+            // differing pairs are written to the folder.
+            static struct PredictedCheck {
+                std::string folder;std::map<unsigned, DisplayFrame> pictures;unsigned pending = 0, same = 0, different = 0, saved = 0;
+                ~PredictedCheck() {if (!folder.empty()) std::cerr << std::dec << "Predicted fight frames check: " << same << " pictures equal to the main renderer's, " << different << " not." << std::endl;}
+            } predicted_check;
             // BT2_LOW_INPUT_LAG=1 (the setting "Low input lag"; host/early_picture.h): at the end of a field that flipped,
             // the next picture (drawn by then) goes out, at the moment such pictures are usually ready, before the field's
             // deadline is waited for. Not with BT2_PICTURE_AT_DEADLINE or in an online session.
             if (viewer_mode && pacer && std::getenv("BT2_LOW_INPUT_LAG") && std::string_view(std::getenv("BT2_LOW_INPUT_LAG")) == "1"
                 && !std::getenv("BT2_PICTURE_AT_DEADLINE") && !std::getenv("BT2_NET")) {
+                static const auto stop_predicted = [&runtime](const std::exception& e) {
+                    std::cerr << "Predicted fight frames stopped at flip " << runtime.gs_display_flips << ": " << e.what() << std::endl;
+                    runtime.gs_sink.on_input = nullptr;runtime.on_vif1_list = nullptr;predicted.reset();
+                };
+                // Draws and shows the next fight frame's picture: whether it went out (otherwise the early picture goes out).
+                // Starts the next fight frame's picture, which its renderer's thread presents when drawn (gs/gpu/predicted_frames.h):
+                // whether it started (otherwise the early picture goes out).
+                static const auto show_predicted = [&runtime](const ListPrediction::List& list, unsigned field) {
+                    static std::vector<std::uint32_t> words;
+                    words.clear();
+                    try {
+                        chainWords(walkDmaSourceChain(std::span<const std::uint8_t>(runtime.memory().data(), EeRuntime::ram_size), list.start,
+                                                      "VIF1 (predicted)", list.end_tag), words);
+                    } catch (const std::runtime_error&) {list_prediction.broken();return false;} // Not a whole list there.
+                    try {
+                        gpu_mirror.keepState(0); // Its work was submitted: the GS memory now, for the second renderer.
+                        // Drawn as the main renderer finishes the frame before (they share the GPU), usually a little past this
+                        // field's deadline; shown if drawn within most of the next field (a fight frame's second).
+                        if (!predicted->start(words, runtime.vif1, 0, low_lag::early.afterNext(), runtime.gs_crt_request[1], field, runtime.vif1.codes,
+                                              pacer->deadline() - pacer->period(), pacer->period() * 19 / 10))
+                            return false; // Its prologue is not known yet.
+                        if (!predicted_check.folder.empty()) {predicted_check.pictures[field] = predicted->takePicture();predicted_check.pending = field;}
+                    } catch (const std::exception& e) {stop_predicted(e);return false;}
+                    low_lag::shown_at = std::chrono::steady_clock::now();
+                    if (player) player->shown();
+                    // The window's messages, title and layout, which a picture handed over here would take care of.
+                    viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, field);
+                    return true;
+                };
                 low_lag::field_picture = [&runtime] {
+                    // The pattern needs the write pointer at every kick field's end, before anything else is decided.
+                    std::optional<ListPrediction::List> list;
+                    if (predicted) {
+                        std::uint32_t pointer;std::memcpy(&pointer, runtime.memory().data() + ListPrediction::end_pointer, 4);
+                        if (list_prediction.kickIn(runtime.vblank_deliveries)) predicted->kickFieldEnded();
+                        list = list_prediction.fieldEnded(runtime.vblank_deliveries, pointer);
+                    }
                     const auto registers = low_lag::early.fieldEnded(runtime.gs_sink.transfers);
                     if (!registers) return;
                     if (pacer->freeRun() || !viewer.gpuPresented()) {low_lag::early.cancel();return;}
@@ -767,6 +824,7 @@ int main(int argc, char** argv) {
                     // scanout over work not yet submitted spoiled later pictures where the light depth of field rewrites the
                     // frame's alpha (a green outline around a fighter in Frieza's Death Ball; the user, 2026-11-11).
                     gpu_mirror.submit();
+                    if (list && predicted && show_predicted(*list, next + 1)) return;
                     const auto [width, height] = gpu_mirror.vsync(*registers, runtime.gs_crt_request[1], next);
                     if (!width) {low_lag::early.cancel();return;}
                     pacer->waitToShow();
@@ -779,6 +837,21 @@ int main(int argc, char** argv) {
                                                 << low_lag::early.shown_at_flip << " at their flip." << std::endl;}
                 } low_lag_summary;
                 std::cerr << "Low input lag: on" << std::endl;
+                if (!in_between && viewer.gpuPresented() && std::getenv("BT2_PREDICTED_FRAMES") && std::string_view(std::getenv("BT2_PREDICTED_FRAMES")) == "1") {
+                    if (runtime.gs_sink.on_input || runtime.on_vif1_list) throw std::runtime_error("BT2_PREDICTED_FRAMES: the GS input is already recorded");
+                    predicted = std::make_unique<PredictedFrames>(gpu_mirror, super_sampling,
+                                                                  std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr);
+                    predicted->keep_pictures = std::getenv("BT2_PREDICTED_CHECK") != nullptr;
+                    runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) {predicted->gsInput(data, runtime.vif1_running);};
+                    // The field a kick comes in ends with vblank_deliveries one higher (the field's end is counted first).
+                    runtime.on_vif1_list = [&runtime](std::uint32_t start, std::uint32_t end_tag, std::span<const std::uint32_t> words) {
+                        const bool checked = predicted->pending();
+                        if (!predicted->kicked(words, runtime.vif1.codes) && checked) {list_prediction.broken();predicted_check.pictures.erase(predicted_check.pending);}
+                        list_prediction.kicked(runtime.vblank_deliveries + 1, start, end_tag);
+                    };
+                    if (const char* folder = std::getenv("BT2_PREDICTED_CHECK")) predicted_check.folder = folder;
+                    std::cerr << "Predicted fight frames: on" << std::endl;
+                }
             }
             // GPU-only: VRAM lives in the renderer, which also answers local->host transfers.
             runtime.gs_download_source = [](std::span<std::uint8_t> out) { gpu_mirror.readFifo(out); };
@@ -872,6 +945,7 @@ int main(int argc, char** argv) {
                     const bool quad = quad_always || viewer.fittedHeight() > 2 * 448;
                     gpu_mirror.setQuadResolution(quad);
                     if (in_between) in_between->renderer().setQuadResolution(quad);
+                    if (predicted) predicted->renderer().setQuadResolution(quad);
                 }
                 const auto snapshot = snapshots.find(flip);
                 // In fast forward a picture is read back and shown only once per field period of the clock.
@@ -890,8 +964,19 @@ int main(int argc, char** argv) {
                 const bool on_gpu = viewer.gpuPresented();
                 DisplayFrame frame;unsigned width = 0, height = 0;
                 if (on_gpu) std::tie(width, height) = gpu_mirror.vsync(runtime.gs_privileged, runtime.gs_crt_request[1], flip);
+                if (width) low_lag::picture_size = {width, height};
                 else {frame = gpu_mirror.scanout(runtime.gs_privileged, runtime.gs_crt_request[1], flip);width = frame.width;height = frame.height;}
                 const auto t1 = Clock::now();
+                if (const auto at = predicted_check.pictures.find(flip); at != predicted_check.pictures.end()) {
+                    const auto main = on_gpu ? gpu_mirror.readback() : frame;
+                    const bool same = main.width == at->second.width && main.height == at->second.height && main.bgra == at->second.bgra;
+                    ++(same ? predicted_check.same : predicted_check.different);
+                    if (!same && predicted_check.saved < 3) {
+                        const auto prefix = predicted_check.folder + "/flip-" + std::to_string(flip);
+                        writePpm(prefix + "-main.ppm", main);writePpm(prefix + "-predicted.ppm", at->second);++predicted_check.saved;
+                    }
+                    predicted_check.pictures.erase(at);
+                }
                 if (snapshot != snapshots.end()) {
                     // The field is what a pad script counts in; flips are what snapshots count in.
                     writePpm(snapshot->second, on_gpu ? gpu_mirror.readback() : frame);

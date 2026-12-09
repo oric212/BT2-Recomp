@@ -40,11 +40,14 @@ public:
     // Hands the picture over to the thread; rethrows a failure of the thread's.
     void show(void* window,const DisplayFrame* frame,Rect at,unsigned client_width,unsigned client_height,bool smooth,
               const DisplayFrame& status,Rect status_at) override;
+    void layout(void* window,Rect at,unsigned client_width,unsigned client_height,bool smooth,const DisplayFrame& status,Rect status_at) override;
     void presentAt(std::chrono::steady_clock::time_point at) override {std::lock_guard guard(lock_);next_at_=at;}
     void freeRun(bool free_run) override {std::lock_guard guard(lock_);free_run_=free_run;}
     // From any thread: `picture` shown with the window's layout as last shown, `after` the picture before it was
     // presented. False before any picture was shown (no layout yet).
     bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after);
+    // The same, presented at `at` (or when its copy is done, if later; with the time a copy usually takes).
+    bool showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at);
     bool showAgain(const DisplayFrame& status) override;
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:

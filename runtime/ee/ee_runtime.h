@@ -555,6 +555,9 @@ public:
     // Each VIF1 transfer's words before it runs (diagnostics): a copy, never guest memory; a change to it
     // changes only what VU1 and the GS receive.
     std::function<void(std::span<std::uint32_t>)> on_vif1_transfer;
+    // Each display list (a VIF1 chain) before it runs: where it starts, its last tag's address and its words (the predicted
+    // fight frames, gs/gpu/predicted_frames.h); never changes guest state.
+    std::function<void(std::uint32_t start,std::uint32_t end_tag,std::span<const std::uint32_t> words)> on_vif1_list;
     // Each VIF1 transfer's words before it runs, taken whole (60 fps recording): the hook may swap the vector for
     // a spare buffer and returns where the same words now lie; the transfer runs from there.
     std::function<std::span<const std::uint32_t>(std::vector<std::uint32_t>&)> take_vif1_transfer;

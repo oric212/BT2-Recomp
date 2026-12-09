@@ -123,6 +123,7 @@ and draws nothing. Its GS memory layout functions are the reference for the text
 
 - `gpu_gs_backend.*`: the paraLLEl-GS backend.
 - `gpu_gs_mirror.*`: hands each renderer its GS data on a GS thread of its own.
+- `predicted_frames.*`: a fight frame's picture drawn from its finished list a game frame sooner, by a second renderer.
 - `gs_render_thread.*`: the GS threads' ordered queue of GS data and tasks.
 - `hd_texture_pack.*` and `hd_texture_image.*`: HD texture packs, and the GPU images of loaded replacements.
 - `gpu_window_presenter.*`: shows pictures in the window through a swapchain, behind `host/window_presenter.h`.
@@ -181,8 +182,9 @@ services answer the game's requests directly ([native services plan](../plans/io
 
 - `frame_pacer.h`: holds the game at the PS2's speed.
 - `early_picture.h`: "Low input lag", which shows each picture as soon as it is drawn.
+- `list_prediction.h`: when a fight frame's display list can be read a frame before it is sent, and where it lies.
 - `loading_skip.*`: "Fast loading", which runs silent loading waits at full speed.
-- `power_throttling.h`, `thread_priority.h`: keep Windows from slowing the game's threads.
+- `power_throttling.h`, `thread_priority.h`: keep Windows from slowing the game's threads (the game's own core).
 - `thread_time.h`: a thread's processor time, to tell its work from its waits.
 - `sample_profiler.h`: the sampling profiler.
 - `drop_log.h`: the frame-drop log, which counts the paced fields that ran late (in fights, loading, films or

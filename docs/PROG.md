@@ -68,6 +68,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: fewer late frames, and pictures a frame sooner (opt-in).** The game's thread now has a processor core
+  of its own: Windows had been putting the port's graphics threads on the same core, which slowed the game's busiest
+  frames. In a scripted fight, 7 late fight frames in 75 seconds instead of 33 to 87. The new early pictures (each
+  fight frame drawn as soon as the game has built it, `BT2_PREDICTED_FRAMES=1`, 30 fps only) bring button press to
+  screen to 76 ms instead of 108, every picture identical to the normal one. It stays off by default until it has been
+  played with.
 - **2026-12-09: Burter's body keeps its lines with HD textures.** The fault Frieza had: parts of a fighter drawn from
   the pack's plain copy of a texture instead of the one with lines. Burter's arms are lit darker than the pack's
   copies, so the plain copy looked closer. The port now compares how much detail each copy has as a ratio, which
@@ -93,9 +99,10 @@ Problems that players reported and that are not fixed yet:
 
 - At 60 fps, **some frames still get no in-between picture** (in the user's fight of 2026-12-09: 6 not ready in time,
   28 left out to keep a steady 30, 56 that could not be paired, of about 6,200), and a few fight frames are late.
-  This is the current work ([implementation plan](project/IMPLEMENTATION_PLAN.md)).
-- **Full Power Frieza's purple domes turn red** for a moment, after a hit. The cause is known; the fix is planned
-  ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
+  Next after the HD textures fix ([implementation plan](project/IMPLEMENTATION_PLAN.md)).
+- **Full Power Frieza's purple domes turn red** for a moment, after a hit, and **Turles' face loses its lines** for a
+  moment (the user, 2026-12-09). One cause: HD textures follow a copy of the fighter's colours taken a few frames
+  earlier. The fix is the current work ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
 - **Fighters look blurry from far away.** Not found yet whether the game draws other textures or models there; the
   BT3 projects have no fix for it (same plan).
 - At 60 fps, the **destroyed Namek** stage still flickers ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
@@ -119,7 +126,7 @@ enhancement on. More in the [performance findings](reference/PERFORMANCE_FINDING
 | 60 fps battles | One extra picture between each two game frames, 6.3 ms to draw. |
 | Processor time for the game | 10 to 14 ms of each 33 ms frame. |
 | Graphics card time | 6 ms a frame with no enhancements; 8 to 10 ms with 16x super-sampling, HD textures and widescreen. |
-| Button press to screen | 104 ms with Low input lag on (PCSX2: 108 ms); 111 ms at 60 fps; 133 ms with Low input lag off. |
+| Button press to screen | 104 to 108 ms with Low input lag on (PCSX2: 108 ms); 76 ms with early pictures (opt-in, 30 fps); 111 ms at 60 fps; 133 ms with Low input lag off. |
 | In-between pictures (60 fps) | 10.8 ms of work each (the longest 33.7 ms) in a CPU fight at 16x with HD; 11.8 ms in the user's fight. |
 | Memory | 0.7 to 0.85 GB of RAM, and 0.8 to 1.2 GB of video memory. |
 
@@ -141,12 +148,16 @@ For developers: the PS2's parts, and how the port handles each one.
 
 ## Next
 
-1. **Shorter input lag:** draw each fight frame's picture as soon as the game has built its lists, about 33 ms
-   sooner ([responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7).
-2. **An in-between picture for every frame at 60 fps:** less work for each one, by drawing again only what moves.
-3. **The open reports** above, starting with Frieza's red dome and the fighters far away.
-4. **Later:** a replay of a player's session for bug reports, rendering for 4K screens, HD versions of the textures
+1. **HD textures that follow the game's palette swaps:** Turles' face without its lines and Frieza's red dome come from
+   palettes named from a copy a few frames old; the fix names them from what they hold when drawn, for every fighter
+   ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
+2. **Shorter input lag:** each fight frame's picture drawn as soon as the game has built its lists. Built and exact
+   (every predicted picture equal to the game's), opt-in until the user has played with it: 76 ms from press to
+   screen instead of 108 ([responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7).
+3. **An in-between picture for every frame at 60 fps:** less work for each one, by drawing again only what moves.
+5. **The open reports** above, starting with the fighters far away.
+6. **Later:** a replay of a player's session for bug reports, rendering for 4K screens, HD versions of the textures
    the HD pack lacks, and an automated run of every fighter on every stage.
-5. **Decisions for the project owner:** a matchmaking server and rollback for online play.
+7. **Decisions for the project owner:** a matchmaking server and rollback for online play.
 
 [Active handoff](progress/ACTIVE_PASS.md) · [Validation record](progress/VALIDATION.md) · [components.json](progress/components.json) · [Reference architecture](reference/REFERENCE_ARCHITECTURE.md) · [Runtime layout](guides/RUNTIME_LAYOUT.md) · [Tools](guides/TOOLS.md)

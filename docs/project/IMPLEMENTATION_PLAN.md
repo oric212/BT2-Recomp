@@ -48,12 +48,19 @@ battles, crash reports and the record of the last 20 seconds, and the PCSX2 comp
 **Priority since 2026-12-09 (the user): speed and how the game feels to play: input lag, tearing and the missing
 in-between pictures at 60 fps.** Next, in order:
 
-1. **Shorter input lag: a frame's lists drawn when the game has built them**
-   ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7; the user's priority is the go-ahead). Checked
-   2026-11-11: a fight frame's display list is finished a frame before the game sends it, so its picture (and the
-   in-between picture before it) can be drawn about 33 ms sooner on the second renderer, checked against the kick.
-   Now 104 ms from press to screen with Low input lag (111 ms at 60 fps; PCSX2 108 ms).
-2. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
+1. **Drawn palettes named from what they hold when drawn** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md),
+   the red dome and Turles' face; the user, 2026-12-09: "make a general fix … so the bug won't return"). A fighter
+   palette the game draws is named from a GPU copy one to three frames old, so when the game swaps a palette within a
+   frame (a hit's flash, a face's lines shown or hidden) the pack's variant for the old palette is drawn: Frieza's dome
+   red, Turles' face without its lines. Next: name each such palette from its content at the CLUT load, for every
+   fighter.
+2. **Shorter input lag: a frame's lists drawn when the game has built them**
+   ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7). Built 2026-12-09 at 30 fps, opt-in
+   (`BT2_PREDICTED_FRAMES=1`): every predicted picture equal to the main renderer's; with the game's thread on a core
+   of its own (the late fields' cause, fixed for every run) 75.7 ms from press to screen against 108 without (PCSX2
+   108), 11 late fight fields in 75 s. Next: the user's play with it, then the default, and 60 fps (the in-between
+   renderer drawing the predicted frame).
+3. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
    Measured 2026-12-09 (CPU fight at the user's settings, Release headless): 10.8 ms per in-between picture (the
    longest 33.7 ms), of which 2.3 ms pairing and blending, 2.5 ms VIF1 and VU1, 6.0 ms waiting for the second
    renderer, which draws the whole frame again; the profiles are flat. In the user's fight of 2026-12-09: 11.8 ms

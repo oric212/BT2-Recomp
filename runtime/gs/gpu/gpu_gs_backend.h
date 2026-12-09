@@ -42,6 +42,8 @@ public:
     // From `source`'s own thread: its last picture shown in this renderer's window `after` the picture before it
     // was presented (GpuWindowPresenter::showPicture; the window's layout as last shown). False without a window.
     bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after);
+    // The same, presented at `at` (once its copy is done; a predicted fight frame, predicted_frames.h).
+    bool presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at);
     // GIF data in 128-bit units, as the GIF receives it on PATH3.
     void transfer(std::span<const std::uint8_t> data);
     // Completes queued work and returns GS memory (4 MB, GS address order) for comparison.

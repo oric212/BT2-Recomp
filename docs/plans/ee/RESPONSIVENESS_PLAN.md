@@ -41,7 +41,7 @@ The pad is read at a field's deadline and the flipped picture is handed over at 
 4. **Faster loading (the user's choice of default).** Automatic fast forward through loading stretches: fields where a disc or file request is pending or the game waits in a load idle point, its audio is silent and no input is held, run without waiting for their deadlines (the existing fast forward, which keeps the game's state per field). Saves the boot's 2 s and most of each load's silent part; the loading screens' animations pass faster.
 5. **Native code where it pays:** only where step 3's profiles show recompiled game code doing the work of a hitch (for example a decompression or a large copy as a native function).
 6. **Each picture shown when the game has drawn it ("Low input lag"; done 2026-11-11, below).** The game draws the next picture right after a flip and displays it at the following flip; it goes out when drawn instead, and the field's deadline is waited for at its end (the BT3 decompilation port's "Low input lag" moves its waits the same way).
-7. **A frame's lists drawn when the game has built them (next).** The game builds a frame's display lists in one game frame and kicks them to the GS after the next flip; the picture could be drawn from the finished lists a frame sooner (about 30 ms), as the in-between renderer already replays lists. First check that a list never changes between its last write and its kick.
+7. **A frame's lists drawn when the game has built them (built 2026-12-09 at 30 fps, opt-in; below).** The game builds a frame's display lists in one game frame and kicks them to the GS after the next flip; the picture could be drawn from the finished lists a frame sooner (about 30 ms), as the in-between renderer already replays lists. First check that a list never changes between its last write and its kick.
 8. **Run-ahead (a plan of its own when it starts).** Save states of the whole game (guest memory, every guest thread's stack, every native service) at a frame boundary, the next frame run with the current input and its picture shown, then the state put back: a game frame (33 ms) less per frame run ahead, the game's own start-up frames included. The BT3 recompilation's rollback (guest threads on stacks of its own, saved with the memory and the kernel records) and the BT3 decompilation port's write-tracked save (0.08 ms) show the way; online rollback would use the same saves.
 
 ## Results
@@ -107,6 +107,49 @@ So at the end of the field in which a fight frame was sent, the next frame's lis
 - **Checked at the kick:** the kicked words equal to the predicted ones; otherwise the pictures from that frame on come from the kick as now and the prediction rests until the pattern holds again. The game's state, its GS memory and the main renderer are untouched.
 - **Cost:** the second renderer draws a picture more a frame (about 6 to 11 ms of GPU time at 16x); without 60 fps it starts to draw at all.
 - **Open:** a wrong prediction would show a wrong picture for one frame before the check catches it (not seen in the runs above, where the prediction only failed with the pattern already broken).
+
+**Step 7 built (2026-12-09), at 30 fps, opt-in (`BT2_PREDICTED_FRAMES=1` with Low input lag; not with 60 fps).**
+`host/list_prediction.h` learns the pattern from the kicks themselves (two fields apart, alternating starts, each ending
+at the tag the write pointer named at the end of the last kick's field; three in a row before a prediction);
+`gs/gpu/predicted_frames.*` draws the list on a second renderer (thread index 4) from the main renderer's GS memory
+kept at the field's end and a copy of VIF1/VU1, and presents it from its own thread. Found while building it: between
+the field's end and the kick the game sends one more GS transfer, an A+D packet that points FRAME, ZBUF, XYOFFSET and
+SCISSOR at the buffer to draw and alternates with the buffers; it is predicted as the one sent two kicks before and
+checked byte for byte with the list.
+
+| Release, windowed, 1,500 flips of the CPU fight | Result |
+| --- | --- |
+| Predictions as the game then sent them | 1,490 of 1,492 (one differed in its list's length; the rule then paused) |
+| Predicted pictures equal to the main renderer's picture of that flip (`BT2_PREDICTED_CHECK`) | 1,490 of 1,490, at 1x and at 16x with HD, widescreen and light depth of field |
+| Drawing a predicted picture | 4.2 ms at 1x, 6.9 ms at 16x with HD (median 15 to 19 ms after the field's start) |
+| Press to screen (`press_to_screen.py`, the demo fight, 30 unpauses) | 104.2 ms with Low input lag; 77.4 ms with the first version (the game's thread waited for the picture and showed it at once); 95 ms with the picture presented by its thread at the moment 99% of recent ones were drawn |
+
+**The long tail and the late fields found (2026-12-09, the user's fights and scripted reruns):** in the user's played
+fights (fullscreen, 16x, HD, widescreen, light depth of field) prediction gave 128 fight fields late by over 1 ms and
+21 by a whole field, against 8 and none with their usual 60 fps. Timed on the game's thread (temporary diagnostics,
+the demo fight at those settings, 75 s): no renderer call waited; the late fields were the game's own busiest fields
+(the frame's build, about 14 ms) running 25 to 35 ms, the thread on the processor all along. Skipping the second
+renderer's drawing removed them (74 late), and so did giving the game's thread a core of its own (11): Windows put the
+renderers' threads on the game's core or moved the game's thread while they drew. **Fixed for every paced run**
+(`reserveCoreForTheGame`, `host/thread_priority.h`): the game's thread on the last core (both of its logical
+processors), every other thread of the port on the others, with 6 cores or more; `BT2_GAME_CORE=off` turns it off.
+
+| Demo fight at the user's settings, 75 s, Release, windowed | Fight fields late (by a whole field) | Predicted pictures shown | Drawn after the field's start (median, 99%) |
+| --- | --- | --- | --- |
+| Without prediction, before | 33 to 87 (5 to 19) | | |
+| Without prediction, own core | 7 (4) | | |
+| Prediction, before | 303 to 456 (48 to 99) | 1,953 to 2,576 of about 2,250 | 15 to 18 ms, 28 to 30 ms |
+| Prediction, own core | 11 (5) | 2,246 of 2,248 | 17.0 ms, 20.1 ms |
+
+Press to screen with the core fix (30 unpauses each, Low input lag, 1x): **75.7 ms with prediction** (p10 69.2, p90
+90.3) against 108.4 without (PCSX2 108). Every predicted picture still equal to the main renderer's (2,246 of 2,246 at
+the user's settings). **Left before it becomes the default:** the user's play with it, and 60 fps (the in-between
+renderer drawing the predicted frame and the in-between picture before it).
+
+**Fixed the same day:** with prediction on, the game's thread handed no picture to the window in a fight, and the
+window's messages were handled only there: the window stopped answering ("the window is stuck but still playing
+music", the user's report during a measurement). The game's thread now keeps the window's title, layout and messages
+up to date for each predicted picture (`ViewerWindow::presentedElsewhere`).
 
 ## Verification
 

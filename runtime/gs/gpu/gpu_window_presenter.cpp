@@ -211,6 +211,13 @@ void GpuWindowPresenter::show(void* window,const DisplayFrame* frame,Rect at,uns
     changed_.notify_all();
 }
 
+void GpuWindowPresenter::layout(void* window,Rect at,unsigned client_width,unsigned client_height,bool smooth,const DisplayFrame& status,Rect status_at) {
+    std::lock_guard guard(lock_);
+    if(failure_) {auto failure=failure_;failure_=nullptr;std::rethrow_exception(failure);}
+    layout_.emplace();layout_->window=window;layout_->at=at;layout_->client_width=client_width;layout_->client_height=client_height;layout_->smooth=smooth;
+    layout_->status=status;layout_->status_at=status_at;
+}
+
 bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after) {
     {
         std::lock_guard guard(lock_);
@@ -219,6 +226,20 @@ bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::st
         request.picture=std::move(picture);request.after_last=after;
         request.due=std::chrono::steady_clock::now();
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
+        if(pending_.size()==2)pending_.back()=std::move(request);else pending_.push_back(std::move(request));
+    }
+    changed_.notify_all();
+    return true;
+}
+
+bool GpuWindowPresenter::showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at) {
+    {
+        std::lock_guard guard(lock_);
+        if(!layout_ || failure_)return false;
+        Request request=*layout_;
+        request.picture=std::move(picture);request.after_last.reset();request.present_at=at;
+        request.due=std::max(std::chrono::steady_clock::now(),at);
+        request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         if(pending_.size()==2)pending_.back()=std::move(request);else pending_.push_back(std::move(request));
     }
     changed_.notify_all();
