@@ -3,6 +3,7 @@
 #include "ipu_block.h"
 #include "ipu_csc.h"
 #include <deque>
+#include <functional>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -31,8 +32,18 @@ public:
     std::span<std::uint8_t> output_ram,output_scratchpad; // fromIPU destinations (set by the runtime).
 
     // Register access; nullopt/false means the address is not an IPU or IPU DMA register.
-    std::optional<std::uint32_t> read32(std::uint32_t address);
-    bool write32(std::uint32_t address,std::uint32_t value);
+    std::optional<std::uint32_t> read32(std::uint32_t address) {
+        const auto value=readRegister(address);
+        if(on_access && value)on_access('r',address,*value);
+        return value;
+    }
+    bool write32(std::uint32_t address,std::uint32_t value) {
+        if(on_access)on_access('w',address,value);
+        return writeRegister(address,value);
+    }
+    // Diagnostics (the probe's BT2_IPU_TRACE): each register read ('r') and write ('w'), and each command that
+    // completes after waiting ('d', its command word). Never changes the device.
+    std::function<void(char kind,std::uint32_t address,std::uint32_t value)> on_access;
     bool writeFifo(std::uint32_t address,const std::array<std::uint32_t,4>& qword);
     bool busy() const {return pending_!=0;}
 
@@ -42,7 +53,9 @@ private:
     void reset();
     void command(std::uint32_t value);
     bool execute(std::uint32_t value); // False when the command needs more input.
-    void retry() {if(pending_ && execute(pending_)){pending_=0;++commands;}}
+    void retry() {if(pending_ && execute(pending_)){if(on_access)on_access('d',0,pending_);pending_=0;++commands;}}
+    std::optional<std::uint32_t> readRegister(std::uint32_t address);
+    bool writeRegister(std::uint32_t address,std::uint32_t value);
     // BDEC state: decoded quadwords not yet taken by fromIPU (the FIFO holds 8; the command stays busy
     // while more wait), the DC predictors, and whether the pending command already decoded its macroblock.
     std::deque<std::array<std::uint8_t,16>> output_;

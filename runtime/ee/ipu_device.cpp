@@ -15,7 +15,7 @@ constexpr std::uint32_t from_base=0x1000B000,to_base=0x1000B400;
 std::string hex(std::uint32_t value) {char text[12];std::snprintf(text,sizeof text,"0x%X",value);return text;}
 }
 
-std::optional<std::uint32_t> IpuDevice::read32(std::uint32_t address) {
+std::optional<std::uint32_t> IpuDevice::readRegister(std::uint32_t address) {
     switch(address) {
     case ipu_cmd: return command_result_;
     case ipu_cmd+4: return busy()?0x80000000u:0u;              // IPU_CMD BUSY (bit 63).
@@ -36,7 +36,7 @@ std::optional<std::uint32_t> IpuDevice::read32(std::uint32_t address) {
     return std::nullopt;
 }
 
-bool IpuDevice::write32(std::uint32_t address,std::uint32_t value) {
+bool IpuDevice::writeRegister(std::uint32_t address,std::uint32_t value) {
     if(address==ipu_ctrl) {
         if(value&0x40000000u) {reset();return true;} // RST.
         // Decode parameters (bits 16-26): IDP, AS, IVF, QST, MP1, PCT. Retained for decode commands. The

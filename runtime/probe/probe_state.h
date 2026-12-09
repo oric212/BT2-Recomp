@@ -48,6 +48,10 @@ void installCallRam(EeRuntime& runtime,const std::string& spec);
 void installCallSet(EeRuntime& runtime,const std::string& spec);
 // BT2_RPC_LOG: every SIF RPC request and synchronous reply, as a comparison session's service log (rpc_log.cpp).
 void installRpcLog(EeRuntime& runtime,const std::string& file);
+// BT2_IPU_TRACE: the film library's calls and the IPU's register accesses within a stretch of flips (ipu_trace.cpp).
+void installIpuTrace(EeRuntime& runtime,const std::string& spec);
+// BT2_SOFDEC_DIFF: what each of the first calls of the film library's picture decode changes (sofdec_diff.cpp).
+void installSofdecDiff(EeRuntime& runtime,const std::string& spec);
 
 // Checkpoint validation (checkpoint_checks.cpp): each throws if the reached state differs.
 void checkRuntimeBoundary(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop);

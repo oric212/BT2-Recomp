@@ -8,8 +8,13 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 user's request). Measured: film work 10.5 us a macroblock; of it 21% the IPU decoder's arithmetic, 31% game code, 48%
 the runtime around calls and accesses; the opening's first field 31.9 ms headless. Found: 0x318FC8 decodes one
 picture (once a field), 0x319208 one row of macroblocks (28 a picture), and the row's macroblock loop (plan, Status).
-Next: step 1's trace of one picture call (`work/sofdec/` holds the field log, profile and call counts of this pass;
-analysis output, ignored), then the macroblock layer (0x3186D0, 0x318DA8), then the native row. Nothing built yet.
+Then (the same day) the picture call traced and diffed (`BT2_IPU_TRACE`, `BT2_SOFDEC_DIFF`): it is atomic on thread 7, writes
+the whole picture buffer (896 macroblocks of 384 bytes, column order), a few object fields, the IPU's registers and
+DMA progress and small scratchpad leftovers; motion compensation rounds the standard MPEG way. The design: a native
+0x318FC8 issuing the same IPU commands to `IpuDevice`, motion compensation in C++ (plan, Status). Next: read the
+macroblock header (0x319B00, 0x319960, 0x319538, 0x31A708) and the job building (0x3186D0, 0x317FC8, 0x318920), then
+build. `work/sofdec/` holds this pass's evidence (ignored); `work/sofdec/asm.sh <address>` lists a generated
+function's instructions. Nothing of the decoder built yet; gate passed with the diagnostics (31/31, `aeff76be1011da3b`).
 
 Before it (2026-12-09): **R6 built** (robustness plan): `host/flight_recorder.h`, the last
 1,200 fields of a paced run (time, lateness, calls, context, both controllers' words, the 60 fps outcome, pictures and

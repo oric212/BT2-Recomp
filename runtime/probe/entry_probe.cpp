@@ -457,6 +457,8 @@ int main(int argc, char** argv) {
         if (const char* set = std::getenv("BT2_EE_CALL_SET")) installCallSet(runtime, set);
         // BT2_RPC_LOG=<file>: every SIF RPC request and synchronous reply with its buffer's checksum (rpc_log.cpp).
         if (const char* rpc = std::getenv("BT2_RPC_LOG")) installRpcLog(runtime, rpc);
+        // BT2_IPU_TRACE=<file>:<first flip>:<last flip>: the film library's calls and the IPU's accesses (ipu_trace.cpp).
+        if (const char* trace = std::getenv("BT2_IPU_TRACE")) installIpuTrace(runtime, trace);
         // BT2_EE_WATCH_QUADWORD=<file>:<from flip>:<hex address>: one line per 128-bit store to that EE
         // address from that display flip on: the flip, main's program counter and return address, the
         // last call (source and target) and the four floats stored. Local evidence, not committed.
@@ -1078,6 +1080,8 @@ int main(int argc, char** argv) {
         registerKernelPayloads(runtime);
         // Game functions as host code (ee/native_functions.h); BT2_NO_NATIVE_FUNCTIONS keeps the generated ones.
         if (!std::getenv("BT2_NO_NATIVE_FUNCTIONS")) registerNativeFunctions(runtime);
+        // BT2_SOFDEC_DIFF=<file>:<calls>: what each picture decode changes (sofdec_diff.cpp).
+        if (const char* diff = std::getenv("BT2_SOFDEC_DIFF")) installSofdecDiff(runtime, diff);
         // BT2_ONLINE_VIEW=1|2 (online battles): the local player, whose view alone is shown full screen (ee/online_view.h).
         if (const char* view = std::getenv("BT2_ONLINE_VIEW")) {
             const unsigned player = unsigned(std::atoi(view));

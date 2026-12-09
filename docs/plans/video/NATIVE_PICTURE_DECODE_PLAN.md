@@ -90,7 +90,46 @@ about 2.5 ms), the opening's first field from 31.9 to about 10 ms, under a field
   finishes the one before.
 - Returns 1 (row done, more to come), 2 or 4 (errors), 3 (a start code: the picture's end or the next slice).
 
-**Next in step 1:** the trace of one picture call (the IPU commands with their results, the fromIPU destinations, the
-memory written, the thread and any wait), and the reading of 0x3186D0's and 0x318DA8's subtrees: where the decoded
-blocks land, how motion compensation reads the reference pictures, and how the result becomes the colour-converted
-frame. Nothing is built yet.
+**The picture call traced (2026-12-09, `BT2_IPU_TRACE`, `BT2_SOFDEC_DIFF`; both in the [tools guide](../../guides/TOOLS.md)):**
+
+- **Atomic.** It runs on thread 7 and no other guest thread runs during it; no IPU command waited for input in the
+  traced flips.
+- **Per macroblock:** VDEC for the address increment (`0x30000000`), the type (`0x34000000`), the motion codes
+  (`0x38000000`) with FDEC for their residual bits, FDEC for fixed fields; then fromIPU pointed at the scratchpad
+  (`0x70001800` or `0x70003300`, alternating; 48 quadwords: the 384 16-bit values) and BDEC (`0x24......`). The
+  bitstream helpers: 0x31A4B8 reads n bits through FDEC, caching 32 bits in the object at 0x848 and the count at
+  0x84C; 0x31A338 waits for a result and refills the input through 0x3164C8; 0x31A6C8 waits while the IPU is busy.
+- **Motion compensation:** 0x31A978 builds a toSPR DMA chain at 0x3A6D80 that copies the reference regions into the
+  scratchpad (0x70000000, 0x70001B00); kernels chosen by function pointer in the macroblock's job record (two records,
+  0x140 bytes apart at object 0x5A0) build a 16-bit prediction at 0x70003600: whole-pixel copies (0x31AAF8 luma,
+  0x31AB70 chroma) and half-pixel averages rounded the standard MPEG way (`(a+b+1)>>1`, `(a+b+c+d+2)>>2`).
+- **Output:** 0x31A8B8 (intra: clamp to 0..255 and pack) or 0x31A7C8 (inter: prediction plus residual, clamped and
+  packed) writes the macroblock's 384 bytes (Y 256, Cb 64, Cr 64) to the picture buffer through the uncached alias, in
+  column order (macroblock (x, y) at buffer + (x * 28 + y) * 384). The colour conversion later reads these buffers.
+- **What a call changes** (12 pictures of the logos' film, I, P and B): the picture buffer (896 * 384 = 344,064
+  bytes, all of it), the object's fields 0x1C4, 0x6C8 to 0x6D1 and 0x808 to 0x849, the stack below thread 7's
+  stack pointer (dead), the IPU's registers (the command result, IPU_CTRL's picture type, the bit position, the top
+  bits) and both IPU DMA channels' progress, 0 to 4,254 bytes of scratchpad leftovers, and caller-saved registers
+  (v0's low word is 1; the rest hold the last kernels' values, dead to the caller by the MIPS calling convention).
+
+**The design this gives.** A native 0x318FC8 that issues the same IPU commands to the port's `IpuDevice` (so the
+IPU, its DMA channels and the residual buffers in the scratchpad stay exact by construction), does the motion
+compensation and the add-and-clamp in C++, writes the picture buffer directly, and sets the object's fields as the
+game does. In two stages: first the pictures exact (GS memory at every flip, the picture buffers), measured; then the
+leftovers (the scratchpad's prediction and reference copies, the DMA chain at 0x3A6D80, the job records) exact, or
+shown dead with evidence.
+
+**The slice header and the bitstream fields (read 2026-12-09).** 0x31B888 finds the next start code (0x31A5A0 peeks
+24 then 32 bits; a code outside the slice range 0x101 to 0x1AF ends the picture), reads the 5-bit quantiser scale into
+object 0x1C4, skips the extra-information bytes (a 1 bit, then 8 bits, while it is 1), then the first macroblock's
+address increment (0x31A058), and sets the row's macroblock address to (row - 1) * width + increment - 1. The object's
+bitstream fields mirror the IPU: 0x848 the next 32 bits (an FDEC's result, or IPU_TOP after a VDEC), 0x84C the bits
+of them still valid (32, or 32 - (IPU_BP & 31) after a VDEC while the input is short), 0x828 and 0x82C the last
+command's kind, 0x12C a flag for an invalid code. The address increment takes VDEC's escapes (0x22 stuffing, 0x23
+escape: +33) and checks a start code after it (0x31A5A0 with 11 bits, 15 at object 0x858).
+
+**Next in step 1:** the macroblock header (0x319B00, 0x319960, 0x319538,
+0x31A708) and the job building (0x3186D0, 0x317FC8, 0x318920) to the level of the commands issued and the fields
+written.
+
+Nothing of the native decode is built yet; the two diagnostics are.
