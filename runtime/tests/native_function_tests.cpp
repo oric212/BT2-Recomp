@@ -83,6 +83,9 @@ void same(std::uint32_t destination,std::uint32_t source,std::uint32_t count,uns
     check(native.threw || native.ctx.pc==model.ctx.pc,"same pc");
     for(unsigned n=0;n<32;++n)check(native.threw || (native.ctx.r[n].low==model.ctx.r[n].low && native.ctx.r[n].high==model.ctx.r[n].high),"same registers");
     check(std::equal(native.rt.memory().begin(),native.rt.memory().begin()+0x10000,model.rt.memory().begin()),"same memory");
+    check(native.threw || (native.rt.uncached_byte_accesses==model.rt.uncached_byte_accesses
+        && native.rt.uncached_wide_accesses==model.rt.uncached_wide_accesses && native.rt.byte_writes==model.rt.byte_writes
+        && native.rt.doubleword_writes==model.rt.doubleword_writes && native.rt.quadword_writes==model.rt.quadword_writes),"same access counts");
 }
 }
 
@@ -96,6 +99,9 @@ int main() {
         // Its checkpoints: 77 bytes aligned are 2 rounds, 1 doubleword and 5 bytes, 1 + 0 + 4 = 5 back-edges.
         same(0x4000,0x2000,77,5);           // Exactly the budget: native.
         same(0x4000,0x2000,77,4,false);     // One short: the model runs and stops at the same checkpoint.
+        // Through the uncached alias (0x20000000): the film library's copies, bytes and aligned, both sides, overlapping.
+        same(0x20004003,0x2001,2018);same(0x20004000,0x2000,77);same(0x4000,0x20002000,77);same(0x20004000,0x20002000,4096+13);
+        same(0x20002001,0x2000,50);same(0x2000,0x20002003,50);
         // Outside main RAM (the scratchpad): the model.
         same(0x70000000,0x2000,64,0,false);
         std::cout<<"Native function tests passed.\n";

@@ -730,10 +730,13 @@ Cache).
   video macroblocks decoded so far. It finds hitches, loading stretches and when the films play.
 - **`BT2_FIELD_CALLS=<file>:<field>`** writes how often each function was called in that field, with its busiest
   caller: what a slow field was doing.
-- **`BT2_SOFDEC_CHECK=<file>`** runs each film picture through the native decode (`ee/sofdec_picture.cpp`) and,
-  the state restored, through the generated function, and writes the differences (RAM, scratchpad, IPU and DMA
-  registers, caller registers) and both versions' time every 100 pictures (`probe/sofdec_check.cpp`).
-  **`BT2_NO_NATIVE_SOFDEC=1`** keeps the generated picture decode, to measure without it.
+- **`BT2_NATIVE_CHECK=<file>:<hex address>[:<calls>[:<first flip>]]`** runs calls of a game function replaced
+  by host code (`ee/native_functions.h`: memcpy `32512c`, the film start-code scan `2dcfe8`, the film picture
+  decode `318fc8`) natively and, the state restored, as the generated function, from the first flip on (default 0)
+  for that many calls (default 1,000; each copies main RAM three times). It writes the differences (RAM but the dead
+  stack below the call, scratchpad, IPU and DMA registers, GPRs, HI and LO, pc, SA; less what the replacement
+  declares dead) and both versions' time every 100 calls (`probe/native_check.cpp`).
+  **`BT2_NO_NATIVE_SOFDEC=1`** keeps the generated scan and picture decode, to measure without them.
 - **`BT2_IPU_TRACE=<file>:<first flip>:<last flip>`** writes, in order, every call into the film library
   (0x316000 to 0x31C000, 0x338000 to 0x339000) with its thread and arguments, and every IPU and IPU DMA register
   read and write with its value (`probe/ipu_trace.cpp`; the [native picture decode plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).

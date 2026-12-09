@@ -79,7 +79,8 @@ compiles it. Its handler table is described in `ee_interpreter_handlers.h`; the 
 **Replacing and changing game behavior.**
 
 - `native_functions.*`: game functions replaced by host code where that pays off (such as the C library's memcpy).
-- `sofdec_picture.*`: the film library's picture decode (0x318FC8) as host code, installed by `native_functions`.
+- `sofdec_picture.*`, `start_code_scan.*`: the film library's picture decode (0x318FC8) and start-code scan
+  (0x2DCFE8) as host code, installed by `native_functions`.
   Each is installed only when the game's code matches the expected hash, and falls back to the generated function
   where its fast path does not apply.
 - `game_patches.*`: the player's optional patches of the executable (widescreen), applied after it is loaded.

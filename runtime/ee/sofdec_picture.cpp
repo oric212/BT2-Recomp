@@ -28,7 +28,7 @@ constexpr u32 refill_input=0x3164C8,input_error=0x317C40,decode_error=0x317CE0,r
 constexpr std::array<u32,16> kernel_addresses{0x31AAF8,0x31AC08,0x31AD90,0x31AEF8,0x31B0F0,0x31B240,0x31B408,0x31B5B0,
     0x31AB70,0x31ACC0,0x31AE40,0x31AFF0,0x31B190,0x31B320,0x31B4E0,0x31B6D0};
 
-PS2Runtime::RecompiledFunction generated_picture=nullptr;
+NativeFunction generated_picture=nullptr;
 
 s32 asSigned(u32 value) {return static_cast<s32>(value);}
 u64 extend(u32 value) {return static_cast<u64>(static_cast<std::int64_t>(static_cast<s32>(value)));}
@@ -37,29 +37,26 @@ class Decoder {
 public:
     Decoder(EeRuntime& runtime,u8* rdram,R5900Context* context)
         :rt_(runtime),rdram_(rdram),ctx_(context),ram_(runtime.memory()),spr_(runtime.scratchpad()),
-         o_(static_cast<u32>(context->r[4].low)),entry_sp_(static_cast<u32>(context->r[29].low)) {}
+         o_(static_cast<u32>(context->r[4].low)),entry_sp_(static_cast<u32>(context->r[29].low)),object_(at(o_,object_size)) {}
 
     u32 picture(); // 0x318FC8
 
 private:
-    EeRuntime& rt_;u8* rdram_;R5900Context* ctx_;std::span<u8> ram_,spr_;u32 o_,entry_sp_;
+    // The decoder object's fields end below 0x880 (the input state at 0x878, 0x87C).
+    static constexpr u32 object_size=0x880;
+    EeRuntime& rt_;u8* rdram_;R5900Context* ctx_;std::span<u8> ram_,spr_;u32 o_,entry_sp_;u8* object_;
 
     // Guest memory: main RAM through any of its segments (cached, uncached, uncached accelerated) and the scratchpad.
     u8* at(u32 address,u32 size) {
-        if((address>>28)==7) {
-            const u32 offset=address&0x3FFF;
-            if(offset+size>spr_.size())throw std::runtime_error("Sofdec picture: scratchpad access past its end");
-            return spr_.data()+offset;
-        }
-        const u32 segment=address>>28,offset=address&0x0FFFFFFF;
-        if((segment!=0 && segment!=2 && segment!=3) || std::size_t(offset)+size>ram_.size())
-            throw std::runtime_error("Sofdec picture: unsupported address "+std::to_string(address));
-        return ram_.data()+offset;
+        if(std::size_t(address)+size<=ram_.size())return ram_.data()+address; // Plain main RAM, the usual case.
+        return atOther(address,size);
     }
+    u8* atOther(u32 address,u32 size); // The scratchpad and RAM's other segments; out of line, so at() inlines.
     u32 lw(u32 a) {u32 v;std::memcpy(&v,at(a,4),4);return v;}
     void sw(u32 a,u32 v) {std::memcpy(at(a,4),&v,4);}
-    u32 field(u32 offset) {return lw(o_+offset);}
-    void setField(u32 offset,u32 v) {sw(o_+offset,v);}
+    // The object's fields through its host address, resolved once (it does not move during a call).
+    u32 field(u32 offset) {u32 v;std::memcpy(&v,object_+offset,4);return v;}
+    void setField(u32 offset,u32 v) {std::memcpy(object_+offset,&v,4);}
     u32 job(u32 offset) {return o_+offset+field(0x820)*0x140;} // The current buffer's job record field.
     u32 reg(u32 address) {
         u32 v=0;
@@ -116,8 +113,6 @@ private:
     void pack(u32 destination,u32 source);
     void packSum(u32 destination,u32 prediction,u32 residual);
     // Prediction kernels.
-    void load16(u32 a,u8* out) {std::memcpy(out,at(a&~15u,16),16);}
-    void load8(u32 a,u8* out) {std::memcpy(out,at(a&~7u,8),8);}
     void storeHalves(u32 a,const u16* v,unsigned count) {std::memcpy(at(a&~15u,count*2),v,count*2);}
     void loadHalves(u32 a,u16* v,unsigned count) {std::memcpy(v,at(a&~15u,count*2),count*2);}
     void lumaWindow(u32 l,u32 r,u32 shift,u16* out,unsigned count); // count 16 or 17 values from the shift on.
@@ -125,6 +120,18 @@ private:
     void lumaKernel(u32 d,unsigned mode,bool average);
     void chromaKernel(u32 d,unsigned mode,bool average);
 };
+
+u8* Decoder::atOther(u32 address,u32 size) {
+    if((address>>28)==7) {
+        const u32 offset=address&0x3FFF;
+        if(offset+size>spr_.size())throw std::runtime_error("Sofdec picture: scratchpad access past its end");
+        return spr_.data()+offset;
+    }
+    const u32 segment=address>>28,offset=address&0x0FFFFFFF;
+    if((segment!=0 && segment!=2 && segment!=3) || std::size_t(offset)+size>ram_.size())
+        throw std::runtime_error("Sofdec picture: unsupported address "+std::to_string(address));
+    return ram_.data()+offset;
+}
 
 // 0x31A6C8 (and 0x31C7F8): waits while the IPU is busy without an error.
 void Decoder::waitIdle() {
@@ -580,16 +587,16 @@ void Decoder::packSum(u32 destination,u32 prediction,u32 residual) {
 
 // 16 (or 17) bytes from `shift` on in a luma row: the left reference's 16 bytes, then the right's.
 void Decoder::lumaWindow(u32 l,u32 r,u32 shift,u16* out,unsigned count) {
-    u8 row[32];load16(l,row);load16(r,row+16);
+    const u8* left=at(l&~15u,16);const u8* right=at(r&~15u,16);
     shift&=15;
-    for(unsigned i=0;i<count;++i)out[i]=row[shift+i];
+    for(unsigned i=0;i<count;++i)out[i]=shift+i<16?left[shift+i]:right[shift+i-16];
 }
 
 // 8 (or 9) bytes of a chroma row: the left reference's 8 bytes then the right's, rotated by `shift`.
 void Decoder::chromaWindow(u32 l,u32 r,u32 shift,u16* out,unsigned count) {
-    u8 row[16];load8(l,row);load8(r,row+8);
+    const u8* left=at(l&~7u,8);const u8* right=at(r&~7u,8);
     shift&=15;
-    for(unsigned i=0;i<count;++i)out[i]=row[(shift+i)&15];
+    for(unsigned i=0;i<count;++i) {const unsigned k=(shift+i)&15;out[i]=k<8?left[k]:right[k-8];}
 }
 
 // The luma kernels (0x31AAF8 and the next seven): mode bit 1 horizontal half, bit 0 vertical half; `average`
@@ -843,12 +850,13 @@ bool sofdecPictureCodeMatches(EeRuntime& runtime) {
         && nativeCodeHash(ram.subspan(luma_kernels,0x40))==tables_hash;
 }
 
-void (*installNativeSofdecPicture(EeRuntime& runtime))(std::uint8_t*,R5900Context*,PS2Runtime*) {
+// at, v1, a0 to a3, t0 to t9 (all but v0 of the caller-saved registers).
+const std::uint32_t sofdec_picture_dead_registers=(1u<<1)|(1u<<3)|(0xFu<<4)|(0xFFu<<8)|(3u<<24);
+
+NativeFunction installNativeSofdecPicture(EeRuntime& runtime) {
     generated_picture=runtime.replaceFunction(picture_address,nativeSofdecPicture);
     return generated_picture;
 }
-
-void (*generatedSofdecPicture())(std::uint8_t*,R5900Context*,PS2Runtime*) {return generated_picture;}
 
 void nativeSofdecPicture(std::uint8_t* rdram,R5900Context* ctx,PS2Runtime* base) {
     auto& rt=*static_cast<EeRuntime*>(base);

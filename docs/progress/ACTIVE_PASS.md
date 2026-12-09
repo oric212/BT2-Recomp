@@ -4,17 +4,21 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 
 ## State
 
-**Open (2026-12-09, latest): films decoded natively** ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md), the
-user's request). Built: `runtime/ee/sofdec_picture.cpp` replaces the picture decode (0x318FC8) through
-`registerNativeFunctions` behind a code hash; IPU commands and register reads in the game's order through
-`EeRuntime::ipuRead`/`ipuWrite`, motion compensation's 16 kernels in C++ with the game's rounding quirks; guest code
-only for the input refill, error reports, field pictures and dual prime. Checked byte-exact by `BT2_SOFDEC_CHECK`
-(native and generated from the same state, RAM, scratchpad, IPU and DMA registers, caller registers): 0 differences
-in all 1,188 pictures of both films. Measured (Release headless, `BT2_FIELD_LOG`): film game-thread time 8.41 to
-5.97 s (-29%), the opening's first field 31.6 to 25.6 ms; less than the 3x estimated: the profile is now native
-picture code 20% (address checks 6%), IPU block decode 19%, colour conversion 8%, the rest of the game and runtime.
-`BT2_NO_NATIVE_SOFDEC` measures without it. Next: the user sees both films in play (plan step 5); then cheaper guest
-accesses if fields still drop. `work/sofdec/` holds the evidence (ignored).
+**Open (2026-12-09, latest): the films' first fields under a field** ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md),
+the user's "speed it up"). Done: memcpy's replacement takes RAM's uncached alias; the film library's start-code scan
+(0x2DCFE8) as host code (`runtime/ee/start_code_scan.cpp`); the picture decoder's object through one host pointer;
+the IPU's IDCT column pass in SSE lanes (exact, unit-tested); `BT2_NATIVE_CHECK=<file>:<address>[:<calls>[:<first
+flip>]]` replaces `BT2_SOFDEC_CHECK` and checks any replacement (`ee/native_functions.h` lists them with the registers
+each declares dead). Checked exact: the scan 5,000 calls, memcpy 3,000, all 1,188 film pictures. Measured (Release
+headless): the opening's first field 31.6 ms (generated) to 15.9-16.2 ms, the logos' 20.6 to 12.4-12.8 ms, no film
+field over 16.7 ms (2 before), film game-thread time 8.41 to 5.44 s. Left: the menu video in the scripted fight's run
+(flips 4,325-4,404) has an 18.3 ms first field, led by the IPU's coefficient decoding. The battle run enters fewer
+guest functions (its floor now 3,670). Ultimate and super attacks are drawn by the 3D engine: no video decoding in
+fights seen; `work/pad/frieza-play.txt` did not replay to its fight in a plain run (diverges into the opening film;
+the settings it was recorded with not found). Next: the user sees the films in play; the menu video.
+
+Before it (2026-12-09): **films decoded natively** (`runtime/ee/sofdec_picture.cpp`, 0x318FC8 behind a code hash;
+checked byte-exact; film time -29%).
 
 Before it (2026-12-09): **the picture call traced** (`BT2_IPU_TRACE`, `BT2_SOFDEC_DIFF`) and the contract recorded in
 the plan.

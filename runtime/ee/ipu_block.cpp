@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <iterator>
+#include <smmintrin.h>
 #include <string>
 
 namespace {
@@ -189,38 +190,68 @@ void rotate(int& first,int& second,int w_low,int w_high,int low_input,int high_i
     const int shared=w_low*(low_input+high_input);
     first=shared+(w_high-w_low)*high_input;second=shared-(w_high+w_low)*low_input;
 }
-// One pass over d[0], d[step], ... d[7*step] (frequencies 0..7 in, samples 0..7 out). The row pass rounds with
-// 128 and shifts by 8, scaling the odd half's middle terms before its shift; the column pass rounds with 65536
-// and shifts by 17, shifting those terms by 8 before scaling.
-void idctPass(std::int16_t* d,unsigned step,bool column) {
-    const auto at=[&](unsigned n)->int {return d[n*step];};
-    const int even_dc=(at(0)<<11)+(column?65536:128),even_four=at(4)<<11;
-    int two_six_sum,two_six_difference;rotate(two_six_sum,two_six_difference,w6,w2,at(6),at(2));
+// The row pass over d[0..7] (frequencies in, samples out): rounds with 128 and shifts by 8, scaling the odd half's
+// middle terms before its shift.
+void idctRow(std::int16_t* d) {
+    const int even_dc=(d[0]<<11)+128,even_four=d[4]<<11;
+    int two_six_sum,two_six_difference;rotate(two_six_sum,two_six_difference,w6,w2,d[6],d[2]);
     const int a0=even_dc+even_four+two_six_sum,a3=even_dc+even_four-two_six_sum;
     const int a1=even_dc-even_four+two_six_difference,a2=even_dc-even_four-two_six_difference;
     int p0,p1,q0,q1;
-    rotate(p0,p1,w7,w1,at(7),at(1));
-    rotate(q0,q1,w3,w5,at(3),at(5));
+    rotate(p0,p1,w7,w1,d[7],d[1]);
+    rotate(q0,q1,w3,w5,d[3],d[5]);
     const int b0=p0+q0,b3=p1+q1;
-    int b1,b2;
-    if(column) {const int m0=(p0-q0)>>8,m1=(p1-q1)>>8;b1=(m0+m1)*181;b2=(m0-m1)*181;}
-    else {const int m0=p0-q0,m1=p1-q1;b1=((m0+m1)*181)>>8;b2=((m0-m1)*181)>>8;}
-    const unsigned shift=column?17:8;
+    const int m0=p0-q0,m1=p1-q1;
+    const int b1=((m0+m1)*181)>>8,b2=((m0-m1)*181)>>8;
     const int out[8]={a0+b0,a1+b1,a2+b2,a3+b3,a3-b3,a2-b2,a1-b1,a0-b0};
-    for(unsigned n=0;n<8;++n)d[n*step]=std::int16_t(out[n]>>shift);
+    for(unsigned n=0;n<8;++n)d[n]=std::int16_t(out[n]>>8);
+}
+
+// The column pass, four columns at a time in 32-bit lanes (the same integer arithmetic): rounds with 65536 and
+// shifts by 17, shifting the odd half's middle terms by 8 before scaling; each result keeps its low 16 bits.
+__m128i constant(int value) {return _mm_set1_epi32(value);}
+void rotateLanes(__m128i& first,__m128i& second,int w_low,int w_high,__m128i low_input,__m128i high_input) {
+    const __m128i shared=_mm_mullo_epi32(constant(w_low),_mm_add_epi32(low_input,high_input));
+    first=_mm_add_epi32(shared,_mm_mullo_epi32(constant(w_high-w_low),high_input));
+    second=_mm_sub_epi32(shared,_mm_mullo_epi32(constant(w_high+w_low),low_input));
+}
+void idctColumns(std::int16_t* d) {
+    for(unsigned half=0;half<2;++half) {
+        __m128i x[8];
+        for(unsigned k=0;k<8;++k)
+            x[k]=_mm_cvtepi16_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(d+k*8+half*4)));
+        const __m128i even_dc=_mm_add_epi32(_mm_slli_epi32(x[0],11),constant(65536)),even_four=_mm_slli_epi32(x[4],11);
+        __m128i two_six_sum,two_six_difference;rotateLanes(two_six_sum,two_six_difference,w6,w2,x[6],x[2]);
+        const __m128i dc_plus=_mm_add_epi32(even_dc,even_four),dc_minus=_mm_sub_epi32(even_dc,even_four);
+        const __m128i a0=_mm_add_epi32(dc_plus,two_six_sum),a3=_mm_sub_epi32(dc_plus,two_six_sum);
+        const __m128i a1=_mm_add_epi32(dc_minus,two_six_difference),a2=_mm_sub_epi32(dc_minus,two_six_difference);
+        __m128i p0,p1,q0,q1;
+        rotateLanes(p0,p1,w7,w1,x[7],x[1]);
+        rotateLanes(q0,q1,w3,w5,x[3],x[5]);
+        const __m128i b0=_mm_add_epi32(p0,q0),b3=_mm_add_epi32(p1,q1);
+        const __m128i m0=_mm_srai_epi32(_mm_sub_epi32(p0,q0),8),m1=_mm_srai_epi32(_mm_sub_epi32(p1,q1),8);
+        const __m128i b1=_mm_mullo_epi32(_mm_add_epi32(m0,m1),constant(181)),b2=_mm_mullo_epi32(_mm_sub_epi32(m0,m1),constant(181));
+        const __m128i out[8]={_mm_add_epi32(a0,b0),_mm_add_epi32(a1,b1),_mm_add_epi32(a2,b2),_mm_add_epi32(a3,b3),
+                              _mm_sub_epi32(a3,b3),_mm_sub_epi32(a2,b2),_mm_sub_epi32(a1,b1),_mm_sub_epi32(a0,b0)};
+        for(unsigned n=0;n<8;++n) {
+            // The low 16 bits of each shifted value (sign-extended first, so the saturating pack keeps them).
+            const __m128i shifted=_mm_srai_epi32(_mm_slli_epi32(_mm_srai_epi32(out[n],17),16),16);
+            _mm_storel_epi64(reinterpret_cast<__m128i*>(d+n*8+half*4),_mm_packs_epi32(shifted,shifted));
+        }
+    }
 }
 }
 
 void ipuInverseDct(std::array<int,64>& block) {
-    std::int16_t d[64];
+    alignas(16) std::int16_t d[64];
     for(unsigned n=0;n<64;++n)d[n]=std::int16_t(block[n]);
     for(unsigned row=0;row<8;++row) {
         std::int16_t* r=d+row*8;
         bool only_dc=true;for(unsigned n=1;n<8;++n)if(r[n])only_dc=false;
         if(only_dc) {const auto value=std::int16_t(std::uint16_t(r[0]<<3));for(unsigned n=0;n<8;++n)r[n]=value;continue;}
-        idctPass(r,1,false);
+        idctRow(r);
     }
-    for(unsigned column=0;column<8;++column)idctPass(d+column,8,true);
+    idctColumns(d);
     for(unsigned n=0;n<64;++n)block[n]=d[n];
 }
 

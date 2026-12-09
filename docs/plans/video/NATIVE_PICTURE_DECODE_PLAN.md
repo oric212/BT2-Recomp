@@ -140,10 +140,12 @@ input refill (0x3164C8), the error reports, field pictures and dual-prime predic
 that is not one of the 16; neither film reaches the last three. It falls back to the generated function on thread 1,
 with a watched quadword or without the IPU context. `BT2_NO_NATIVE_SOFDEC` keeps the generated one (for measuring).
 
-**Checked:** `BT2_SOFDEC_CHECK=<file>` (`runtime/probe/sofdec_check.cpp`) runs each picture natively, restores the
-state and runs the generated function, then compares main RAM (but the 4 KB of dead stack below the entry), the
-scratchpad, the IPU's and the DMA channels' registers and the caller's registers: 0 differences in all 1,188 pictures
-of both films (Release, 3,500 flips with the default pad script).
+**Checked:** `BT2_NATIVE_CHECK` (then `BT2_SOFDEC_CHECK`; `runtime/probe/native_check.cpp`) runs each picture
+natively, restores the state and runs the generated function, then compares main RAM (but the 4 KB of dead stack
+below the entry), the scratchpad, the IPU's and the DMA channels' registers and the GPRs: 0 differences in all 1,188
+pictures of both films (Release, 3,500 flips with the default pad script). The replacement declares dead what the
+MIPS calling convention leaves to the callee: the caller-saved GPRs but v0, v0's upper 64 bits, HI and LO (the
+subtree's multiplies are not mirrored).
 
 **Measured (step 3, Release, headless, 3,500 flips, `BT2_FIELD_LOG`):**
 
@@ -161,4 +163,32 @@ decode 19%, its colour conversion 8%, its device and input 8%, register and DMA 
 and the runtime around it about 30%. What is left to take: the per-access address checks (one span per buffer, the
 picture buffer written in whole macroblocks), the register calls inside the wait loops, and the IPU's own decoding.
 
-Next: step 5 (the films seen by the user in play), then the cheaper accesses above if the films still drop fields.
+**The films' first fields under a field (2026-12-09, the user's request).** Each film's first field decodes
+several pictures (the opening's 2,160 macroblocks) and still went over 16.7 ms. Its profile: half of it game code
+outside the picture decode, chiefly the film library's byte-by-byte start-code scan (0x2DCFE8) and memcpy, which
+fell back to generated code for its copies into RAM's uncached alias (244 copies of 2,018 bytes in that field). Done:
+
+- memcpy's replacement takes the uncached alias (plain RAM here), with the alias's access counters; tests added.
+- The start-code scan as host code (`runtime/ee/start_code_scan.cpp`): the same state machine, registers, stack
+  stores and checkpoints, `memchr` to the next zero byte; main's thread keeps the generated function.
+- The picture decoder reaches its object through one host pointer; reference rows read in place.
+- The IPU's inverse DCT does its column pass four columns at a time in 32-bit lanes (the same integer arithmetic;
+  a unit test compares it with the scalar passes on 20,000 random blocks).
+- `BT2_NATIVE_CHECK=<file>:<address>[:<calls>[:<first flip>]]` checks any replacement against its generated function:
+  the scan (5,000 calls) and memcpy (3,000 calls) exact, registers, HI and LO included.
+
+| Release, headless, 3,500 flips | Generated | Native, first version | Now |
+| --- | --- | --- | --- |
+| Opening's first field | 31.6 ms | 25.6 ms | 15.9 to 16.2 ms |
+| Logos' first field | 20.6 ms | 16.7 ms | 12.4 to 12.8 ms |
+| Film fields over 16.7 ms | 2 | 2 | 0 |
+| Slowest 1% of film fields | 8.9 ms | 6.1 ms | 5.6 ms |
+| Game-thread time of the 1,188 film fields | 8.41 s | 5.97 s | 5.44 s |
+
+**Still over a field: the menu video's first field.** The scripted fight's run (`tools/gate/pad-fight.txt`) plays
+a third, smaller video in the menus (flips 4,325 to 4,404, about 255 macroblocks a field, 22,000 in all); its first
+field takes 18.3 ms. Its profile leads with the IPU's coefficient decoding (11%, the bit reader 3% more): the lookup
+tables and the bit ring are in place, so the next gain there is a bit reader that keeps a window across a block's
+coefficients instead of three calls into `IpuInput` for each.
+
+Next: step 5 (the films seen by the user in play); the menu video's first field.

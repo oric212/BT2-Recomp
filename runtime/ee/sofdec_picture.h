@@ -1,9 +1,5 @@
 #pragma once
-#include <cstdint>
-
-class EeRuntime;
-struct R5900Context;
-class PS2Runtime;
+#include "ee/native_functions.h"
 
 // The film library's picture decode (CRI Sofdec, 0x318FC8, one MPEG picture per call) as host code
 // (docs/plans/video/NATIVE_PICTURE_DECODE_PLAN.md). It drives the port's IPU with the same commands in the same order,
@@ -14,8 +10,9 @@ class PS2Runtime;
 // whether the loaded image holds it.
 bool sofdecPictureCodeMatches(EeRuntime& runtime);
 // Replaces 0x318FC8; returns the generated function it replaces (the fallback).
-void (*installNativeSofdecPicture(EeRuntime& runtime))(std::uint8_t*, R5900Context*, PS2Runtime*);
-// The generated function it replaced (null before installNativeSofdecPicture).
-void (*generatedSofdecPicture())(std::uint8_t*, R5900Context*, PS2Runtime*);
-// The replacement itself, for a tool that runs it beside the generated function (the probe's BT2_SOFDEC_CHECK).
+NativeFunction installNativeSofdecPicture(EeRuntime& runtime);
+// The caller-saved GPRs it leaves differently (the kernels' temporaries), dead to the caller; HI and LO too (the
+// subtree's multiplies are not mirrored).
+extern const std::uint32_t sofdec_picture_dead_registers;
+// The replacement itself.
 void nativeSofdecPicture(std::uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime);

@@ -52,9 +52,9 @@ void installRpcLog(EeRuntime& runtime,const std::string& file);
 void installIpuTrace(EeRuntime& runtime,const std::string& spec);
 // BT2_SOFDEC_DIFF: what each of the first calls of the film library's picture decode changes (sofdec_diff.cpp).
 void installSofdecDiff(EeRuntime& runtime,const std::string& spec);
-// BT2_SOFDEC_CHECK=<file>: each picture decoded by the native and the generated code from the same state, compared
-// (sofdec_check.cpp).
-void installSofdecCheck(EeRuntime& runtime,const std::string& file);
+// BT2_NATIVE_CHECK=<file>:<hex address>[:<calls>[:<first flip>]]: calls of a replaced game function run natively and
+// as generated code from the same state, compared (native_check.cpp).
+void installNativeCheck(EeRuntime& runtime,const std::string& spec);
 
 // Checkpoint validation (checkpoint_checks.cpp): each throws if the reached state differs.
 void checkRuntimeBoundary(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop);

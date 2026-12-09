@@ -179,6 +179,42 @@ int main() {
         // A row with one AC coefficient: 10 at (0,1) gives 2 1 1 0 0 -1 -1 -2 (worked by hand through both passes).
         std::array<int,64> one{};one[1]=10;ipuInverseDct(one);
         check(one[0]==2 && one[1]==1 && one[2]==1 && one[3]==0 && one[4]==0 && one[5]==-1 && one[6]==-1 && one[7]==-2);
+        // The vectorised column pass against the scalar two passes, over random blocks: sparse and dense, small and
+        // at the coefficient limits (-2048..2047), so the 16-bit truncation between and after the passes is reached.
+        {
+            const auto pass=[](std::int16_t* d,unsigned step,bool column) {
+                const auto at=[&](unsigned n)->int {return d[n*step];};
+                const auto rotate=[](int& first,int& second,int w_low,int w_high,int low_input,int high_input) {
+                    const int shared=w_low*(low_input+high_input);
+                    first=shared+(w_high-w_low)*high_input;second=shared-(w_high+w_low)*low_input;
+                };
+                const int even_dc=(at(0)<<11)+(column?65536:128),even_four=at(4)<<11;
+                int s,t;rotate(s,t,1108,2676,at(6),at(2));
+                const int a0=even_dc+even_four+s,a3=even_dc+even_four-s,a1=even_dc-even_four+t,a2=even_dc-even_four-t;
+                int p0,p1,q0,q1;rotate(p0,p1,565,2841,at(7),at(1));rotate(q0,q1,2408,1609,at(3),at(5));
+                const int b0=p0+q0,b3=p1+q1;int b1,b2;
+                if(column) {const int m0=(p0-q0)>>8,m1=(p1-q1)>>8;b1=(m0+m1)*181;b2=(m0-m1)*181;}
+                else {const int m0=p0-q0,m1=p1-q1;b1=((m0+m1)*181)>>8;b2=((m0-m1)*181)>>8;}
+                const int out[8]={a0+b0,a1+b1,a2+b2,a3+b3,a3-b3,a2-b2,a1-b1,a0-b0};
+                for(unsigned n=0;n<8;++n)d[n*step]=std::int16_t(out[n]>>(column?17:8));
+            };
+            std::uint32_t seed=12345;
+            const auto next=[&]{seed=seed*1664525u+1013904223u;return seed>>8;};
+            for(unsigned trial=0;trial<20000;++trial) {
+                std::array<int,64> block{};
+                const unsigned density=trial%4,range=trial%3==0?4096:trial%3==1?256:16;
+                for(auto& value:block)if(next()%4<=density)value=int(next()%range)-int(range/2);
+                std::int16_t reference[64];for(unsigned n=0;n<64;++n)reference[n]=std::int16_t(block[n]);
+                for(unsigned row=0;row<8;++row) {
+                    std::int16_t* r=reference+row*8;bool only_dc=true;for(unsigned n=1;n<8;++n)if(r[n])only_dc=false;
+                    if(only_dc) {const auto v=std::int16_t(std::uint16_t(r[0]<<3));for(unsigned n=0;n<8;++n)r[n]=v;continue;}
+                    pass(r,1,false);
+                }
+                for(unsigned column=0;column<8;++column)pass(reference+column,8,true);
+                ipuInverseDct(block);
+                for(unsigned n=0;n<64;++n)check(block[n]==reference[n]);
+            }
+        }
         check(ipuQuantiserScale(8,false)==16 && ipuQuantiserScale(8,true)==8 && ipuQuantiserScale(31,true)==112);
         // IDEC, CSC and PACK stay refused.
         IpuDevice other;

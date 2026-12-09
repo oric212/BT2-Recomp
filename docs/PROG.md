@@ -69,9 +69,10 @@ film decoder's rounding.
 
 ## Latest
 
-- **2026-12-09: the films' pictures decoded by native code.** The film library's picture decoding now runs as
-  hand-written code instead of translated game code, with every picture checked identical to the game's own result.
-  The films take 29% less processor time (the opening's heaviest moment 31.6 to 25.6 ms). Not yet seen in play.
+- **2026-12-09: the films' pictures decoded by native code.** The film library's picture decoding, its search for the
+  next picture and the copies it makes now run as hand-written code, every picture checked identical to the game's
+  own. The films take 35% less processor time, and their heaviest moments now fit in a field (the opening's 31.6 to
+  16 ms, the logos' 20.6 to 12.5 ms), so they should no longer drop a frame as they start. Not yet seen in play.
 - **2026-12-08: in-between pictures paired fighter by fighter.** At 60 fps, a tear and some 30 fps moments came from
   frames where the game draws the two fighters in the other order: the in-between picture paired one fighter's body
   parts with the other's. Each body part is now paired with itself, so those frames get a clean in-between picture.
