@@ -69,6 +69,9 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: the films' pictures decoded by native code.** The film library's picture decoding now runs as
+  hand-written code instead of translated game code, with every picture checked identical to the game's own result.
+  The films take 29% less processor time (the opening's heaviest moment 31.6 to 25.6 ms). Not yet seen in play.
 - **2026-12-08: in-between pictures paired fighter by fighter.** At 60 fps, a tear and some 30 fps moments came from
   frames where the game draws the two fighters in the other order: the in-between picture paired one fighter's body
   parts with the other's. Each body part is now paired with itself, so those frames get a clean in-between picture.
@@ -160,7 +163,7 @@ For developers: the PS2's parts, and how the port handles each one.
 | IOP services | ✅ Matches the original | The PS2's second processor handles the disc, files, controllers, memory card, sound and the CRI middleware. The port answers these requests itself and runs no IOP code. Its answers equal PCSX2's from boot to the title demo ([plan](plans/iop/NATIVE_SERVICES_PLAN.md)). |
 | GS and display | 🟢 Tested | The PS2's graphics chip. Its commands are drawn on your graphics card by paraLLEl-GS, on its own threads. The outline, glow and depth-of-field effects have their own native passes. |
 | GIF / VIF / VU | ✅ Matches the original | The paths that carry graphics data to the GS, and the VU1 vector unit that prepares it. The VU1 programs run natively, and VU1's memory equals PCSX2's in fight frames; the gate checks this. |
-| IPU / video | ✅ Matches the original | The PS2's video decoder. Both films are decoded by the game's own Sofdec video library, with PCSX2's arithmetic. |
+| IPU / video | ✅ Matches the original | The PS2's video decoder. Both films are decoded with PCSX2's arithmetic; the Sofdec library's picture decoding runs as native code, checked identical to the game's own. |
 | Sound | 🟢 Tested | Music and voice streams (ADX) are mixed the way the game's CRI sound driver mixes them, and a native player plays the sound effects, at 48 kHz stereo ([plan](plans/sound/SOUND_OUTPUT_PLAN.md)). |
 | Input | 🟢 Tested | Keyboard, Xbox controllers (XInput), and the DualSense, DualShock 4 and generic gamepads (HID). Buttons can be changed in the launcher and in the in-game menu. |
 | Memory card | ✅ Matches the original | Each memory card is a folder on the PC. Saves are byte-identical to the original's ([plan](plans/memory-card/MEMORY_CARD_PLAN.md)). |

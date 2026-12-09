@@ -730,6 +730,10 @@ Cache).
   video macroblocks decoded so far. It finds hitches, loading stretches and when the films play.
 - **`BT2_FIELD_CALLS=<file>:<field>`** writes how often each function was called in that field, with its busiest
   caller: what a slow field was doing.
+- **`BT2_SOFDEC_CHECK=<file>`** runs each film picture through the native decode (`ee/sofdec_picture.cpp`) and,
+  the state restored, through the generated function, and writes the differences (RAM, scratchpad, IPU and DMA
+  registers, caller registers) and both versions' time every 100 pictures (`probe/sofdec_check.cpp`).
+  **`BT2_NO_NATIVE_SOFDEC=1`** keeps the generated picture decode, to measure without it.
 - **`BT2_IPU_TRACE=<file>:<first flip>:<last flip>`** writes, in order, every call into the film library
   (0x316000 to 0x31C000, 0x338000 to 0x339000) with its thread and arguments, and every IPU and IPU DMA register
   read and write with its value (`probe/ipu_trace.cpp`; the [native picture decode plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).

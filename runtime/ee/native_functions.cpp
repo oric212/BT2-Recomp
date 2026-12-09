@@ -1,6 +1,8 @@
 #include "ee/native_functions.h"
 #include "ee/ee_runtime.h"
 #include "ee/ps2_runtime_macros.h"
+#include "ee/sofdec_picture.h"
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -69,7 +71,10 @@ std::uint32_t installNativeMemcpyForTest(EeRuntime& runtime) {
 
 unsigned registerNativeFunctions(EeRuntime& runtime) {
     const auto ram=runtime.memory();
-    if(ram.size()<memcpy_address+memcpy_size || nativeCodeHash(ram.subspan(memcpy_address,memcpy_size))!=memcpy_hash)return 0;
-    generated_memcpy=runtime.replaceFunction(memcpy_address,nativeMemcpy);
-    return 1;
+    unsigned installed=0;
+    if(ram.size()>=memcpy_address+memcpy_size && nativeCodeHash(ram.subspan(memcpy_address,memcpy_size))==memcpy_hash)
+        {generated_memcpy=runtime.replaceFunction(memcpy_address,nativeMemcpy);++installed;}
+    // The film library's picture decode (sofdec_picture.cpp); BT2_NO_NATIVE_SOFDEC keeps the generated one (a measurement).
+    if(!std::getenv("BT2_NO_NATIVE_SOFDEC") && sofdecPictureCodeMatches(runtime)) {installNativeSofdecPicture(runtime);++installed;}
+    return installed;
 }

@@ -1082,6 +1082,7 @@ int main(int argc, char** argv) {
         if (!std::getenv("BT2_NO_NATIVE_FUNCTIONS")) registerNativeFunctions(runtime);
         // BT2_SOFDEC_DIFF=<file>:<calls>: what each picture decode changes (sofdec_diff.cpp).
         if (const char* diff = std::getenv("BT2_SOFDEC_DIFF")) installSofdecDiff(runtime, diff);
+        if (const char* check = std::getenv("BT2_SOFDEC_CHECK")) installSofdecCheck(runtime, check);
         // BT2_ONLINE_VIEW=1|2 (online battles): the local player, whose view alone is shown full screen (ee/online_view.h).
         if (const char* view = std::getenv("BT2_ONLINE_VIEW")) {
             const unsigned player = unsigned(std::atoi(view));

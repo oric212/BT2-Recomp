@@ -30,7 +30,7 @@ FRAMES = 5100
 # matched PCSX2's exactly, step 6): the strip program's clipper pushes clipped triangles out from their true centre
 # (was 3b1d549c9add3d06, 724706804; the start count unchanged).
 BASELINE = {'vu1_kick_hash': 'aeff76be1011da3b', 'vu1_instructions': 724712690, 'vu1_runs': 2140194}
-ENTERED_AT_LEAST = 3700 # 3,731 at the baseline; the exact count moves when the map splits functions.
+ENTERED_AT_LEAST = 3670 # 3,695 at the baseline (3,726 with BT2_NO_NATIVE_SOFDEC: the films' picture decode is native); the exact count moves when the map splits functions.
 
 
 def judge(report):

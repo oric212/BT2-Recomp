@@ -128,8 +128,37 @@ of them still valid (32, or 32 - (IPU_BP & 31) after a VDEC while the input is s
 command's kind, 0x12C a flag for an invalid code. The address increment takes VDEC's escapes (0x22 stuffing, 0x23
 escape: +33) and checks a start code after it (0x31A5A0 with 11 bits, 15 at object 0x858).
 
-**Next in step 1:** the macroblock header (0x319B00, 0x319960, 0x319538,
-0x31A708) and the job building (0x3186D0, 0x317FC8, 0x318920) to the level of the commands issued and the fields
-written.
+**Built (2026-12-09): the whole picture natively (steps 2 and 4 together).** `runtime/ee/sofdec_picture.cpp` replaces
+0x318FC8 through `registerNativeFunctions`, behind a hash of the picture subtree (0x317FC8 to 0x31BA28, 0x31C7F8 to
+0x31C9E8) and the kernel tables (0x368228, 0x40 bytes). Each member stands for one guest function and has its effects
+in the same order: the IPU's and the DMA channels' registers through `EeRuntime::ipuRead` and `ipuWrite` (a read of
+IPU_TOP can pull input, so the order is kept), the object's fields, the row's locals in its own stack frame, the job
+records, the toSPR chain at 0x3A6D80, the scratchpad prediction and the picture buffer. The 16 prediction kernels are
+in C++ with the game's rounding, including its two quirks (the averaging kernels' upper lanes and chroma round by
+sign; the four-tap averaging kernel rounds its first row with +2, the rest with +1). Guest code still runs for the
+input refill (0x3164C8), the error reports, field pictures and dual-prime prediction (0x317FC8), and a kernel pointer
+that is not one of the 16; neither film reaches the last three. It falls back to the generated function on thread 1,
+with a watched quadword or without the IPU context. `BT2_NO_NATIVE_SOFDEC` keeps the generated one (for measuring).
 
-Nothing of the native decode is built yet; the two diagnostics are.
+**Checked:** `BT2_SOFDEC_CHECK=<file>` (`runtime/probe/sofdec_check.cpp`) runs each picture natively, restores the
+state and runs the generated function, then compares main RAM (but the 4 KB of dead stack below the entry), the
+scratchpad, the IPU's and the DMA channels' registers and the caller's registers: 0 differences in all 1,188 pictures
+of both films (Release, 3,500 flips with the default pad script).
+
+**Measured (step 3, Release, headless, 3,500 flips, `BT2_FIELD_LOG`):**
+
+| | Generated | Native |
+| --- | --- | --- |
+| Game-thread time of the 1,188 film fields | 8.41 s | 5.97 s (-29%) |
+| Average film field | 7.1 ms | 5.0 ms |
+| Opening's first field (2,160 macroblocks) | 31.6 ms | 25.6 ms |
+| Logos' first field (1,024 macroblocks) | 20.6 ms | 16.7 ms |
+| One picture, in the check's own timing | 5.3 ms | 3.2 ms |
+
+Less than the plan's estimate (3 times): a sampled profile of the opening film with the native decode gives the
+native picture code 20% of the samples (`Decoder::at`, the address check of each guest access, 6%), the IPU's block
+decode 19%, its colour conversion 8%, its device and input 8%, register and DMA access 6%, and the rest of the game
+and the runtime around it about 30%. What is left to take: the per-access address checks (one span per buffer, the
+picture buffer written in whole macroblocks), the register calls inside the wait loops, and the IPU's own decoding.
+
+Next: step 5 (the films seen by the user in play), then the cheaper accesses above if the films still drop fields.
