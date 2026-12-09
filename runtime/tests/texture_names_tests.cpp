@@ -2,6 +2,7 @@
 // the palette as read at CSA, the format word, and the names of textures drawn after image transfers.
 #include "gs/textures/gs_texture_names.h"
 #include "gs/cpu/gs_command_sink.h"
+#include "gs/textures/palette_painter.h"
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 #include <cstdlib>
@@ -293,6 +294,90 @@ int main() {
         require(!load()->palette_drawn);
         sprite(0,8);
         require(load()->palette_drawn);
+    }
+    {
+        // The palette painter (gs/textures/palette_painter.h): the fighters' relight, a 64 x 32 textured sprite copying a
+        // 32-bit area 1:1, then a second pass blending into it with the alpha kept by FBMSK.
+        std::vector<std::uint32_t> memory(1024*1024);
+        std::array<std::uint64_t,0x64> regs{};
+        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<64;++x)memory[GsCommandSink::ct32Word(0x340,1,x,y)]=0x11000000u*(x%4)+y*0x010203u+x*7u;
+        regs[0x4C]=24ull|(1ull<<16);regs[0x4E]=1ull<<32;regs[0x47]=0x30000;regs[0x42]=0x8000000064ull;regs[0x08]=0x5;
+        regs[0x06]=tex0(0x340,1,0x00,6,5)|(1ull<<34);
+        const std::uint64_t prim=0x156; // Sprite, textured, blended, UV.
+        const palette_painter::Vertex a{0,0x80808080,0},b{(64ull<<4)|((32ull<<4)<<16),0x80808080,(64ull<<4)|((32ull<<4)<<16)};
+        require(!palette_painter::refusal(regs,prim,6) && !palette_painter::readsFrame(regs,prim));
+        const auto area=palette_painter::spriteArea(a,b,0,{0,2047,0,2047});
+        require(area && area->x0==0 && area->y0==0 && area->x1==63 && area->y1==31);
+        const auto t=palette_painter::textureArea(regs,prim,a,b,*area);
+        require(t.x0==0 && t.y0==0 && t.x1==63 && t.y1==31);
+        palette_painter::paintSprite(memory,regs,prim,a,b,*area);
+        bool copied=true;
+        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<64;++x)
+            copied=copied && memory[GsCommandSink::ct32Word(24*32,1,x,y)]==memory[GsCommandSink::ct32Word(0x340,1,x,y)];
+        require(copied);
+        // Second pass: (Cs - Cd) * 0x40 / 128 + Cd from a uniform texture, alpha kept; it reads the frame.
+        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<64;++x)memory[GsCommandSink::ct32Word(0x380,1,x,y)]=0x80C86432u;
+        regs[0x06]=tex0(0x380,1,0x00,6,5)|(1ull<<34);regs[0x42]=0x4000000064ull;regs[0x4C]|=0xFF000000ull<<32;
+        require(palette_painter::readsFrame(regs,prim));
+        const std::uint32_t before=memory[GsCommandSink::ct32Word(24*32,1,5,3)];
+        palette_painter::paintSprite(memory,regs,prim,a,b,*area);
+        const auto mixed=[&](unsigned shift,int s){const int d=int((before>>shift)&0xFF);return std::uint32_t(((s-d)*0x40>>7)+d)<<shift;};
+        require(memory[GsCommandSink::ct32Word(24*32,1,5,3)]==(mixed(0,0x32)|mixed(8,0x64)|mixed(16,0xC8)|(before&0xFF000000u)));
+        // Coverage: a sprite from x 0.5 to 1.5 covers pixel 1 only; one from 0.5 to 0.75 none.
+        const palette_painter::Vertex c{8,0,0},d{24|(16ull<<16),0,0},e{12|(16ull<<16),0,0};
+        const auto one=palette_painter::spriteArea(c,d,0,{0,2047,0,2047});
+        require(one && one->x0==1 && one->x1==1 && one->y0==0 && one->y1==0 && !palette_painter::spriteArea(c,e,0,{0,2047,0,2047}));
+        require(!palette_painter::spriteArea(a,b,0,{100,200,0,10})); // Outside the scissor.
+        // Refused: bilinear filtering, Z written, a 16-bit frame, triangles.
+        regs[0x14]=0x60;require(palette_painter::refusal(regs,prim,6));regs[0x14]=0;
+        regs[0x4E]=0;require(palette_painter::refusal(regs,prim,6));regs[0x4E]=1ull<<32;
+        regs[0x4C]|=2ull<<24;require(palette_painter::refusal(regs,prim,6));regs[0x4C]&=~(63ull<<24);
+        require(palette_painter::refusal(regs,prim,3));
+    }
+    {
+        // A palette the game draws, swapped within a frame (Turles' face lines shown and hidden by a palette): each load
+        // names the palette drawn just before it, with no copy from the renderer.
+        const auto source=[](std::uint32_t seed) {
+            std::vector<std::uint8_t> bytes(64*32*4);
+            for(std::size_t i=0;i<bytes.size();++i)bytes[i]=std::uint8_t(i*13+seed);
+            return bytes;
+        };
+        // The palette the draw leaves: the source's first 8 x 2 pixels (a 16-entry CT32 palette).
+        const auto paletteOf=[](const std::vector<std::uint8_t>& bytes) {
+            std::vector<std::uint8_t> out;
+            for(unsigned y=0;y<2;++y)out.insert(out.end(),bytes.begin()+y*256,bytes.begin()+y*256+32);
+            return out;
+        };
+        std::vector<std::uint8_t> pixels(64*32/2,0x11);
+        const auto expected=[&](const std::vector<std::uint8_t>& palette) {
+            GsTextureNames plain;
+            upload(plain,0x100,2,0x14,64,32,pixels);upload(plain,0x300,1,0x00,8,2,palette);
+            plain.reg(0x06,tex0(0x100,2,0x14,6,5,0x300,0,1));
+            return plain.name(tex0(0x100,2,0x14,6,5,0x300),0)->palette;
+        };
+        GsTextureNames names;
+        upload(names,0x100,2,0x14,64,32,pixels);
+        upload(names,0x300,1,0x00,8,2,std::vector<std::uint8_t>(16*4,0x40));
+        const auto load=[&]{names.reg(0x06,tex0(0x100,2,0x14,6,5,0x300,0,1));return names.name(tex0(0x100,2,0x14,6,5,0x300),0);};
+        require(!load()->palette_drawn); // Page 24 watched from now on.
+        const auto relight=[&]{
+            names.reg(0x4C,24ull|(1ull<<16));names.reg(0x4E,1ull<<32);names.reg(0x47,0x30000);names.reg(0x42,0x8000000064ull);
+            names.reg(0x08,0x5);names.reg(0x06,tex0(0x340,1,0x00,6,5)|(1ull<<34));names.reg(0x18,0);
+            names.reg(0x00,0x156);
+            names.reg(0x01,0x80808080);names.reg(0x03,0);names.reg(0x05,0);
+            names.reg(0x03,(64ull<<4)|((32ull<<4)<<16));names.reg(0x05,(64ull<<4)|((32ull<<4)<<16));
+        };
+        const auto lit=source(1),unlit=source(2);
+        upload(names,0x340,1,0x00,64,32,lit);relight();
+        const auto first=load();
+        require(first->palette_drawn && !first->palette_unknown && first->palette==expected(paletteOf(lit)));
+        upload(names,0x340,1,0x00,64,32,unlit);relight();
+        const auto second=load();
+        require(second->palette_drawn && !second->palette_unknown && second->palette==expected(paletteOf(unlit)));
+        require(names.painted_sprites==2 && names.paint_refusals.empty());
+        // An upload over the painted palette is the palette's own again.
+        upload(names,0x300,1,0x00,8,2,paletteOf(lit));
+        require(!load()->palette_drawn);
     }
     {
         // The copy before an upload over a drawn palette: asked for once, at that upload, for the palette's page; once the

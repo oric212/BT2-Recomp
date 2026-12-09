@@ -32,7 +32,9 @@
 // memory layouts from the public GS layout as in gs_command_sink.h.
 class GsTextureNames {
 public:
-    GsTextureNames():memory_(1024*1024) {regs_[0x1A]=1;} // PRMODECONT starts at 1: PRIM's attributes apply.
+    // PRMODECONT starts at 1: PRIM's attributes apply; the scissors at the GS's whole drawing range until the game sets them.
+    ~GsTextureNames(); // Prints the palette check (BT2_PALETTE_CHECK).
+    GsTextureNames():memory_(1024*1024) {regs_[0x1A]=1;regs_[0x40]=regs_[0x41]=0x07FF000007FF0000ull;}
     // A GS register write as the GIF delivers it (A+D, REGLIST, decoded PACKED).
     void reg(unsigned reg,std::uint64_t value);
     // A run of PACKED vertices (gs_command_sink.cpp): the same as their register writes one by one. `last`: each
@@ -76,6 +78,8 @@ public:
     std::uint64_t uploaded_pixels=0;
     // Uploads and CLUT loads that repeated the last one into unchanged memory, so nothing changed.
     std::uint64_t uploads=0,clut_loads=0,repeated_uploads=0,repeated_cluts=0;
+    // Sprites over palette pages painted here, and those refused by reason (palette_painter.h).
+    std::uint64_t painted_sprites=0;std::map<std::string,std::uint64_t> paint_refusals;
 
     std::vector<std::uint32_t>& memory() {return memory_;}
 
@@ -109,6 +113,11 @@ public:
     // in the table is hashed as before, so names never differ.
     void shareHashesWith(GsTextureNames& other);
     std::uint64_t shared_hits=0,shared_misses=0;
+    // BT2_PALETTE_CHECK (diagnostics, docs/guides/TOOLS.md): the renderer's GS memory now. Every 97th CLUT load is
+    // compared with it; the counts (checked and wrong from uploaded palettes, then from drawn ones) and the painter's are
+    // printed when the names end.
+    std::function<std::span<const std::uint32_t>()> palette_truth;
+    std::uint64_t palette_check_loads=0;std::array<std::uint64_t,4> palette_checks{};
 
 private:
     std::vector<std::uint32_t> memory_; // GS memory, 4 MB, by word address.
@@ -174,14 +183,34 @@ private:
     std::bitset<512> clut_pages_,copied_,late_copied_;
     std::vector<std::uint32_t> late_copy_; // Pages as drawn before an upload over them (takeLatePage).
     std::uint64_t late_page_asked_=~0ull;   // The transfer and page last asked for (on_late_upload).
-    std::array<std::uint64_t,512> page_drawn_{};
+    // Each vertex's UV and RGBAQ as they were when it came, and whether it came in a vertex run (whose registers are its
+    // last values only), for the painter.
+    std::array<std::uint64_t,3> vertex_uv_{},vertex_rgbaq_{};std::array<bool,3> vertex_in_run_{};bool in_run_=false;
+    // The generation of the last draw over each page the painter did not paint (any frame or Z buffer, by its area).
+    std::array<std::uint64_t,512> page_any_drawn_{};
+    std::vector<std::uint64_t> block_painted_=std::vector<std::uint64_t>(16384); // The generation of the last paint per block.
+    const char* last_refusal_=nullptr; // Why the last sprite over a palette page was not painted, for the draw log.
     std::array<std::uint64_t,3> vertices_{};unsigned vertex_count_=0;
     std::vector<std::uint32_t> drawn_copy_;
     void vertex(std::uint64_t xyz);
     // Whether a primitive of `kicks`, or of them with the last vertices before them, may cover a watched palette page:
     // checked over all of them at once (a primitive's area lies in theirs), so a run that cannot is not taken apart.
     bool runReachesPalettes(std::span<const std::uint64_t> kicks) const;
-    bool pageDrawn(unsigned page) const {return page_drawn_[page]>page_written_[page] && page_drawn_[page]>all_written_;}
+    // A context's SCISSOR as x0, x1, y0, y1 in window pixels (inclusive): a draw over a palette page outside it leaves the
+    // palette as it is (the scene's triangles far off screen, 2026-12-09: counted as drawn over the fighters' uploaded
+    // palettes, which were then read from a copy frames old, and Turles' face drew its hidden lines' variant).
+    std::array<int,4> scissorOf(unsigned context) const {
+        const auto s=regs_[0x40+context];
+        return {int(s&0x7FF),int((s>>16)&0x7FF),int((s>>32)&0x7FF),int((s>>48)&0x7FF)};
+    }
+    bool pageDrawn(unsigned page) const {for(unsigned b=0;b<32;++b)if(blockDrawn(page*32+b))return true;return false;}
+    // Drawn palettes painted here (palette_painter.h): a sprite over a palette page whose state, texture and frame
+    // area are known is drawn into the copy of GS memory and counts as written; otherwise it is left to the
+    // renderer's copies. Whether it was painted.
+    bool paint(std::uint64_t prim,unsigned context,std::uint64_t offset,const std::array<int,4>& scissor);
+    void noteDraw(unsigned context,int x0,int y0,int x1,int y1); // A draw not painted: its pages hold the renderer's content.
+    void noteRun(std::span<const std::uint64_t> kicks);           // The same for a vertex run, by its area.
+    bool blockKnown(unsigned block) const;                         // Whether the copy of memory holds what the GS does there.
     bool blockDrawn(unsigned block) const {return block_drawn_[block]>block_written_[block] && block_drawn_[block]>all_written_;}
     void markDrawn(unsigned page,int x0,int y0,int x1,int y1,bool by_blocks); // A draw over a watched palette page (inclusive, in the page).
 };

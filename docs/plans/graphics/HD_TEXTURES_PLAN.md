@@ -221,7 +221,37 @@ lines hidden). The game shows one and hides the other by swapping their palettes
 blank variant chosen 2 to 3 times for each while the game's texture had no lines (spread 0.0 to 0.4) and the lined one
 when it had (37). A swap shown with a copy taken before it draws the blank variant over a visible face: the same
 cause as the red dome above (a palette named from a copy one to three frames old). **The fix is the one the dome
-needs, for every drawn palette:** name it from what it holds at the CLUT load.
+needs, for every drawn palette:** name it from what it holds at the CLUT load. Done: "Drawn palettes painted" below.
+
+### Drawn palettes painted (2026-12-09)
+
+The general fix for the red dome and Turles' face (the user: "make a general fix and not targeted only at Turles so
+the bug won't return"). **Measured first** (`BT2_PALETTE_CHECK`: every 97th CLUT load compared with the renderer's GS
+memory read back at that moment; demo fight, 45 s): of about 13,400 loads from drawn palettes, about 3,700 named a
+palette the GPU did not hold at that moment (28 %), 1,840 of them from a stale copy; of 11,300 from uploads, 10.
+Clipping the draws by the scissor (off-screen triangles had marked palette pages drawn) without more made it worse
+(54 %): pages no longer marked were no longer copied back. `BT2_PALETTE_DRAW_LOG` showed what draws over the
+fighters' palette pages: only 64 x 64 sprites copying a 32-bit texture the game uploaded (TEX1 0, point sampling) into
+a 32-bit frame, Z test always and Z writes masked; the first pass replaces (ALPHA `0x8000000064`, Cs), the next blend
+into it with FIX 0x13 to 0x7f and FBMSK `0xff000000`.
+
+**The fix** (`gs/textures/palette_painter.*`, used by `GsTextureNames`): such a sprite over a palette page is drawn on
+the CPU into the names' copy of GS memory with the GS's rules (coverage from the first pixel at or after the left and
+top edges, the second vertex's colour, UV, the four texture functions and TCC, blending with PABE and COLCLAMP, FBA,
+FBMSK, wrap modes) and counts as written, so the CLUT load reads the palette as it is at that moment, swaps within a
+frame included. Painted palettes are still marked drawn (the lit variants are chosen as before). Painting needs the
+texture's blocks and, when the draw reads the frame, the frame's blocks to be known (written by uploads or painted);
+any other draw is noted by its frame area (and Z buffer's), so a block the renderer drew is never read as known. What
+is not painted (other primitives, filtered or 16-bit-frame draws, unknown sources) keeps the copy's way, with the
+reason counted. Every generalized case has a test (`texture_names_tests.cpp`: a 1:1 copy, a masked blend pass,
+coverage, the scissor, refusals, a palette swapped within a frame).
+
+**Result** (same check, demo fight 45 s, 1x and 16x alike): 11,753 sprites painted; loads from drawn palettes wrong
+14 of 10,628, from uploads 0 of 11,490. The 14: the first relight of a fighter's palette page comes before the page's
+first CLUT load (a page is watched from its first load), so that frame's loads take the copy's way. Not painted in that
+fight: about 25,000 filtered sprites and 60,000 draws into 16-bit frames over pages that held a palette once (the
+stage's effects), none of whose loads were wrong. **Waiting for the user:** Turles' face and Frieza's dome in play;
+Frieza's fight was not run here.
 
 ### Fighters blurry from far away (the user, 2026-12-09)
 

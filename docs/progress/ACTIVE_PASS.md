@@ -7,21 +7,19 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09):** responsiveness step 7 built at 30 fps, opt-in (`BT2_PREDICTED_FRAMES=1` with Low input
-lag; `host/list_prediction.h`, `gs/gpu/predicted_frames.*`): every predicted picture equal to the main renderer's
-(`BT2_PREDICTED_CHECK`). The late fields it brought (the user's played fight: 128, 21 by a whole field) were the
-game's busiest fields slowed by the renderers' threads on its core: the game's thread now has a core of its own in
-every paced run (`reserveCoreForTheGame`, `host/thread_priority.h`; `BT2_GAME_CORE=off`): 7 late fight fields without
-prediction, 11 with it (were 33 to 87 and 303 to 456); press to screen 75.7 ms with prediction against 108.4. The
-window no longer stops answering during predicted fights (`ViewerWindow::presentedElsewhere`). The user's report of
-Turles' face losing its lines traced to the same cause as Frieza's red dome (below). Results in the
-[responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md).
+**Last done (2026-12-09):** drawn palettes painted on the CPU (`gs/textures/palette_painter.*`, used by
+`GsTextureNames`), the general fix for Turles' face losing its lines and Frieza's red dome: the sprites the game builds
+a fighter's palettes with are drawn into the names' copy of GS memory with the GS's rules, so a CLUT load reads the
+palette as it is at that moment (swaps within a frame included); anything else keeps the copy's way. Checked against
+the renderer's memory (`BT2_PALETTE_CHECK`, demo fight 45 s, 1x and 16x): drawn palettes wrong 14 of 10,628 (were
+about 3,700 of 13,400), uploaded 0 of 11,490. Before that: responsiveness step 7 at 30 fps, opt-in
+(`BT2_PREDICTED_FRAMES=1`), and the game's thread on a core of its own ([responsiveness
+plan](../plans/ee/RESPONSIVENESS_PLAN.md)).
 
-**Next pass: drawn palettes named from what they hold when drawn** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md),
-"Full Power Frieza's head dome" and "Turles' face"), a general fix for every fighter (the user: "make a general fix
-and not targeted only at Turles so the bug won't return"). The demo fight (`BT2_START_BATTLE` as in
-`press_to_screen.py`: Piccolo against Turles) shows Turles' face; `BT2_HD_VARIANT_LOG` records each lit variant
-choice. Then the user's play with `BT2_PREDICTED_FRAMES=1` (60 fps off) before it becomes the default.
+**Next pass:** the user's look at Turles' face and Frieza's dome; their play with `BT2_PREDICTED_FRAMES=1` (60 fps
+off) before it becomes the default; then the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order
+(input lag, then cheaper in-between pictures). Open in the painter's scope: the first relight of a page before its
+first CLUT load (one frame per fighter page at a fight's start) still takes the copy's way.
 
 **Useful ids:** fighters Goku 0, Frieza 27 (first form), 28, 29, 30 (final), 31 (Full Power), 32 (Mecha); Burter 24,
 Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at night (with houses), 0 the Wasteland.
@@ -33,8 +31,9 @@ is left for the user to delete (hard links to the disc image only).
 ## Waiting for the user
 
 - **Burter (2026-12-09):** their play with the fix: his body (and every fighter's) keeps its lines with HD.
-- **Frieza's red dome (2026-12-09):** whether it shows only right after hits, or also with no hit near (then another
-  cause); F8 right after it saves the record of the last 20 seconds.
+- **Frieza's red dome and Turles' face (2026-12-09):** their look with the painted palettes; if the dome still turns
+  red, whether right after hits or also with no hit near (then another cause); F8 right after it saves the record of
+  the last 20 seconds.
 - **Far fighters (2026-12-09):** a screenshot of a fighter far away with HD on, and whether PCSX2 with the same pack
   looks sharper there.
 - **The record key (2026-12-09):** F8 right after a stutter or glitch saves `user\record-<date>-<time>.txt`.

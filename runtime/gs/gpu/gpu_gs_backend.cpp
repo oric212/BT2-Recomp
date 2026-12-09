@@ -530,6 +530,7 @@ void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uin
     }
     state_->pack=std::make_shared<HdTexturePack>(*state_->device,folder,budget_bytes,playstation_buttons,overrides);
     replaceTextures(names);
+    if(std::getenv("BT2_PALETTE_CHECK"))names.palette_truth=[this]{return readVram();}; // Diagnostics: the painted palettes checked.
 }
 
 void GpuGsBackend::shareHdTextures(const GpuGsBackend& primary,GsTextureNames& names,bool late_palettes) {

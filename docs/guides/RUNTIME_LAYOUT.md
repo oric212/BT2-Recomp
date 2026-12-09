@@ -139,7 +139,8 @@ hold the list of passes and their switches. Each pass has its own file: `ink_edg
 headers made by `tools/graphics/gpu/build_native_shaders.py`.
 
 **`gs/textures/`**: `gs_texture_names.*` names textures the way PCSX2 does, so HD packs made for PCSX2 work. It keeps
-its own copy of GS memory and the colour table, fed by the command sink. `texture_colours.*` sums up a texture's
+its own copy of GS memory and the colour table, fed by the command sink. `palette_painter.*` draws into that copy the
+sprites the game builds its fighters' palettes with, so a drawn palette is known when it is loaded. `texture_colours.*` sums up a texture's
 colours, to choose a pack's lit variant.
 
 ## services: the native IOP services

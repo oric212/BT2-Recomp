@@ -1,13 +1,16 @@
 #include "gs/textures/gs_texture_names.h"
 #include "gs/cpu/gs_command_sink.h"
+#include "gs/textures/palette_painter.h"
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 #include <algorithm>
 #include <array>
 #include <emmintrin.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 namespace {
 constexpr unsigned psm_ct32=0x00,psm_ct24=0x01,psm_t8=0x13,psm_t4=0x14,psm_t8h=0x1B,psm_t4hl=0x24,psm_t4hh=0x2C;
@@ -92,6 +95,15 @@ std::string GsTextureNames::Name::text() const {
     if(has_palette)std::snprintf(buffer,sizeof(buffer),"%llx-%llx-%08x",static_cast<unsigned long long>(texture),static_cast<unsigned long long>(palette),format);
     else std::snprintf(buffer,sizeof(buffer),"%llx-%08x",static_cast<unsigned long long>(texture),format);
     return buffer;
+}
+
+GsTextureNames::~GsTextureNames() {
+    if(!palette_truth)return;
+    std::string refused;
+    for(const auto& [why,n]:paint_refusals)refused+=(refused.empty()?"":", ")+why+' '+std::to_string(n);
+    std::fprintf(stderr,"Palette check: %llu sprites painted (refused: %s); CLUT loads checked from uploaded palettes %llu, wrong %llu; from drawn palettes %llu, wrong %llu\n",
+                 (unsigned long long)painted_sprites,refused.empty()?"none":refused.c_str(),(unsigned long long)palette_checks[0],
+                 (unsigned long long)palette_checks[1],(unsigned long long)palette_checks[2],(unsigned long long)palette_checks[3]);
 }
 
 void GsTextureNames::reg(unsigned reg,std::uint64_t value) {
@@ -287,10 +299,10 @@ void GsTextureNames::writeBytes(std::span<const std::uint8_t> data,std::uint64_t
 }
 
 void GsTextureNames::vertex(std::uint64_t xyz) {
-    vertices_[vertex_count_++%3]=xyz;
-    if(clut_pages_.none())return;
+    const unsigned slot=vertex_count_++%3;
+    vertices_[slot]=xyz;vertex_uv_[slot]=regs_[0x03];vertex_rgbaq_[slot]=regs_[0x01];vertex_in_run_[slot]=in_run_;
     const auto prim=(regs_[0x1A]&1)?regs_[0x00]:regs_[0x1B];
-    const unsigned type=unsigned(prim&7),context=unsigned((prim>>9)&1);
+    const unsigned type=unsigned(regs_[0x00]&7),context=unsigned((prim>>9)&1);
     // Whether this vertex completes a primitive (vertices count from the last PRIM write), and how many
     // vertices it has: 1 for points, 2 for lines and sprites, 3 for triangles.
     const unsigned count=type==0?1u:(type==6 || type==1 || type==2)?2u:3u;
@@ -312,22 +324,144 @@ void GsTextureNames::vertex(std::uint64_t xyz) {
         x0=std::min(x0,x);y0=std::min(y0,y);x1=std::max(x1,x);y1=std::max(y1,y);
         fx0=std::min(fx0,fx);fy0=std::min(fy0,fy);fx1=std::max(fx1,fx);fy1=std::max(fy1,fy);
     }
+    auto scissor=scissorOf(context);
+    x0=std::max(x0,scissor[0]);x1=std::min(x1,scissor[1]);y0=std::max(y0,scissor[2]);y1=std::min(y1,scissor[3]);
+    if(x0>x1 || y0>y1)return; // All outside the scissor: the GS draws none of it.
     if(x1<0 || y1<0)return;
     x0=std::max(x0,0);y0=std::max(y0,0);
     if(x1-x0>2048 || y1-y0>2048)return;
+    // Whether it reaches a palette page: such a sprite may be painted here (palette_painter.h).
+    bool watched=false;
+    for(int py=y0/int(page_h);py<=y1/int(page_h) && !watched;++py)
+        for(int px=x0/int(page_w);px<=x1/int(page_w) && !watched;++px)watched=clut_pages_[(fbp+unsigned(py)*std::max(fbw,1u)+unsigned(px))%512];
+    last_refusal_=nullptr;
+    if(watched && type==6 && paint(prim,context,offset,scissor))return;
+    noteDraw(context,x0,y0,x1,y1);
+    if(!watched)return;
     // The pixels it covers, for the blocks: from the first pixel centre at or after its left and top edges to the last
-    // before its right and bottom ones (a 64-pixel sprite from 0 covers 0 to 63); a point its own pixel.
+    // before its right and bottom ones (a 64-pixel sprite from 0 covers 0 to 63); a point its own pixel; within the scissor.
     int bx0=std::max((fx0+15)>>4,0),by0=std::max((fy0+15)>>4,0),bx1=((fx1+15)>>4)-1,by1=((fy1+15)>>4)-1;
     if(type==0) {bx0=bx1=fx0>>4;by0=by1=fy0>>4;}
+    bx0=std::max(bx0,scissor[0]);bx1=std::min(bx1,scissor[1]);by0=std::max(by0,scissor[2]);by1=std::min(by1,scissor[3]);
     // 32-bit frames by blocks (8 x 8 pixels, the GS's block order in a 64 x 32 page); 16-bit ones whole pages.
     const bool by_blocks=page_h==32;
+    // BT2_PALETTE_DRAW_LOG=<file> (diagnostics, docs/plans/graphics/HD_TEXTURES_PLAN.md): each primitive over a watched
+    // palette page that is not painted, with the state it is drawn with: SCISSOR, PRIM, FRAME, TEST, ALPHA, FBA, TEX0,
+    // TEX1, CLAMP, RGBAQ, TEXA and its vertices (1/16 pixels, without the offset).
+    static std::FILE* const draw_log=[] {const char* p=std::getenv("BT2_PALETTE_DRAW_LOG");return p?std::fopen(p,"w"):nullptr;}();
+    bool logged=false;
+    ++generation_;
     for(int py=y0/int(page_h);py<=y1/int(page_h);++py)
         for(int px=x0/int(page_w);px<=x1/int(page_w);++px) {
             const unsigned page=(fbp+unsigned(py)*std::max(fbw,1u)+unsigned(px))%512;
             if(!clut_pages_[page])continue;
-            page_drawn_[page]=++generation_;
             markDrawn(page,bx0-px*int(page_w),by0-py*int(page_h),bx1-px*int(page_w),by1-py*int(page_h),by_blocks);
+            if(draw_log && !logged) {
+                logged=true;
+                std::fprintf(draw_log,"draw [%s] scissor %llx page %u prim %llx frame %llx test %llx alpha %llx fba %llx tex0 %llx tex1 %llx clamp %llx rgbaq %llx texa %llx v",
+                             type==6 && last_refusal_?last_refusal_:"-",(unsigned long long)regs_[0x40+context],page,(unsigned long long)prim,(unsigned long long)frame,(unsigned long long)regs_[0x47+context],(unsigned long long)regs_[0x42+context],
+                             (unsigned long long)regs_[0x4A+context],(unsigned long long)regs_[0x06+context],(unsigned long long)regs_[0x14+context],
+                             (unsigned long long)regs_[0x08+context],(unsigned long long)regs_[0x01],(unsigned long long)regs_[0x3B]);
+                for(unsigned k=0;k<count;++k) {
+                    const auto v=vertices_[(vertex_count_-count+k)%3];
+                    std::fprintf(draw_log," %d,%d",int(v&0xFFFF)-ofx,int((v>>16)&0xFFFF)-ofy);
+                }
+                std::fputc('\n',draw_log);
+            }
         }
+}
+
+void GsTextureNames::noteDraw(unsigned context,int x0,int y0,int x1,int y1) {
+    // The pages of the frame (and of the Z buffer when Z is written) in the area: their content is the renderer's alone.
+    const auto mark=[&](unsigned base_page,unsigned width,unsigned psm) {
+        unsigned page_w=64,page_h;
+        if(psm==0x00 || psm==0x01 || psm==0x30 || psm==0x31)page_h=32;
+        else if(psm==0x02 || psm==0x0A || psm==0x32 || psm==0x3A)page_h=64;
+        else return; // Not a frame format.
+        // Stamped with the generation without moving it (that would name every texture again): a write after it moves it.
+        for(int py=y0/int(page_h);py<=y1/int(page_h);++py)
+            for(int px=x0/int(page_w);px<=x1/int(page_w);++px)
+                page_any_drawn_[(base_page+unsigned(py)*std::max(width,1u)+unsigned(px))%512]=generation_;
+    };
+    const auto frame=regs_[0x4C+context],zbuf=regs_[0x4E+context];
+    mark(unsigned(frame&0x1FF),unsigned((frame>>16)&63),unsigned((frame>>24)&63));
+    if(!((zbuf>>32)&1))mark(unsigned(zbuf&0x1FF),unsigned((frame>>16)&63),unsigned(((zbuf>>24)&15)|0x30));
+}
+
+bool GsTextureNames::blockKnown(unsigned block) const {
+    // A palette page follows its blocks; any other page as a whole (its draws are noted by page).
+    const unsigned page=block/32;
+    if(all_written_>block_written_[block])return false;
+    if(clut_pages_[page])return !blockDrawn(block);
+    return !page_any_drawn_[page] || page_any_drawn_[page]<page_written_[page];
+}
+
+bool GsTextureNames::paint(std::uint64_t prim,unsigned context,std::uint64_t offset,const std::array<int,4>& scissor) {
+    const unsigned first=(vertex_count_-2)%3,second=(vertex_count_-1)%3;
+    const char* refusal=palette_painter::refusal(regs_,prim,6);
+    if(!refusal && (vertex_in_run_[first] || vertex_in_run_[second]))refusal="vertex run";
+    const palette_painter::Vertex a{vertices_[first],vertex_rgbaq_[first],vertex_uv_[first]},b{vertices_[second],vertex_rgbaq_[second],vertex_uv_[second]};
+    const auto area=palette_painter::spriteArea(a,b,offset,scissor);
+    if(!area)return true; // No pixel: nothing drawn.
+    const auto frame=regs_[0x4C+context];
+    const unsigned fbp=unsigned(frame&0x1FF),fbw=std::max(unsigned((frame>>16)&63),1u);
+    static constexpr std::uint8_t order[4][8]{{0,1,4,5,16,17,20,21},{2,3,6,7,18,19,22,23},{8,9,12,13,24,25,28,29},{10,11,14,15,26,27,30,31}};
+    // Each page and block the sprite covers: (page, block in the page or -1 for the page as a whole, whether it covers all
+    // of it).
+    const auto covered=[&](auto&& each) {
+        for(int py=area->y0/32;py<=area->y1/32;++py)
+            for(int px=area->x0/64;px<=area->x1/64;++px) {
+                const unsigned page=(fbp+unsigned(py)*fbw+unsigned(px))%512;
+                const int lx0=std::max(area->x0-px*64,0),ly0=std::max(area->y0-py*32,0),lx1=std::min(area->x1-px*64,63),ly1=std::min(area->y1-py*32,31);
+                each(page,-1,lx0==0 && ly0==0 && lx1==63 && ly1==31);
+                for(int by=ly0/8;by<=ly1/8;++by)
+                    for(int bx=lx0/8;bx<=lx1/8;++bx)each(page,int(order[by][bx]),lx0<=bx*8 && lx1>=bx*8+7 && ly0<=by*8 && ly1>=by*8+7);
+            }
+    };
+    // What it draws over must be known here when the draw reads it (blending with it, or a write mask): a block with the
+    // renderer's content keeps the copy's way.
+    const bool reads=palette_painter::readsFrame(regs_,prim);
+    if(!refusal && reads)covered([&](unsigned page,int block,bool) {
+        if(!refusal && block>=0 && !blockKnown(page*32+unsigned(block)))refusal="frame drawn by the renderer";
+    });
+    if(!refusal && ((prim>>4)&1)) {
+        // So must the texture it copies: every block of the area it reads (8 x 8 texels each in PSMCT32).
+        const auto tex0=regs_[0x06+context];
+        const unsigned tbp=unsigned(tex0&0x3FFF),tbw=unsigned((tex0>>14)&63);
+        const auto t=palette_painter::textureArea(regs_,prim,a,b,*area);
+        for(int v=t.y0;v<=t.y1+7 && !refusal;v+=8)
+            for(int u=t.x0;u<=t.x1+7 && !refusal;u+=8)
+                if(!blockKnown(unsigned(ct32Word(tbp,tbw,unsigned(std::min(u,t.x1)),unsigned(std::min(v,t.y1)))/64)%16384))
+                    refusal="texture drawn by the renderer";
+    }
+    last_refusal_=refusal;
+    if(refusal) {++paint_refusals[refusal];return false;}
+    writePending();
+    // What is known after it: what it covers whole without reading, and what was known before.
+    std::vector<std::pair<unsigned,int>> known;
+    covered([&](unsigned page,int block,bool whole) {
+        const bool before=block>=0?blockKnown(page*32+unsigned(block)):(clut_pages_[page] || blockKnown(page*32));
+        if(before || (whole && !reads))known.emplace_back(page,block);
+    });
+    palette_painter::paintSprite(memory_,regs_,prim,a,b,*area);
+    ++painted_sprites;
+    // Painted and known is written: read from here at the CLUT load, as an upload is. The rest is the renderer's still.
+    ++generation_;
+    covered([&](unsigned page,int block,bool) {
+        const bool is_known=std::find(known.begin(),known.end(),std::pair{page,block})!=known.end();
+        if(block>=0) {
+            if(!clut_pages_[page])return;
+            if(is_known) {block_written_[page*32+unsigned(block)]=block_painted_[page*32+unsigned(block)]=generation_;late_blocks_[page*32+unsigned(block)]=false;}
+            else block_drawn_[page*32+unsigned(block)]=generation_;
+            return;
+        }
+        if(clut_pages_[page] || is_known) {
+            page_written_[page]=generation_;
+            if(shared_)page_content_[page]=mix(page_content_[page],XXH3_64bits(memory_.data()+std::size_t(page)*2048,2048*4));
+        }
+        if(!clut_pages_[page] && !is_known)page_any_drawn_[page]=generation_;
+    });
+    return true;
 }
 
 void GsTextureNames::markDrawn(unsigned page,int x0,int y0,int x1,int y1,bool by_blocks) {
@@ -341,7 +475,8 @@ void GsTextureNames::markDrawn(unsigned page,int x0,int y0,int x1,int y1,bool by
 
 void GsTextureNames::vertexRun(std::span<const std::pair<unsigned,std::uint64_t>> last,std::span<const std::uint64_t> kicks) {
     for(const auto& [reg,value]:last)regs_[reg]=value; // None of them is read by vertex or kick.
-    if(runReachesPalettes(kicks)) {for(const auto xyz:kicks) {vertex(xyz);kick();}return;}
+    if(runReachesPalettes(kicks)) {in_run_=true;for(const auto xyz:kicks) {vertex(xyz);kick();}in_run_=false;return;}
+    noteRun(kicks);
     // No page is marked: vertex only keeps the last vertices. Of the run's kicks only the first two can name the draw
     // (the registers are set before them; naming may write a pending upload, which moves the generation once, so the
     // second names it again; from the third on nothing has changed).
@@ -369,6 +504,9 @@ bool GsTextureNames::runReachesPalettes(std::span<const std::uint64_t> kicks) co
     };
     for(const auto v:kicks)take(v);
     for(const auto v:vertices_)take(v); // Earlier vertices a primitive of the run may take (all three: a superset).
+    const auto scissor=scissorOf(context);
+    x0=std::max(x0,scissor[0]);x1=std::min(x1,scissor[1]);y0=std::max(y0,scissor[2]);y1=std::min(y1,scissor[3]);
+    if(x0>x1 || y0>y1)return false;
     if(x1<0 || y1<0)return false;
     x0=std::max(x0,0);y0=std::max(y0,0);
     if(x1-x0>2048 || y1-y0>2048)return true; // Left to vertex.
@@ -376,6 +514,25 @@ bool GsTextureNames::runReachesPalettes(std::span<const std::uint64_t> kicks) co
         for(int px=x0/int(page_w);px<=x1/int(page_w);++px)
             if(clut_pages_[(fbp+unsigned(py)*std::max(fbw,1u)+unsigned(px))%512])return true;
     return false;
+}
+
+void GsTextureNames::noteRun(std::span<const std::uint64_t> kicks) {
+    if(kicks.empty())return;
+    const auto prim=(regs_[0x1A]&1)?regs_[0x00]:regs_[0x1B];
+    const unsigned context=unsigned((prim>>9)&1);
+    const auto offset=regs_[0x18+context];
+    const int ofx=int(offset&0xFFFF),ofy=int((offset>>32)&0xFFFF);
+    int x0=INT32_MAX,y0=INT32_MAX,x1=INT32_MIN,y1=INT32_MIN;
+    const auto take=[&](std::uint64_t v) {
+        const int x=(int(v&0xFFFF)-ofx)>>4,y=(int((v>>16)&0xFFFF)-ofy)>>4;
+        x0=std::min(x0,x);y0=std::min(y0,y);x1=std::max(x1,x);y1=std::max(y1,y);
+    };
+    for(const auto v:kicks)take(v);
+    for(const auto v:vertices_)take(v);
+    const auto scissor=scissorOf(context);
+    x0=std::max({x0,scissor[0],0});x1=std::min(x1,scissor[1]);y0=std::max({y0,scissor[2],0});y1=std::min(y1,scissor[3]);
+    if(x0>x1 || y0>y1 || x1-x0>2048 || y1-y0>2048)return;
+    noteDraw(context,x0,y0,x1,y1);
 }
 
 std::vector<unsigned> GsTextureNames::drawnPalettePages() const {
@@ -404,7 +561,12 @@ void GsTextureNames::loadClut(std::uint64_t tex0) {
     ++clut_loads;
     writePending();
     const unsigned first_page=(cbp/32)%512,last_page=((cbp+3)/32)%512;
-    clut_pages_.set(first_page);clut_pages_.set(last_page);
+    for(const unsigned page:{first_page,last_page}) {
+        if(clut_pages_[page])continue;
+        clut_pages_.set(page);
+        // Drawn by the renderer before it was watched: its blocks keep that until written.
+        if(page_any_drawn_[page] && page_any_drawn_[page]>=page_written_[page]) {++generation_;for(unsigned b=0;b<32;++b)block_drawn_[page*32+b]=generation_;}
+    }
     // Drawn: a draw since the last upload covered one of the palette's own blocks (16 entries one block, 256 four).
     const unsigned blocks=f->palette==16?1u:4u;
     bool from_drawn=false;
@@ -415,13 +577,17 @@ void GsTextureNames::loadClut(std::uint64_t tex0) {
         ++repeated_cluts;return;
     }
     ++generation_;
-    clut_key_=key;clut_generation_=generation_;clut_drawn_=from_drawn;
+    bool painted=false; // Painted here since its last upload (palette_painter.h): drawn by the game, and known.
+    for(unsigned b=0;b<blocks;++b)painted=painted || (block_painted_[(cbp+b)%16384] && block_painted_[(cbp+b)%16384]==block_written_[(cbp+b)%16384]);
+    clut_key_=key;clut_generation_=generation_;clut_drawn_=from_drawn || painted;
     // A drawn palette in a block the game overwrites after drawing it: the end-of-frame copy does not show it; the copy
     // taken before that upload does (takeLatePage), and until one has come back it is not known.
     bool late=false;
     if(from_drawn)for(unsigned b=0;b<blocks;++b)late=late || late_blocks_[(cbp+b)%16384];
     const bool from_late=late && late_copied_[first_page] && late_copied_[last_page];
     clut_unknown_=late && !from_late;
+    if(from_drawn)if(static std::FILE* const log=[] {const char* p=std::getenv("BT2_PALETTE_DRAW_LOG");return p?std::fopen((std::string(p)+".loads").c_str(),"w"):nullptr;}();log)
+        std::fprintf(log,"load cbp %x psm %x csa %u late %d copied %d\n",cbp,psm,csa,late?1:0,copied_[first_page]?1:0);
     // CSM1 with 32-bit entries: 16 entries as 8 x 2 pixels at CSA's 16; 256 as 16 x 16 pixels with index
     // bits 3 and 4 swapped in the layout, groups of 16 from CSA's on.
     if(csm || (cpsm!=0 && cpsm!=1)) {++unsupported_cluts;return;}
@@ -456,6 +622,20 @@ void GsTextureNames::loadClut(std::uint64_t tex0) {
         for(unsigned i=(csa&15)*16;i<256;++i)put(i,from[offsets.large[i]]);
     } else {
         for(unsigned i=(csa&15)*16;i<256;++i)put(i,word((base+offsets.large[i])%memory_words));
+    }
+    // BT2_PALETTE_CHECK: every 97th load compared with the renderer's GS memory read at once.
+    if(palette_truth && (++palette_check_loads%97)==0) {
+        const auto truth=palette_truth();
+        if(truth.size()>=memory_words) {
+            bool right=true;
+            const unsigned n=f->palette==16?16u:256u;
+            for(unsigned i=(f->palette==16?0u:(csa&15)*16);i<n;++i) {
+                const std::size_t w=(base+(f->palette==16?offsets.small[i]:offsets.large[i]))%memory_words;
+                const unsigned entry=f->palette==16?(csa&15)*16+i:i;
+                right=right && (std::uint32_t(clut_[entry])|(std::uint32_t(clut_[entry+256])<<16))==truth[w];
+            }
+            ++palette_checks[clut_drawn_?2:0];if(!right)++palette_checks[clut_drawn_?3:1];
+        }
     }
 }
 

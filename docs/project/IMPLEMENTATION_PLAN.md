@@ -48,19 +48,13 @@ battles, crash reports and the record of the last 20 seconds, and the PCSX2 comp
 **Priority since 2026-12-09 (the user): speed and how the game feels to play: input lag, tearing and the missing
 in-between pictures at 60 fps.** Next, in order:
 
-1. **Drawn palettes named from what they hold when drawn** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md),
-   the red dome and Turles' face; the user, 2026-12-09: "make a general fix … so the bug won't return"). A fighter
-   palette the game draws is named from a GPU copy one to three frames old, so when the game swaps a palette within a
-   frame (a hit's flash, a face's lines shown or hidden) the pack's variant for the old palette is drawn: Frieza's dome
-   red, Turles' face without its lines. Next: name each such palette from its content at the CLUT load, for every
-   fighter.
-2. **Shorter input lag: a frame's lists drawn when the game has built them**
+1. **Shorter input lag: a frame's lists drawn when the game has built them**
    ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7). Built 2026-12-09 at 30 fps, opt-in
    (`BT2_PREDICTED_FRAMES=1`): every predicted picture equal to the main renderer's; with the game's thread on a core
    of its own (the late fields' cause, fixed for every run) 75.7 ms from press to screen against 108 without (PCSX2
    108), 11 late fight fields in 75 s. Next: the user's play with it, then the default, and 60 fps (the in-between
    renderer drawing the predicted frame).
-3. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
+2. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
    Measured 2026-12-09 (CPU fight at the user's settings, Release headless): 10.8 ms per in-between picture (the
    longest 33.7 ms), of which 2.3 ms pairing and blending, 2.5 ms VIF1 and VU1, 6.0 ms waiting for the second
    renderer, which draws the whole frame again; the profiles are flat. In the user's fight of 2026-12-09: 11.8 ms
@@ -71,8 +65,9 @@ in-between pictures at 60 fps.** Next, in order:
    36.7 ms at flip 5,637 with 59,085 game calls): profile those frames
    ([robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D2).
 4. **The user's open reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): Burter's lines fixed
-   2026-12-09 (their play left); Full Power Frieza's dome red for a moment (a drawn palette named from a copy older than
-   a hit's flash: the fix planned there); fighters blurry from far away (next: which textures and LOD the far draws
+   2026-12-09 (their play left); Full Power Frieza's dome red and Turles' face without its lines for a moment (drawn
+   palettes named from a copy a few frames old: fixed 2026-12-09 for every fighter by painting them on the CPU, their
+   look left); fighters blurry from far away (next: which textures and LOD the far draws
    use); the destroyed Namek's flicker at 60 fps (put back by the user,
    [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); base Goku stretched once as he kicked (not looked at);
    the widescreen guard-break glow a third too large. Stops in a player's play are mapped with

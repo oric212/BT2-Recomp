@@ -534,6 +534,14 @@ Each of these is also a player setting in the launcher.
 - **`BT2_TEXTURE_NAMES=<file>`** names every texture the run draws the way PCSX2's texture replacement does
   (`runtime/gs/textures/gs_texture_names.*`), and writes the names, how often each was used, and what its copy of GS
   memory did not follow.
+- **`BT2_PALETTE_CHECK=1`** (with `BT2_HD_TEXTURES`) compares every 97th CLUT load with the renderer's GS memory read
+  back at that moment, and prints when the run ends how many sprites the palette painter drew and why the others were
+  not drawn, then the loads checked and wrong, from uploaded and from drawn palettes
+  (`runtime/gs/textures/palette_painter.*`; [HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md), "Drawn
+  palettes painted"). Each check waits for the GPU: slow, for measurements only.
+- **`BT2_PALETTE_DRAW_LOG=<file>`** writes each draw over a palette page that the painter did not draw, with the reason
+  and its GS state (SCISSOR, PRIM, FRAME, TEST, ALPHA, FBA, TEX0, TEX1, CLAMP, RGBAQ, TEXA, vertices), and the CLUT
+  loads from palettes the renderer drew to `<file>.loads`.
 - **`python tools/graphics/textures/texture_name_check.py <file> <pack folder>...`** counts how many of those names
   each pack has, by subfolder and by the texture hash alone.
 - **`BT2_TEXTURE_DUMP=<folder>`** (with `BT2_HD_TEXTURES`) writes each texture the pack has no replacement for, once,
