@@ -379,5 +379,19 @@ int main() {
         require(*TextureColours::detailDistance(lined,lined)==0.0f);
         require(*TextureColours::detailDistance(lined,plain)>*TextureColours::detailDistance(plain,lined)); // Missing detail weighs more.
     }
+    {
+        // A body the game lights dark (Burter's arm, 2026-12-09): its lines are faint against the pack's bright lined
+        // variants, far fainter than those, yet a lined variant is still nearer in detail than a plain one.
+        const auto body=[](float skin,float line,unsigned lines) {
+            TextureColours c;c.width=32;
+            for(unsigned cell=0;cell<TextureColours::cells;++cell) {c.add(cell,skin,skin,skin*1.2f,1,float(64-lines));c.add(cell,line,line,line,1,float(lines));}
+            c.finish();return c;
+        };
+        const auto dark=body(60,30,16),bright=body(200,20,16),plain=body(60,60,0);
+        require(dark.spread[0]>8 && dark.spread[0]<20 && bright.spread[0]>50);
+        require(*TextureColours::detailDistance(dark,bright)<*TextureColours::detailDistance(dark,plain));
+        const auto flat=body(60,58,16); // Two levels apart: drawn plain.
+        require(*TextureColours::detailDistance(flat,plain)<*TextureColours::detailDistance(flat,bright));
+    }
     std::cout<<"Texture name checks passed."<<std::endl;
 }

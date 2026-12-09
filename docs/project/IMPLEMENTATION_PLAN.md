@@ -39,17 +39,45 @@ Target: *Dragon Ball Z: Budokai Tenkaichi 2*, North American PS2 release SLUS-21
 
 ## Current next step
 
-Done: native services, GPU rendering, films, the 3D pipeline, sound, controller, all modes without input, performance, the enhancements, the launcher and release package, online battles, the PCSX2 comparison (closed 2026-11-16, [plan](../plans/validation/PCSX2_COMPARISON_PLAN.md)) (history: [October](../progress/2026-10.md), [November](../progress/2026-11.md)).
+Done: native services, GPU rendering, films (decoded by native code since 2026-12-09), the 3D pipeline, sound,
+controllers, every game mode, saving, the enhancements, the launcher and release packages (v0.3, 2026-12-08), online
+battles, crash reports and the record of the last 20 seconds, and the PCSX2 comparison (closed 2026-11-16,
+[plan](../plans/validation/PCSX2_COMPARISON_PLAN.md)). History: [October](../progress/2026-10.md),
+[November](../progress/2026-11.md), [December](../progress/2026-12.md).
 
-Next, in order:
+**Priority since 2026-12-09 (the user): speed and how the game feels to play: input lag, tearing and the missing
+in-between pictures at 60 fps.** Next, in order:
 
-1. **The user's open reports**, as detail comes: in-between pictures paired piece by piece, done 2026-12-08 ([per-piece plan](../plans/graphics/PER_PIECE_BLEND_PLAN.md); the user: tearing fixed); the destroyed Namek's flicker at 60 fps, put back for a later pass at the user's word ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); base Goku stretched for a moment as he kicked (the user, 2026-12-09, in the edge filter's test run: not yet looked at); Frieza's lines with HD fixed 2026-12-08 (taken as the "over the ocean" report too); characters under water with HD, solved (the user, 2026-12-08) ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)). Stops in the user's play are mapped with `discovery_loop.py --player-stop`.
-2. **Picture and responsiveness:** an edge filter, built 2026-12-09, the user's look left; rendering at a 4K screen's resolution, waiting for the user's decision (both [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md) steps 7 and 8); 60 fps load work ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)); responsiveness steps 7 and 8 ([plan](../plans/ee/RESPONSIVENESS_PLAN.md); waiting for the user's go).
-3. **Online, left for later** ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md)): the Dragon Rush's prompts; lock-on in play.
-4. **Later features:** textures the HD pack lacks upscaled by the port ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the exhaustive battle sweep.
-5. **The user's decisions:** a matchmaking server, rollback, publishing releases ([release plan](../plans/launcher/RELEASE_PLAN.md)).
-6. **Films decoded natively, in progress since 2026-12-09** (the user's request): Sofdec's picture decode (0x318FC8) and its macroblock rows (0x319208) as native code driving the native IPU, estimated to make film fields about 3 times shorter; step 1 begun (the row function read; next the trace of one picture and the macroblock layer) ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).
-7. **In progress since 2026-12-08** (step 1 built: crash reports, Make a report, plain stop reasons, the frame-drop log; D2 read from the user's run 2026-12-09: drops in films; D4's decoder work done, the heaviest film field still two fields; P3 measured and closed 2026-12-09: direct calls tried, per-call work gives under 2%; R4 and R5 built 2026-12-09: a lost graphics device and a stalled game thread end cleanly; R6 built 2026-12-09: the record of the last 20 seconds, written with a crash or a stop and on F8; next R7, replaying a player's session, which starts with a check that a live session replays to the same battle hash): fewer issues and better speed, adapted from the Armada port and the Linux fork: crash reports, start-up checks, frame drops at 60 and 30 fps, the Linux fork in parts, the in-between pictures' cost ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)).
+1. **Shorter input lag: a frame's lists drawn when the game has built them**
+   ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7; the user's priority is the go-ahead). Checked
+   2026-11-11: a fight frame's display list is finished a frame before the game sends it, so its picture (and the
+   in-between picture before it) can be drawn about 33 ms sooner on the second renderer, checked against the kick.
+   Now 104 ms from press to screen with Low input lag (111 ms at 60 fps; PCSX2 108 ms).
+2. **Cheaper in-between pictures** (60 fps; [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
+   Measured 2026-12-09 (CPU fight at the user's settings, Release headless): 10.8 ms per in-between picture (the
+   longest 33.7 ms), of which 2.3 ms pairing and blending, 2.5 ms VIF1 and VU1, 6.0 ms waiting for the second
+   renderer, which draws the whole frame again; the profiles are flat. In the user's fight of 2026-12-09: 11.8 ms
+   on average, the longest 43.8 ms, 6 not ready in time, 28 ready but left out to keep a steady 30, 56 frames whose
+   lists did not pair. The way to a large gain is redrawing only what moves between the frames (the fighters and their
+   effects) over the older frame's picture.
+3. **Fight frames late by a field** (the user's run of 2026-12-09: 4 fields late by a whole field or more, the worst
+   36.7 ms at flip 5,637 with 59,085 game calls): profile those frames
+   ([robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D2).
+4. **The user's open reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): Burter's lines fixed
+   2026-12-09 (their play left); Full Power Frieza's dome red for a moment (a drawn palette named from a copy older than
+   a hit's flash: the fix planned there); fighters blurry from far away (next: which textures and LOD the far draws
+   use); the destroyed Namek's flicker at 60 fps (put back by the user,
+   [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); base Goku stretched once as he kicked (not looked at);
+   the widescreen guard-break glow a third too large. Stops in a player's play are mapped with
+   `discovery_loop.py --player-stop`.
+5. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed (first
+   whether a live session replays to the same battle hash), then R8 onwards.
+6. **Picture:** rendering above 16x for a 4K screen (image quality plan step 8, the user's decision); the menu video's
+   first field (18.3 ms, [plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).
+7. **Later:** online's Dragon Rush prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md));
+   textures the HD pack lacks upscaled by the port ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the
+   exhaustive battle sweep; run-ahead (responsiveness step 8).
+8. **The user's decisions:** a matchmaking server, rollback, publishing releases ([release plan](../plans/launcher/RELEASE_PLAN.md)).
 
 ## Working method
 

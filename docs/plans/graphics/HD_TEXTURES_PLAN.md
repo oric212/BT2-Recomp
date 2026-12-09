@@ -174,6 +174,55 @@ fps, HD outline, light depth of field).
   legs lined at flips 6,635, 6,640 and 6,645. **The user confirmed the pictures (2026-12-08): "it looks good"** (pictures of
   the replay, not their own play yet). The widescreen glow above is a separate, smaller matter, left open.
 
+### Burter's body without its lines (the user, 2026-12-09)
+
+The same fault as Frieza's above, with Burter (fighter 24; Jeice is 25; Full Power Frieza 31). Measured with
+`BT2_HD_VARIANT_LOG` (every lit variant choice with each candidate's detail and colour distance and its mean cell
+spread) over a CPU fight, Burter against Jeice on the Wasteland at the user's settings: 43 choices drew a plain variant
+for a texture the game draws with lines. Two of Burter's small textures (32 wide, `655664027c84b7a3` and
+`2706f988b50b2207`) are lit dark by the game: their lines are faint (mean spread 8 to 14) and the pack's lined variants
+bright (42 to 54). As a difference the lined variants were too detailed by 30 to 40 and the plain one (0.5) short by 3 x
+10, so the plain one won. **Fixed:** the detail distance is now the logarithm of the ratio of the spreads, each plus 4
+(block compression and smooth shading give a few levels), a shortfall counting twice; variants within 0.15 (or 10 %) of
+the best detail count as equal. Replayed on the logs of three fights (Burter against Jeice, Frieza's first form against
+fighter 30, Frieza's second form against Goku): plain for lined 43, 3 and 22 before, 1, 0 and 0 after; no plain
+texture given a lined variant; fewer palettes left original. A live rerun of Burter's fight: 0 of 1,930 choices plain
+for lined. Not yet seen by the user in play.
+
+### Full Power Frieza's head dome red for a moment (the user, 2026-12-09)
+
+The user: the purple domes on Frieza's head and shoulders turn red "from a distance", with Full Power Frieza. Seen in
+a headless run at their settings (Goku against fighter 31 on stage 13, flip 1,850, just after a hit): the head dome
+red in the HD picture. Three reruns of the same frame drew it purple, as the original does (the dome's colour measured
+equal with and without HD, 106,85,130 against 108,83,128), so it depends on timing, not on the game.
+
+- **Cause (from the code; the red frame itself not reproduced):** a palette the game draws (the fighters' relit
+  palettes) is named from a GPU copy of its page made at a frame's end without waiting, one to three frames old
+  (`GsTextureNames::takeDrawnPage`). The game relights slowly, so that is usually exact; a hit's flash (sprites of
+  another colour blended over the palette, the BT3 decompilation's notes: dimming, distance fade, tint and hit flash all
+  work on the palette) changes it within a frame. While the copy is older than the flash's start or end, the dome is
+  named by the other palette and drawn with that palette's HD file or lit variant. How old the copy is depends on the
+  GPU's load (more at 16x in a window than headless).
+- **Tried and reverted:** recording the colours of the draws over each palette block per frame and refusing a copy
+  taken under other colours. The game draws over one block 10 to 50 times a frame and loads the palette between those
+  passes, so a CLUT load mid-frame compared part of a frame with a whole one: 3.3 million loads refused in a fight.
+- **Next:** compare at the same pass (the n-th load of that block in the frame against the n-th of the copied frame),
+  or compute the palette on the CPU from the uploads and the blended sprites (the draws are flat sprites over 16 or 256
+  entries); first a diagnostic that logs, per load, whether the copy's frame drew the block the same way, to measure
+  how often a fighter is named by a stale copy.
+
+### Fighters blurry from far away (the user, 2026-12-09)
+
+The user: character models look bad from afar; asked whether the BT3 projects fix it. Not in the references: neither
+the BT3 recompilation (`bt3r`) nor the BT3 decompilation (`t3d`) changes the models' detail with distance; the
+decompilation's notes describe only a fade of the palette with distance (near 40, far 120) and the models' own draw
+pass. In a far shot of Frieza's second form (Goku against fighter 28, flip 2,150) the HD and original pictures look
+alike, which suggests the far model's textures are not replaced. `BT2_HD_SHOW_MISSING` cannot show it (its magenta
+reaches the relit palettes and draws the fighters black). **Next:** `BT2_TEXTURE_NAMES` over far and near frames of one
+fighter, to see whether the game draws other (smaller) textures or other models far away, and the GS's TEX1 (mip levels
+and LOD) of those draws; then the fix follows from which it is (the pack's names, the LOD computed at the super-sampled
+resolution, or a game patch).
+
 ## Solved: characters under water not in HD (the user, 2026-11-12)
 
 **Solved (the user, 2026-12-08):** characters under water are drawn in HD; the notes below are kept as the record.

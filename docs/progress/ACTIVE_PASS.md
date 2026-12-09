@@ -4,95 +4,41 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 
 ## State
 
-**Open (2026-12-09, latest): the films' first fields under a field** ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md),
-the user's "speed it up"). Done: memcpy's replacement takes RAM's uncached alias; the film library's start-code scan
-(0x2DCFE8) as host code (`runtime/ee/start_code_scan.cpp`); the picture decoder's object through one host pointer;
-the IPU's IDCT column pass in SSE lanes (exact, unit-tested); `BT2_NATIVE_CHECK=<file>:<address>[:<calls>[:<first
-flip>]]` replaces `BT2_SOFDEC_CHECK` and checks any replacement (`ee/native_functions.h` lists them with the registers
-each declares dead). Checked exact: the scan 5,000 calls, memcpy 3,000, all 1,188 film pictures. Measured (Release
-headless): the opening's first field 31.6 ms (generated) to 15.9-16.2 ms, the logos' 20.6 to 12.4-12.8 ms, no film
-field over 16.7 ms (2 before), film game-thread time 8.41 to 5.44 s. Left: the menu video in the scripted fight's run
-(flips 4,325-4,404) has an 18.3 ms first field, led by the IPU's coefficient decoding. The battle run enters fewer
-guest functions (its floor now 3,670). Ultimate and super attacks are drawn by the 3D engine: no video decoding in
-fights seen; `work/pad/frieza-play.txt` did not replay to its fight in a plain run (diverges into the opening film;
-the settings it was recorded with not found). Next: the user sees the films in play; the menu video.
+**Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
+60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-Before it (2026-12-09): **films decoded natively** (`runtime/ee/sofdec_picture.cpp`, 0x318FC8 behind a code hash;
-checked byte-exact; film time -29%).
+**Last done (2026-12-09):** Burter's HD lines (the lit variants' detail compared as a ratio; `BT2_HD_VARIANT_LOG`);
+Full Power Frieza's red dome traced to drawn palettes named from a copy older than a hit's flash (a fix by draw colours
+tried and reverted; next steps in the [HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)); the far-fighter
+blur looked into (no fix in the BT3 references); the in-between pictures measured; PROG.md, this handoff and the
+implementation plan rewritten. Gate: passed (31/31, battle hash `aeff76be1011da3b`).
 
-Before it (2026-12-09): **the picture call traced** (`BT2_IPU_TRACE`, `BT2_SOFDEC_DIFF`) and the contract recorded in
-the plan.
+**Next pass: [responsiveness](../plans/ee/RESPONSIVENESS_PLAN.md) step 7**, a fight frame's picture drawn from its
+finished lists a frame sooner, on the second renderer, checked at the kick. Its design is in the plan ("Step 7
+checked"). Measure before and after with `press_to_screen.py` (104 ms with Low input lag, 111 ms at 60 fps).
 
-Before it (2026-12-09): **R6 built** (robustness plan): `host/flight_recorder.h`, the last
-1,200 fields of a paced run (time, lateness, calls, context, both controllers' words, the 60 fps outcome, pictures and
-GPU time), written as `record-<date>-<time>.txt` beside the dump with a crash, a lost device or a stall, and on F8 in a
-player's run; "Make a report" includes the newest. Checked by the unit tests and a Release run stopped by the stall
-hook; F8 not tried by hand. Next in the robustness plan: R7 (a player's session replayed: first whether a live session
-replays to the same battle hash). Before it: **R4 and R5 built** (robustness plan): a lost graphics device
-(`granite_device_lost.patch`, exit code 10) and a stalled game thread (`host/stall_watchdog.h`, 20 s without a field,
-exit code 11) end with their reason and a dump, and the game program offers to start again; tested in child processes
-and with the test hooks in Release runs; a real device loss and the dialog not checked by hand. Before it: the film
-start measured (each film's first field 31 ms at most; direct scratchpad accesses tried and reverted, fights 2-3%
-slower). Before it (2026-12-09, later): **the films' decoder made cheaper** (robustness plan D4, after reading the user's run for D2: the worst drops were in films; the opening film's work 35% less, its heaviest field 38.9 to 31.2 ms, still about two fields; output byte-identical) and **P3 measured** (the dispatcher's per-call work, 10.5% of a fight's game thread; nothing cheap to take; direct calls in the generated code would be the next step, not started). Then **direct calls tried and reverted** (P3 closed: per-call work can give under 2% of a fight's game thread; the call count and coverage unchanged, no faster). Then **the blur behind the fighters measured** (image quality plan step 6): the renderer's rule matches the game's 1x picture (3.6 levels on the hills against 11.8 for forced per-sample reads); kept, experiments reverted.
+**Useful ids:** fighters Goku 0, Frieza 27 (first form), 28, 29, 30 (final), 31 (Full Power), 32 (Mecha); Burter 24,
+Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at night (with houses), 0 the Wasteland.
+The user's latest run: `user\last-run.log` (fullscreen, 16x, HD, widescreen, 60 fps, edge smoothing).
 
-Before it (2026-12-09): **the edge filter** (setting "Edge smoothing", Graphics, More; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md) step 7), tuned after the user saw the ground shimmer in its first version, and **super-sampling shows the resolution drawn** (Off 640 x 448 to 16x 2,560 x 1,792). Rendering above 16x for a 4K screen is step 8, written down and not started (64 samples, four times the work). The destroyed Namek's 60 fps flicker is put back for a later pass (the user). The Vulkan SDK 1.4.363.1 is installed at `C:\VulkanSDK\1.4.363.1` (glslc for the shaders; it reproduces the existing headers).
-
-Before it (2026-12-08, late night): **release v0.3** (tag on `bb7b8e6`, notes `docs/guides/release/RELEASE_NOTES_v0.3.md`) and the **release smoke test** `tools/build/smoke_package.py` (robustness plan R11).
-
-Before it (2026-12-08, night): **fighters' HD bodies keep their lines** (the pack's lit variants chosen by their detail first, then colour; the user's recorded fight `work/pad/frieza-play.txt`; [HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md), "The same look in fast movement"); the destroyed Namek's 60 fps lava narrowed, not fixed ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Reproduced and narrowed").
-
-Before it (2026-12-08, evening): **in-between pictures paired piece by piece** ([per-piece plan](../plans/graphics/PER_PIECE_BLEND_PLAN.md) steps 1 to 4: the CPU fight's tear was the game drawing the two fighters in the other order; pieces now pair by signature, the 9% scene rule is gone; CPU fight 41 fight frames without an in-between picture (49), none for a scene change; pictures for the user in `work/frames/per-piece/` (`row-<flip>.png`: main F, in-between, main F + 1); gate passed, 31/31, battle hash `aeff76be1011da3b`). Then the user's fight: "felt better to play with no significant drops", 40 of 3,892 fight frames without an in-between picture (1.0%, was 3.3%); one stretched fighter for a frame, once: found (a fighter spinning round, bones turned past 150 degrees beside blended ones) and fixed the same day: the fighter is held whole at the newer pose (`work/frames/per-piece/bones/fix-1295.png`). Confirmed in the user's next fight: "the tearing seems to be fixed", 0.6% of fight frames without an in-between picture. Next: the implementation plan's order (the Namek flicker and HD reports, then picture and responsiveness).
-
-Before it (2026-12-08): **more 60 fps fight frames get their in-between picture** (the scene-change
-limit 9%, the line-up limit 4,096; the user: "feels better", one tear seen, open: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)
-4h; next: the [per-piece plan](../plans/graphics/PER_PIECE_BLEND_PLAN.md), its step 1 first). Before it (2026-12-08): the [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)'s step 1: **crash reports** (`host/crash_handler.h`: reason, call stack, drop summary, a minidump in the user folder; internal errors exit with 9, the title return moved from 3 to 6 because abort() also gives 3), **plain stop reasons** (`host/stop_reasons.h`), **Make a report** (launcher, Settings, Help; `host/support_report.h`) and the **frame-drop log** (`host/drop_log.h`, a summary at the end of every paced run). Checked: the new tests; a 1,500-flip 60 fps CPU fight in the window (1,460 in-between pictures shown, none left out; 5 late fields, all at the fight's loading, the worst 105 ms); the gate ([December history](2026-12.md)). Then the same day: the drops are in fights (the user); a fight at their settings measured in a window (first use stalls once, then 60 fps held; plan D2; gate passed, 31/31, battle hash `aeff76be1011da3b`); the drop log's loading count fixed; two controllers planned (R12, not built). Next: the user's own fight in fullscreen with the drop summary.
-
-Before it (2026-11-28): **the game starts without a sound device** ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5): with no playback device the run goes on in silence and logs "Sound off"; the HD textures named in the report were not the cause) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
-
-Before it (2026-11-17): **the guides rewritten for readers** (the player's guide, online, building) and a new **saves guide** (`docs/guides/release/SAVES.md`, packaged as `SAVES.txt` from the next release) ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
-
-Before it (2026-11-16, night): **voices at the original's level** (the CRI streams mixed as the original's driver does: each player's volume and pans; speech had been about 5 dB too quiet) with a **Voices** volume of their own ([sound plan](../plans/sound/SOUND_OUTPUT_PLAN.md), "Stream mixing"); the **PCSX2 comparison closed** at the user's decision ([plan](../plans/validation/PCSX2_COMPARISON_PLAN.md)); **grades by evidence** in PROG.md, the README and the status map; **release v0.2** ([notes](../guides/release/RELEASE_NOTES_v0.2.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
-
-Before it (2026-11-16, late night): **the Dueling screen and character selection equal PCSX2's** (sessions `menus8`, `menus9`: 21 calls; routes in `config/pcsx2_pad_character_select.txt`). Before it: **overlay sites for PCSX2 sessions** (an installer stub writes them after the overlay's load) and **the main menu's two steps equal PCSX2's** (session `menus7`, six calls). Before it: **PCSX2 sessions play a pad script** (`session.py --pad-script`, presses in the raw controller block) and reach the main menu with the card's save (`config/pcsx2_pad_main_menu.txt`); step 4 continues with sites in overlay code ([plan](../plans/validation/PCSX2_COMPARISON_PLAN.md), "Step 4, input for other screens"). Before it: **the film decoder takes PCSX2's arithmetic** (the user's decision): the integer IDCT and PCSX2's inverse quantisation rounding in `runtime/ee/ipu_block.cpp`; the opening film's decoded data now equals PCSX2's byte for byte, the last unexplained difference at a fight's first frame gone ([plan](../plans/validation/PCSX2_COMPARISON_PLAN.md), "The film decoder's rounding"). Before it the same evening: the **PCSX2 comparison's globals**: the port now runs PCSX2's own route to the fight (`BT2_EE_CALL_SET`, the session's `--set`; the session's card), and every remaining difference at the fight's first frame has a writer and a cause but one: picture data one step apart, most likely the IPU's inverse DCT rounding ([plan](../plans/validation/PCSX2_COMPARISON_PLAN.md), "Step 5, the route run"). Before it the same day: **controller support** at the user's request: the DualShock 4 (USB, Bluetooth, Sony's adapter) and generic HID gamepads (8BitDo in D-input or Switch mode, plain USB pads; buttons by a layout per maker), several HID pads at once (`runtime/host/hid_gamepads.h`, `playstation_report.h`, `generic_gamepad.h`); XInput and the DualSense's reading unchanged, nothing counted twice (XInput's HID interfaces, Microsoft's Bluetooth pads, keyboards declaring a gamepad left out). Then the **PCSX2 comparison's controller ports explained**: the per-field motor update's counted bytes equal in every poll; the other words stack leftovers; the reply never read; PCSX2 drops 6.5% of the motor commands while DBCMAN is busy, without an EE difference ([November history](2026-11.md)). Gate: passed (31/31, battle hash `aeff76be1011da3b`).
-
-Before it (2026-11-13, night): the [PCSX2 comparison](../plans/validation/PCSX2_COMPARISON_PLAN.md)'s step 8: the service log's records carry their buffers' first 24 words (both sides); three faults in the port's native replies fixed (LOADFILE's module IDs from 0x19, CRI's handles at the original's work-area base 0xB7F30, FILEIO's descriptors the lowest free from 2; SOUNDS's status words 8 and 13 follow the IOP's layout, which differs with the cards' state: taking PCSX2's values failed the gate's comparison without cards, so they stay the port's); from boot to the title demo every service equals PCSX2's but for the disc reads' chunks (timing), registers and IOP bytes the game does not read (explained in the plan), and the controller ports' asynchronous replies (open). Session `rpc4` and the port's log `work/rpc/port-rpc6.txt` are the current pair. Then **release v0.1 published** at the user's word (GitHub release `v0.1`, tag on the release commit): the player's guide `docs/guides/release/README.md` with known issues (the user's wording: story mode "partly tested"; Frieza over the ocean left out), release notes `docs/guides/release/RELEASE_NOTES_v0.1.md`, the package `dist/BT2-Recomp-v0.1.zip`; smoke-tested from a folder outside the repository (the disc hard-linked into its `data`, 30 s without an error). The test folder `D:/bt2-pkgtest` is left for the user to delete (a safety check stopped its removal; deleting it removes only the disc image's hard link). Gate: passed (31/31, battle hash `aeff76be1011da3b`); one earlier gate run had a unit test fail inside CTest at 20 parallel jobs (which test is not known: the gate keeps only the summary), not reproduced in 11 runs at 6 and 20 jobs nor in the next gate.
-
-Before it (2026-11-13, evening): step 8 started (`session.py --rpc-log`, `BT2_RPC_LOG`, `rpc_compare.py`); the port's bilinear rounding measured. Before it: step 7 at fight frames with the fighters and effects (900 to 3000, sessions `gs4` and `gs5b`): textures, uploads and depth equal, pictures within the renderers' rounding, the port slightly brighter where additive layers stack; PCSX2's software renderer now on one thread in sessions (its threads drew the radar half done). Before it (2026-11-13): the setting Quick start ([launcher plan](../plans/launcher/LAUNCHER_PLAN.md), "Quick start"; in the gate). Before it (2026-11-12, late): the user's reports after an online match ([November history](2026-11.md)): the game no longer sticks when the other player leaves (exit code 4, the reason on the launcher's online page); the HD lit-variant limit 48 to 64 (fighters' faces popping); the native pass `underwater` (Namek's under-water picture from the frame's samples). The recovery prompt online: no port fault found, waiting for the user's details.
-
-Before that, the same day: Last done (2026-11-12): the [PCSX2 comparison](../plans/validation/PCSX2_COMPARISON_PLAN.md), steps 1 to 3: sessions with resumable checkpoints (`tools/pcsx2_compare/`); three code faults fixed (SQRT.S's register and rounding, MOVN/MOVZ's width); the fight frame's logic and draw steps, a full versus battle and 300 consecutive frames (session `trajectory`, every replayable call of the fight loop) equal to PCSX2; checkpoints stored as changed pages; the replay loads VU0's R register where the runtime keeps it.
-
-**Release package:** `dist/BT2-Recomp-v0.3.zip` (2026-12-08, GitHub release `v0.3`, tag on `bb7b8e6`, passed `smoke_package.py`). Before it `dist/BT2-Recomp-v0.2.zip` (2026-11-17, published as GitHub release `v0.2` at the user's word, tag on `d0d7c8e`; smoke-tested from `D:/bt2-pkgtest/v0.2` with v0.1's settings, 40 s without an error). `v0.1` from 2026-11-13. The folder `D:/bt2-pkgtest` is left for the user to delete (it holds only hard links to the disc image).
-
-Also done (the same day): step 9's first part, the game's own input delay: logging sites that do not wait (`session.py --log`, `--set`), `BT2_EE_CALL_SUMS` for the port, `input_delay.py`; a press at fight frame 480 changes the lists in its frame and VU1 a frame later in both programs (sessions `delay-base`, `delay-x480`, `delay-u480`; port runs in `work/latency/`).
-
-Then step 9's second part: `press_to_screen.py` (unpauses timed from `SendInput` to the first changed picture, windowed): port 104 ms median with Low input lag, 111 ms at 60 fps, 133 ms without; PCSX2 108 ms (`work/latency/*.json`).
-
-Then step 5, loaded data, at a fight's first frame: `BT2_EE_CALL_RAM` (the port's RAM before a call) and `loaded_data.py` (ranges against `config/pcsx2_compare_regions.json`); sessions `loaded` (the versus battle, the comparison that counts) and `loaded-demo` (the plain title demo: another draw, not comparable). The loaded fighters and stage equal; 23 KB of globals differ by route, not yet explained one by one; sticks at rest `0x80` in the port against PCSX2's `0x7F`, the fight the same with either (lists and VU1 in 1,427 frames).
-
-Then step 6, VU1: the kick `0x28B090` replayed through the port's VIF1 and VU1 with VIF1's registers (`hardware.bin`, read by the stub) and VU1's (`vu1-regs.bin`, found in PCSX2's `VURegs` by `vu_registers.py`); sessions `vif1d` (microVU) and `vif1f` (`--vu1-interpreter`), compared at `@102EE0` (the chain finished). The I-bit fault fixed (interpreter, translator, hand-written clipper; `vu1_native.cpp` regenerated from `work/perf/vu1-census`); VU1's data memory equal after all five chains; battle baseline rerecorded. Sessions `vif1`, `vif1b`, `vif1c`, `vif1e` were steps on the way (no hardware or VU1 registers, or snapshots before the chain ended).
-
-Then step 7 started: save states through PINE at checkpoints (`--save-state`), `gs_memory.py` (GS.bin version 9, GS memory at 425), the replay's GIF setup and GS memory out, `gs_compare.py`; session `gs3` (fight frame 300: kick `@102ED8`, settled at the frame's end `@102F08`). Textures exact, Z 1 word, the frame within ±1 to 2 levels but 1,047 pixels.
-
-The pass was ended by the user while a session for fight frames 900 and 1500 (`gs4`) was running; it was stopped and its partial output deleted. [VALIDATION.md](VALIDATION.md) was rewritten by topic, the PCSX2 comparison first (the user found it unreadable).
-
-**Next:** the [implementation plan](../project/IMPLEMENTATION_PLAN.md)'s order: the user's open reports, then picture and responsiveness. The PCSX2 comparison is closed (optional: the story map's and a town's logic, the fight comparisons in the gate).
+**Release package:** `dist/BT2-Recomp-v0.3.zip` (GitHub release `v0.3`, tag on `bb7b8e6`). The folder `D:/bt2-pkgtest`
+is left for the user to delete (hard links to the disc image only).
 
 ## Waiting for the user
 
-- **The record key (2026-12-09):** F8 in play saves the last 20 s (`user\record-<date>-<time>.txt`, "Record saved" in
-  the window's corner); pressing it right after a stutter or glitch they see gives the fields around it.
-- **Edge smoothing (2026-12-09):** their look in play with the tuned filter (the first version made the ground shimmer); pictures `work/frames/edge-filter/` (`zoom-16x.png`: before and after). Whether to go above 16x for 4K (image quality plan step 8).
-- **Base Goku stretched as he kicked (2026-12-09):** seen in the edge filter's test window (CPU fight, 30 fps, 16x, widescreen; no 60 fps). Not looked at yet: when in the fight, and whether it is seen in their own play.
-- **Shader stalls (2026-12-08):** fixed (plan D6): on an empty driver cache the story fight went from 54 stalls and 1,013 late fight fields to 3 stalls and 22. Their play after the next driver update or release will show it.
-- **Fighters' lines with HD (2026-12-08):** their play with the fix: bodies (Frieza's tail and legs, others) keep their lines from frame to frame. The widescreen guard-break glow a third too large is open.
-- **Frame drops (2026-12-08):** in fights (their answer); which stages, then one fight of their play in fullscreen: its `user\last-run.log` ends with the drop summary (plan step D2). Also their try of Settings, Help, Make a report.
-- **Controllers (2026-11-16):** a DualShock 4 (USB and Bluetooth) and an 8BitDo in D-input mode tried in play: the buttons where expected (face buttons by position: bottom is Cross), the sticks and d-pad; the DualSense and Xbox pads as before; two pads for 1P vs 2P.
-- **Release v0.2 (2026-11-16):** players' reports; whether the fights' shouts (not checked: effects or streams) sit right against the voices.
-- **Quick start (2026-11-13):** their try of the setting (Settings, Game files): the black screen while the logos and film pass, the time to the main menu, their save loaded; on a new card the save created.
-- **From the pass after the online match (2026-11-12):** their look at the under-water picture on Namek (`work/frames/underwater/cmp-fix.png`, before and after) (characters under water in HD: confirmed solved by the user, 2026-12-08); fighters' sharpness online; leaving an online battle (the other side's game should end within seconds, the launcher saying why); for "press O to recover": which fighters, attack and side when it was missing.
-- **Open reports, documented only:** the destroyed Namek still flickers at 60 fps after the lava fix: what, when, with 60 fps only? ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Still present for the user"); a texture glitch in the first HD fight.
-- **In play, with the release package:** online on two PCs (lock-on from "FIGHT!", the connect screen, pausing; guide `docs/guides/release/ONLINE_SETUP.md`); Low input lag (60 fps fights or quicker 30 fps ones); on the RX 9070 XT the HD faces and the fade; Variable refresh rate, beam struggles by buttons, the second controller; distant fighters' sharpness (a PCSX2 picture of the expected look).
-- **Their decisions:** responsiveness step 7; a matchmaking server, rollback, publishing.
+- **Burter (2026-12-09):** their play with the fix: his body (and every fighter's) keeps its lines with HD.
+- **Frieza's red dome (2026-12-09):** whether it shows only right after hits, or also with no hit near (then another
+  cause); F8 right after it saves the record of the last 20 seconds.
+- **Far fighters (2026-12-09):** a screenshot of a fighter far away with HD on, and whether PCSX2 with the same pack
+  looks sharper there.
+- **The record key (2026-12-09):** F8 right after a stutter or glitch saves `user\record-<date>-<time>.txt`.
+- **Edge smoothing (2026-12-09):** their look in play; whether to go above 16x for 4K (image quality plan step 8).
+- **Base Goku stretched as he kicked (2026-12-09):** seen once in a test window; not looked at.
+- **Shader stalls, fighters' lines (2026-12-08):** their play after the next driver update; Frieza's lines.
+- **Controllers (2026-11-16):** a DualShock 4 and an 8BitDo pad in play; two pads for 1P vs 2P.
+- **Quick start, online:** their try with the release package; for "press O to recover": fighters, attack, side.
+- **Open reports, documented only:** the destroyed Namek's flicker at 60 fps; a texture glitch in the first HD fight.
+- **Their decisions:** a matchmaking server, rollback, publishing.
 
 ## How the user runs things
 

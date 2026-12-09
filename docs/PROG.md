@@ -33,16 +33,15 @@ What the statuses mean ([full definitions](project/PROGRESS_TRACKING.md), [how e
 ## Where things stand
 
 Every mode of the game can be played. The current release is
-[v0.2](https://github.com/oric212/BT2-Recomp/releases/tag/v0.2). It works with a keyboard, Xbox controllers,
-DualSense, DualShock 4 and most other gamepads.
+[v0.3](https://github.com/oric212/BT2-Recomp/releases/tag/v0.3). It works with a keyboard, Xbox controllers,
+DualSense, DualShock 4 and most other gamepads, and it has been played on several PCs and online between two homes.
 
-The port has been checked against the original game running in PCSX2, the PS2 emulator. The fight, the menus
-checked so far and the PS2 services all match, and wherever something differs, the reason is known. The next
-section has the details.
+The port has been checked against the original game running in PCSX2, the PS2 emulator: the fight, the menus checked
+and the PS2 services match, and wherever something differs, the reason is known (next section).
 
-Besides the development PC, the port has been played on several other PCs, and online between two homes.
-
-What remains are a few graphics glitches that players reported (see [Open reports](#open-reports)).
+**The focus now (the user, 2026-12-09) is speed and how the game feels to play:** shorter input lag, no tearing, and
+an in-between picture for every frame at 60 fps. Then the graphics glitches players reported (see
+[Open reports](#open-reports)).
 
 ## Comparison with PCSX2
 
@@ -69,76 +68,45 @@ film decoder's rounding.
 
 ## Latest
 
-- **2026-12-09: the films' pictures decoded by native code.** The film library's picture decoding, its search for the
-  next picture and the copies it makes now run as hand-written code, every picture checked identical to the game's
-  own. The films take 35% less processor time, and their heaviest moments now fit in a field (the opening's 31.6 to
-  16 ms, the logos' 20.6 to 12.5 ms), so they should no longer drop a frame as they start. Not yet seen in play.
-- **2026-12-08: in-between pictures paired fighter by fighter.** At 60 fps, a tear and some 30 fps moments came from
-  frames where the game draws the two fighters in the other order: the in-between picture paired one fighter's body
-  parts with the other's. Each body part is now paired with itself, so those frames get a clean in-between picture.
-  In the user's fight, 1.0% of fight frames were left without one (3.3% before), and it felt better with no
-  significant drops. The one stretched fighter they saw was found: a fighter spinning round within a frame was drawn
-  half in each pose. Such a fighter is now shown whole in its newer pose for that picture. In their next fight the
-  tearing was gone and 0.6% of fight frames were left without an in-between picture.
-- **2026-12-08: fewer 30 fps moments in 60 fps fights.** The drops the user still saw were fight frames that got no
-  in-between picture (about 150 a minute, each shown for two fields). The test that refuses blends at a change of how
-  a fighter is drawn was too strict, and some frames' lists were too different to line up. In the user's next fight
-  3.3% of fight frames were left without one (6.3% before), and it felt better to them; they saw one tear in that fight
-  (open report below).
-- **2026-12-09: a record of the last 20 seconds.** The game keeps a short record of the last 20 seconds of play: how
-  long each frame took, what was happening and which buttons were pressed. It is saved when the game crashes or stops
-  itself, and whenever the player presses F8 right after something looks wrong. "Make a report" includes it, so a
-  stutter or a glitch can be found frame by frame.
-- **2026-12-09: a frozen game or a graphics driver reset ends cleanly.** When the graphics card stops responding and
-  Windows restarts its driver, or the game stops making progress for 20 seconds, the game now says so in plain words,
-  saves the details for a report, and offers to start again, instead of leaving a window that no longer answers.
-- **2026-12-08: no more shader stutter after a driver update.** The first fight after a new graphics driver or a new
-  release used to freeze for up to 0.7 s at a time while shaders compiled (54 times in one fight), and the renderer's
-  own background compile slowed the whole fight. The shaders BT2 uses are now compiled in about a second before the
-  first picture: the same fight on an empty shader cache had 3 short stalls and played at a steady 60 fps.
-- **2026-12-08: crash reports and a frame-drop log.** When the game stops by itself, it now says why in plain words:
-  a crash, a missing graphics driver, Smart App Control, a wrong disc, a folder it cannot write in. A crash leaves its
-  details and a small crash file in the user folder. The launcher's Settings, Help, **Make a report** writes one text
-  file to attach to a report, without the player's name or online address. Every run's log now ends with a count of
-  the frame drops and where they happened, the first step toward fixing the drops at 60 and 30 fps
-  ([plan](plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)).
-- **2026-11-28: the game starts without a sound device.** A player's game closed at once with code 1
-  ([issue 5](https://github.com/oric212/BT2-Recomp/issues/5)). Windows reported no playback device, and the game
-  refused to start without one. It now runs without sound and writes "Sound off" and the reason in its log. The same
-  happens if the device goes away during play. The HD textures named in the report were not the cause.
-- **2026-11-16: v0.2 released.** Voices were far too quiet. They are now mixed the way the game's sound driver mixes
-  them, with each voice's own volume and position, and they have their own volume slider. The release also adds the
-  DualShock 4 and generic gamepads, and it was tested on several PCs and online.
-- **2026-11-16: more controllers.** The DualShock 4 and generic gamepads (for example 8BitDo pads in D-input mode)
-  now work alongside Xbox controllers and the DualSense. Two players can use any mix of them.
-- **2026-11-16: comparison with PCSX2 finished.** The last unexplained differences at the start of a fight were
-  explained or fixed; the film decoder now rounds the way PCSX2 does. PCSX2 can now press buttons from a script and
-  reach the menus by itself; the main menu, Dueling and character selection match.
-- **2026-11-13: v0.1 released.** The first download, with a player's guide and a list of known problems. It added
-  **Quick start**, which goes straight to the main menu with your save loaded.
-- **2026-11-12 and 13: the fight compared with PCSX2.** The fight's logic and graphics match. Four translation
-  faults were fixed, and after three fixes the services' answers match from boot to the title demo.
+- **2026-12-09: Burter's body keeps its lines with HD textures.** The fault Frieza had: parts of a fighter drawn from
+  the pack's plain copy of a texture instead of the one with lines. Burter's arms are lit darker than the pack's
+  copies, so the plain copy looked closer. The port now compares how much detail each copy has as a ratio, which
+  picks the lined copy for every fighter checked (43 wrong picks in a Burter fight before, none after). Not yet seen in
+  play.
+- **2026-12-09: Full Power Frieza's red dome explained, not fixed yet.** For a moment after a hit, the port can name
+  a fighter's colours from a copy taken during the hit's flash, and draws the red HD texture. The fix is planned
+  ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
+- **2026-12-09: the films decoded by native code.** The film library's picture decoding now runs as hand-written code,
+  every picture checked identical to the game's own. Films take 35% less processor time and no film field is over a
+  field's time any more, so they should no longer drop a frame as they start.
+- **2026-12-09: a record of the last 20 seconds, and clean stops.** The game keeps a record of the last 20 seconds of
+  play (frame times, buttons), saved with a crash, a freeze or the F8 key. A graphics driver reset or a frozen game now
+  ends with a plain message and an offer to start again.
+- **2026-12-08: release v0.3.** Smoother 60 fps fights (in-between pictures paired fighter by fighter; the tearing
+  gone in the user's fight), fighters' HD bodies keep their lines, no shader stutter after a driver update, crash
+  reports and Make a report, edge smoothing.
 - Older entries: [December](progress/2026-12.md), [November](progress/2026-11.md), [October](progress/2026-10.md).
 
 ## Open reports
 
 Problems that players reported and that are not fixed yet:
 
-- At 60 fps, the **destroyed Namek** stage still flickers, even after the lava fix
-  ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
-- **Fighters' bodies without their lines** with HD textures (Frieza's tail and legs plain pink in some frames, and
-  other fighters): fixed 2026-12-08 by choosing the pack's lit variants by their detail first; the user
-  confirmed the pictures, their play not yet; the earlier "Frieza over the ocean" report is taken as the same
-  fault (the user, 2026-12-08). With widescreen, the game's glows (a guard break) are drawn a third too large; open (same plan).
-- At 60 fps, **one tear** in the user's fight of 2026-12-08 after the in-between pictures were made for more frames
-  (a scene-change limit of 9%); when and where not yet known ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), 4h;
-  the fix planned: [in-between pictures decided piece by piece](plans/graphics/PER_PIECE_BLEND_PLAN.md)).
-- Online, **"Press O to recover"** sometimes does not appear. No fault has been found in the port yet. It would help
-  to know which fighters, which attack and which side ([online plan](plans/online/ONLINE_BATTLE_PLAN.md)).
-- A texture looked wrong once in the first fight with HD textures. It has not happened again.
+- At 60 fps, **some frames still get no in-between picture** (in the user's fight of 2026-12-09: 6 not ready in time,
+  28 left out to keep a steady 30, 56 that could not be paired, of about 6,200), and a few fight frames are late.
+  This is the current work ([implementation plan](project/IMPLEMENTATION_PLAN.md)).
+- **Full Power Frieza's purple domes turn red** for a moment, after a hit. The cause is known; the fix is planned
+  ([HD textures plan](plans/graphics/HD_TEXTURES_PLAN.md)).
+- **Fighters look blurry from far away.** Not found yet whether the game draws other textures or models there; the
+  BT3 projects have no fix for it (same plan).
+- At 60 fps, the **destroyed Namek** stage still flickers ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
+- With widescreen, the glow of a **guard break** is drawn a third too large.
+- Online, **"Press O to recover"** sometimes does not appear. No fault has been found in the port yet
+  ([online plan](plans/online/ONLINE_BATTLE_PLAN.md)).
+- Base Goku looked **stretched for a moment** as he kicked, once, in a test window.
 
-**Not yet tried by a player:** the new controllers (DualShock 4, 8BitDo in D-input mode), online between two PCs with
-the release download, Low input lag, Variable refresh rate, beam struggles by buttons, and a second controller.
+**Fixed, waiting for the user's play:** Burter's (and every fighter's) lines with HD textures.
+**Not yet tried by a player:** the DualShock 4 and 8BitDo pads, online with the release download, Variable refresh
+rate, beam struggles by buttons, and a second controller.
 
 ## Measurements
 
@@ -152,6 +120,7 @@ enhancement on. More in the [performance findings](reference/PERFORMANCE_FINDING
 | Processor time for the game | 10 to 14 ms of each 33 ms frame. |
 | Graphics card time | 6 ms a frame with no enhancements; 8 to 10 ms with 16x super-sampling, HD textures and widescreen. |
 | Button press to screen | 104 ms with Low input lag on (PCSX2: 108 ms); 111 ms at 60 fps; 133 ms with Low input lag off. |
+| In-between pictures (60 fps) | 10.8 ms of work each (the longest 33.7 ms) in a CPU fight at 16x with HD; 11.8 ms in the user's fight. |
 | Memory | 0.7 to 0.85 GB of RAM, and 0.8 to 1.2 GB of video memory. |
 
 ## Parts of the port
@@ -172,11 +141,12 @@ For developers: the PS2's parts, and how the port handles each one.
 
 ## Next
 
-1. **The open reports** above, as players give more detail.
-2. **Picture and speed:** an edge filter, less processor and graphics load at 60 fps, and shorter input lag.
-   These wait for the go-ahead.
-3. **Later:** HD versions of the textures the HD pack lacks, upscaled by the port
-   ([plan](plans/graphics/TEXTURE_UPSCALING_PLAN.md)), and an automated run of every fighter on every stage.
-4. **Decisions for the project owner:** a matchmaking server and rollback for online play.
+1. **Shorter input lag:** draw each fight frame's picture as soon as the game has built its lists, about 33 ms
+   sooner ([responsiveness plan](plans/ee/RESPONSIVENESS_PLAN.md), step 7).
+2. **An in-between picture for every frame at 60 fps:** less work for each one, by drawing again only what moves.
+3. **The open reports** above, starting with Frieza's red dome and the fighters far away.
+4. **Later:** a replay of a player's session for bug reports, rendering for 4K screens, HD versions of the textures
+   the HD pack lacks, and an automated run of every fighter on every stage.
+5. **Decisions for the project owner:** a matchmaking server and rollback for online play.
 
 [Active handoff](progress/ACTIVE_PASS.md) · [Validation record](progress/VALIDATION.md) · [components.json](progress/components.json) · [Reference architecture](reference/REFERENCE_ARCHITECTURE.md) · [Runtime layout](guides/RUNTIME_LAYOUT.md) · [Tools](guides/TOOLS.md)

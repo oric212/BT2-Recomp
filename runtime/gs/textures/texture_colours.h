@@ -26,9 +26,9 @@ struct TextureColours {
     // Spreads compare only at the same width: take `b` at `a`'s width.
     static std::optional<float> distance(const TextureColours& a,const TextureColours& b);
     // How far a variant's amount of detail (its spread over the cells both cover, averaged) is from the game's
-    // texture's: the variant's minus the game's when the variant has more, three times the shortfall when it has
-    // less (lines the game draws missing from the variant show more than lines a little too strong); none when no
-    // cell is covered in both. Spreads compare only at the same width, as for distance().
+    // texture's, as the logarithm of their ratio (each plus a small noise offset): as is when the variant has more,
+    // twice when it has less (lines the game draws missing from the variant show more than lines too strong); none
+    // when no cell is covered in both. Spreads compare only at the same width, as for distance().
     static std::optional<float> detailDistance(const TextureColours& game,const TextureColours& variant);
     // The summary of a block-compressed image level (BC1, BC2 or BC3 by `bc`; others are not read): its
     // 4 x 4 pixel blocks decoded, alpha 255 as 1. None for another format or a level smaller than 4 x 4.

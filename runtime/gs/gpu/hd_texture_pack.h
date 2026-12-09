@@ -2,6 +2,7 @@
 #include "gs/textures/texture_colours.h"
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -109,6 +110,7 @@ private:
     std::deque<Read> read_; // Read by the readers, for the loader.
     std::mutex lock_;std::condition_variable changed_;bool stop_=false,busy_=false;unsigned reading_=0;
     double wait_left_=frame_wait_seconds; // Of this frame's wait for first uses.
+    std::FILE* choice_log_=nullptr; // BT2_HD_VARIANT_LOG=<file> (a diagnostic): every lit variant choice and its candidates.
     Entry* entry(const std::filesystem::path* file); // Under lock_: made when missing.
     void makeImage(const Dds& dds,Entry& entry); // On the loader thread, without lock_.
     void read(); // A reader thread.

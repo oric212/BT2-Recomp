@@ -527,6 +527,10 @@ Each of these is also a player setting in the launcher.
 
 ### Textures
 
+- **`BT2_HD_VARIANT_LOG=<file>`** (with `BT2_HD_TEXTURES`) writes every lit variant choice
+  (`runtime/gs/gpu/hd_texture_pack.cpp`): the texture, format, the game's width and mean cell spread, the palette chosen
+  (0: none near enough), then each candidate as `palette:detail distance:colour distance:mean spread`. It shows which
+  variants a fighter's relit palettes get ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md), Burter's body).
 - **`BT2_TEXTURE_NAMES=<file>`** names every texture the run draws the way PCSX2's texture replacement does
   (`runtime/gs/textures/gs_texture_names.*`), and writes the names, how often each was used, and what its copy of GS
   memory did not follow.

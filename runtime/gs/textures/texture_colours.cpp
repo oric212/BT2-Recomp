@@ -48,8 +48,13 @@ std::optional<float> TextureColours::detailDistance(const TextureColours& game,c
         g+=game.spread[c];v+=variant.spread[c];++n;
     }
     if(!n)return std::nullopt;
-    g/=float(n);v/=float(n);
-    return v>=g?v-g:3*(g-v);
+    // As a ratio (2026-12-09, the user: Burter's body without its lines): a body the game lights dark keeps faint
+    // lines (spread 11), the pack's lined variants are drawn bright (47), and as differences the plain variant (0.5)
+    // was nearer. The offset keeps spreads of a few levels (block compression, smooth shading) from counting as
+    // detail.
+    constexpr float noise=4;
+    const float d=std::log((v/float(n)+noise)/(g/float(n)+noise));
+    return d>=0?d:-2*d;
 }
 
 namespace {

@@ -96,6 +96,7 @@ HdTexturePack::HdTexturePack(Vulkan::Device& device,const std::filesystem::path&
     // The port's own few files are loaded from the start, so they are there at their first draw.
     for(const auto& k:overridden)entry(&index_.at(k));
     for(const auto& named:index_)if(named.first.has_palette)variants_[Key{named.first.texture,0,named.first.format,false}].push_back(&named);
+    if(const char* log=std::getenv("BT2_HD_VARIANT_LOG"))choice_log_=std::fopen(log,"w");
     for(unsigned n=0;n<reader_threads;++n)readers_.emplace_back([this]{read();});
     loader_=std::thread([this]{run();});
 }
@@ -106,6 +107,7 @@ HdTexturePack::~HdTexturePack() {
     for(auto& reader:readers_)reader.join();
     loader_.join();
     for(auto& [name,entry]:cache_)delete entry;
+    if(choice_log_)std::fclose(choice_log_);
 }
 
 HdTexturePack::Entry* HdTexturePack::entry(const std::filesystem::path* file) {
@@ -155,7 +157,7 @@ HdTexturePack::Choice HdTexturePack::closest(std::uint64_t texture,std::uint32_t
     // the palette), and when the game fades lines in or lights a body anew, the colours of both can be about as far
     // from the game's, so the colour alone chose the plain one in many frames (in a fight, 412 of 3,668 choices
     // for a texture with clear lines; 36 so).
-    struct Candidate {const Key* key;float detail,colour;};
+    struct Candidate {const Key* key;float detail,colour;const TextureColours* level;};
     std::vector<Candidate> candidates;bool loading=false;
     for(const auto* variant:list->second) {
         auto& c=colours_[&variant->second];
@@ -171,17 +173,31 @@ HdTexturePack::Choice HdTexturePack::closest(std::uint64_t texture,std::uint32_t
             if(std::abs(int(l.width)-int(wanted.width))<std::abs(int(level->width)-int(wanted.width)))level=&l;
         const auto colour=TextureColours::distance(wanted,*level);
         const auto detail=TextureColours::detailDistance(wanted,*level);
-        if(colour && detail)candidates.push_back({&variant->first,*detail,*colour});
+        if(colour && detail)candidates.push_back({&variant->first,*detail,*colour,level});
     }
     if(loading)return {std::nullopt,true};
     if(candidates.empty())return {};
     // Variants of one look have about the same detail: those near the least detail distance count as equals.
     float least=candidates.front().detail;
     for(const auto& c:candidates)least=std::min(least,c.detail);
-    const float equal=least+std::max(2.0f,0.1f*least);
+    const float equal=least+std::max(0.15f,0.1f*least); // Detail distances are log ratios.
     const Key* best=nullptr;float nearest=0;
     for(const auto& c:candidates)
         if(c.detail<=equal && (!best || c.colour<nearest)) {best=c.key;nearest=c.colour;}
+    if(choice_log_) {
+        // One line a choice: texture, format, the game's width and mean spread, the chosen palette (0: none within the
+        // limit), then each candidate's palette, detail distance, colour distance and mean spread.
+        float spread=0;unsigned n=0;
+        for(unsigned c=0;c<TextureColours::cells;++c)if(wanted.cover[c]>=1.0f/16) {spread+=wanted.spread[c];++n;}
+        std::fprintf(choice_log_,"%016llx %08x w%u s%.1f -> %016llx |",(unsigned long long)texture,format,wanted.width,n?spread/float(n):0.0f,
+                     (unsigned long long)(nearest>variant_limit?0:best->palette));
+        for(const auto& c:candidates) {
+            float v=0;unsigned m=0;
+            for(unsigned k=0;k<TextureColours::cells;++k)if(wanted.cover[k]>=1.0f/16 && c.level->cover[k]>=1.0f/16) {v+=c.level->spread[k];++m;}
+            std::fprintf(choice_log_," %016llx:%.1f:%.1f:%.1f",(unsigned long long)c.key->palette,c.detail,c.colour,m?v/float(m):0.0f);
+        }
+        std::fputc('\n',choice_log_);
+    }
     if(nearest>variant_limit) {++variants_too_far;return {};}
     ++variants_chosen;
     return {*best,false};
