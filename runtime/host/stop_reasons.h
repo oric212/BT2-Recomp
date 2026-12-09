@@ -10,6 +10,10 @@
 
 namespace stop_reasons {
 constexpr std::uint32_t aborted_exit_code=9; // host/crash_handler.h
+// The graphics card stopped answering (VK_ERROR_DEVICE_LOST; gs/gpu/gpu_gs_backend.cpp, plan R4).
+constexpr std::uint32_t device_lost_exit_code=10;
+// The game thread made no progress for the watchdog's limit (host/stall_watchdog.h, plan R5).
+constexpr std::uint32_t stalled_exit_code=11;
 
 // The runtime ended with `code`; `log` is its messages (user/last-run.log). Empty when nothing more is known than the
 // messages themselves say (a checked boundary's own message, for one).
@@ -39,6 +43,13 @@ inline std::string explain(std::uint32_t code,std::string_view log) {
     case aborted_exit_code:
         return "The game stopped on an internal error (the messages below name it). To report it, open the launcher's Settings, "
                "Help, Make a report, and attach the report it makes.";
+    case device_lost_exit_code:
+        return "The graphics card stopped responding and Windows restarted its driver. This can happen when the card is "
+               "overloaded or its driver has a fault; your memory card holds everything saved before it. Start the game again. "
+               "If it happens again, lower Super-sampling (Settings, Graphics) or turn HD textures off, and update the graphics driver.";
+    case stalled_exit_code:
+        return "The game stopped making progress and was ended instead of hanging. The state of each of its threads was saved "
+               "in the user folder. To report it, open the launcher's Settings, Help, Make a report, and attach the report it makes.";
     case 0xC0000135u:case 0xC000007Bu:case 0xC0000142u:
         return "A file the game needs is missing or damaged (code "+std::string(hex)+"). Unpack the whole release again into an "
                "empty folder: the three programs and the DLL files next to them belong together.";

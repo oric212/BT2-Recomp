@@ -19,6 +19,7 @@
 #include <utility>
 #include "display_frame.h"
 #include "window_presenter.h"
+#include "stall_watchdog.h"
 
 // Minimal Win32 presentation window: shows the latest decoded frame in the client area, either at the
 // largest integer scale that fits (pixel-exact; windows only) or at the largest size of the picture's
@@ -114,6 +115,8 @@ public:
     }
     void pump() {
         MSG msg;
+        // Windows keeps the thread in its own loop while the window is dragged or resized: not a stall.
+        const stall_watchdog::Paused waiting;
         while(PeekMessageA(&msg,nullptr,0,0,PM_REMOVE)) {TranslateMessage(&msg);DispatchMessageA(&msg);}
     }
     void waitUntilClosed() {

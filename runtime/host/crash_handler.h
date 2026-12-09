@@ -6,7 +6,9 @@
 //   module + offset, go to the run's messages (stderr), with the frame-drop summary; a minidump (the threads' stacks
 //   and registers, not the game's memory) is written to the folder given; the process then ends with the
 //   exception's code;
-// - std::terminate (an exception nobody caught, on any thread) and abort(): the same, ending with `aborted_exit_code`.
+// - std::terminate (an exception nobody caught, on any thread) and abort(): the same, ending with `aborted_exit_code`;
+// - stopRun: a run the program ends itself (a lost graphics device, a stalled game thread): the reason, the lines
+//   given, the same dump, and the code given.
 // The game program explains each of these codes to the player (host/stop_reasons.h).
 #pragma once
 #ifdef _WIN32
@@ -66,11 +68,12 @@ inline DWORD WINAPI dumpThread(void* data) {
     CloseHandle(file);
     return 0;
 }
-// Everything a crash writes; once per process (a second crash while writing goes straight to the end).
-inline void report(const char* what,EXCEPTION_POINTERS* exception) {
+// Everything a crash writes; once per process (a second crash while writing goes straight to the end). `lines`
+// (a stop's): written in place of this thread's call stack.
+inline void report(const char* what,EXCEPTION_POINTERS* exception,const std::string* lines=nullptr) {
     if(InterlockedExchange(&entered(),1))return;
-    std::fprintf(stderr,"\nCrash: %s\n",what);
-    writeStack();
+    std::fprintf(stderr,"\n%s: %s\n",lines?"Stopped":"Crash",what);
+    if(lines)std::fprintf(stderr,"%s",lines->c_str());else writeStack();
     if(extra())try {const auto text=extra()();if(!text.empty())std::fprintf(stderr,"%s",text.c_str());} catch(...) {}
     if(!folder().empty()) {
         std::time_t now=std::time(nullptr);std::tm local{};localtime_s(&local,&now);
@@ -112,6 +115,12 @@ inline void terminated() {named("the program ended on an error nobody handled");
 inline void abortSignal(int) {named("abort() was called");}
 }
 
+// The program ends the run itself: `what` and `lines`, the extra lines, the dump (every thread's stack), then `code`.
+[[noreturn]] inline void stopRun(unsigned code,const std::string& what,const std::string& lines) {
+    detail::report(what.c_str(),nullptr,&lines);
+    TerminateProcess(GetCurrentProcess(),code);
+    for(;;)Sleep(INFINITE);
+}
 // `dumps`: where crash dumps go (made if missing; empty: none written). `extra`: more lines for the run's messages
 // at a crash (the frame-drop summary). Call once, early.
 inline void install(const std::filesystem::path& dumps,std::function<std::string()> extra={}) {

@@ -81,6 +81,9 @@ film decoder's rounding.
   a fighter is drawn was too strict, and some frames' lists were too different to line up. In the user's next fight
   3.3% of fight frames were left without one (6.3% before), and it felt better to them; they saw one tear in that fight
   (open report below).
+- **2026-12-09: a frozen game or a graphics driver reset ends cleanly.** When the graphics card stops responding and
+  Windows restarts its driver, or the game stops making progress for 20 seconds, the game now says so in plain words,
+  saves the details for a report, and offers to start again, instead of leaving a window that no longer answers.
 - **2026-12-08: no more shader stutter after a driver update.** The first fight after a new graphics driver or a new
   release used to freeze for up to 0.7 s at a time while shaders compiled (54 times in one fight), and the renderer's
   own background compile slowed the whole fight. The shaders BT2 uses are now compiled in about a second before the

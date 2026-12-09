@@ -947,7 +947,11 @@ missing Vulkan driver or DLL, Smart App Control, a wrong disc, a folder Windows 
 folder in OneDrive or another synced folder. A crash writes its call stack and the frame-drop summary to the
 messages and a crash dump (`crash-<date>-<time>.dmp`, the newest five kept) to the user folder; a test run writes
 dumps to `BT2_CRASH_DUMPS=<folder>` and none without it. An internal error (abort or an unhandled C++ exception) ends
-with exit code 9; the in-game menu's "Return to the title screen" uses 6. **Make a report** (launcher, Settings, Help)
+with exit code 9; the in-game menu's "Return to the title screen" uses 6. A lost graphics device
+(`VK_ERROR_DEVICE_LOST`) ends with 10, and a game thread without a field for 20 s (the stall watchdog,
+`host/stall_watchdog.h`; not in the menus, a window drag or an online wait) with 11; both write the reason and a dump,
+and the game program offers to start again. `BT2_STALL_SECONDS=<n>` sets the watchdog's limit (0: off) and turns it
+on in test runs; `BT2_TEST_DEVICE_LOST=<flip>` and `BT2_TEST_STALL=<field>` cause each stop on purpose. **Make a report** (launcher, Settings, Help)
 writes `user/report-<date>-<time>.txt` and shows it in Explorer: the version, Windows, the processor, memory, the
 graphics cards and drivers, Smart App Control, the folder and its drive, the settings without the online address, the
 crash dumps' names and the last 400 lines of the last run. The user's name, home folder and PC name are replaced.

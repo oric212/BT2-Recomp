@@ -5,6 +5,10 @@
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
+#include "host/stop_reasons.h"
+#ifdef _WIN32
+#include "host/crash_handler.h"
+#endif
 #include "context.hpp"
 #include "device.hpp"
 #include "gs_interface.hpp"
@@ -24,6 +28,22 @@
 #include <stdexcept>
 
 namespace {
+// The graphics card stopped answering (VK_ERROR_DEVICE_LOST, reported by the device: granite_device_lost.patch). Nothing
+// drawn after it shows and every wait for the GPU fails, so the run ends here with its own code, which the game program
+// explains and offers to start again from (docs/plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md, R4).
+[[noreturn]] void deviceLost(const char* how) {
+    const std::string lines=std::string("GPU GS: the graphics device was lost (")+how+"); the run ends here.\n";
+#ifdef _WIN32
+    crash_handler::stopRun(stop_reasons::device_lost_exit_code,"the graphics device was lost",lines);
+#else
+    std::fprintf(stderr,"%s",lines.c_str());std::fflush(stderr);std::_Exit(int(stop_reasons::device_lost_exit_code));
+#endif
+}
+// BT2_TEST_DEVICE_LOST=<flip>: the same stop at that flip, to test the path without a GPU fault (0: off).
+unsigned testDeviceLostFlip() {
+    const char* flip=std::getenv("BT2_TEST_DEVICE_LOST");
+    return flip?unsigned(std::strtoul(flip,nullptr,10)):0;
+}
 constexpr std::size_t frame_contexts=8; // The device's: how far the GPU may be behind before a frame change waits.
 // With super-sampling, the game's buffers are read as textures with their samples (paraLLEl-GS's super-sampled
 // textures): its depth of field, the pause's blurred scene and other effects that draw the picture again keep
@@ -116,6 +136,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
         throw std::runtime_error("GPU GS: no usable Vulkan device");
     state->device->set_context(*state->context);
     state->device->init_frame_contexts(frame_contexts);
+    state->device->set_device_lost_callback([] {deviceLost("VK_ERROR_DEVICE_LOST");});
     ParallelGS::GSOptions options;options.super_sampling=ParallelGS::SuperSampling(super_sampling);
     options.super_sampled_textures=superSampledTextures(super_sampling);
     // The pipelines BT2 draws with compiled first, with the native passes' programs (pipeline_warmup.h).
@@ -310,6 +331,8 @@ void GpuGsBackend::flush() {endFrame();changeFrame();}
 void GpuGsBackend::endFrame() {
     if(state_->dumpingGif())state_->dumpRecord('F',std::uint32_t(state_->scanouts));
     state_->gs.flush();++state_->scanouts;
+    static const unsigned test_lost=testDeviceLostFlip();
+    if(test_lost && state_->scanouts==test_lost)deviceLost("BT2_TEST_DEVICE_LOST");
     if(state_->pass_times.is_open())state_->gs.set_timestamp_frame(state_->scanouts);
     if(state_->memory_hashes.is_open()) {
         std::uint64_t hash=0xCBF29CE484222325ull; // FNV-1a over the words.

@@ -3,6 +3,7 @@
 #pragma once
 #ifdef _WIN32
 #include "host/menu_host.h"
+#include "host/stall_watchdog.h"
 
 enum class OverlayResult {Resume,Title,Launcher,Quit};
 
@@ -14,6 +15,7 @@ inline OverlayResult runOverlay(Settings& settings,const std::string& settings_p
 // An online battle's menu: both games stand still while it is open (`keep_alive`, run every 100 ms, keeps the session
 // going and throws when it ends), and it only resumes or ends the battle; Launcher: end it (the other player is told).
 inline OverlayResult runOnlineOverlay(ViewerWindow& window,HostInput& input,const DisplayFrame& picture,const std::function<void()>& keep_alive,unsigned close_after_ms=0) {
+    const stall_watchdog::Paused waiting; // The game stands still for the player (host/stall_watchdog.h).
     MenuHost host(window,input);host.close_after_ms=close_after_ms; // The pause test closes it by itself.
     OverlayResult result=OverlayResult::Resume;
     MenuScreen main;main.title="Paused (online battle)";
@@ -33,6 +35,7 @@ inline OverlayResult runOnlineOverlay(ViewerWindow& window,HostInput& input,cons
 
 inline OverlayResult runOverlay(Settings& settings,const std::string& settings_path,ViewerWindow& window,HostInput& input,
                                 const DisplayFrame& picture,const std::function<void()>& applied,unsigned close_after_ms,DisplayFrame* last_drawn) {
+    const stall_watchdog::Paused waiting; // The game stands still for the player (host/stall_watchdog.h).
     MenuHost host(window,input);host.close_after_ms=close_after_ms;
     OverlayResult result=OverlayResult::Resume;
     const std::function<void()> changed=[&] {settings.save(settings_path);applied();};

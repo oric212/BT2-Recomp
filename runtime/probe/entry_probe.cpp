@@ -12,6 +12,7 @@
 #include "quick_start.h"
 #include "host/audio_device.h"
 #include "host/crash_handler.h"
+#include "host/stall_watchdog.h"
 #include "host/drop_log.h"
 #include "host/early_picture.h"
 #include "host/frame_pacer.h"
@@ -334,6 +335,22 @@ int main(int argc, char** argv) {
                 std::ofstream out(path);
                 for (const auto& [total, target, source, top] : rows) out << std::hex << target << std::dec << ' ' << total << ' ' << std::hex << source << std::dec << ' ' << top << '\n';
             };
+        }
+        // The stall watchdog (host/stall_watchdog.h): in a player's run, 20 s without a field ends the run with a named
+        // code; BT2_STALL_SECONDS=<n> sets the limit (and turns it on in other runs; 0: off). BT2_TEST_STALL=<field>: the
+        // game thread waits for ever at the end of that field, to test it.
+        if (const char* seconds = std::getenv("BT2_STALL_SECONDS"); seconds || std::getenv("BT2_PLAYER_SETTINGS")) {
+            const unsigned limit = seconds ? unsigned(std::stoul(seconds)) : 20;
+            static const unsigned test_stall = std::getenv("BT2_TEST_STALL") ? unsigned(std::stoul(std::getenv("BT2_TEST_STALL"))) : 0;
+            if (limit) {
+                auto previous = std::move(runtime.on_field_end);
+                runtime.on_field_end = [&runtime, previous] {
+                    if (previous) previous();
+                    stall_watchdog::beat();
+                    if (test_stall && runtime.vblank_deliveries + 1 == test_stall) for (;;) Sleep(INFINITE);
+                };
+                stall_watchdog::start(std::chrono::seconds(limit));
+            }
         }
         // BT2_EE_WATCH_WORD=<file>:<hex address>[,<hex address>...]: one line each time a word there is found changed at
         // a guest call: the flip, the call (source and target) it changed before, the old and new words in hex, and with

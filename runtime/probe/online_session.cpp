@@ -5,6 +5,7 @@
 #include "host/frame_pacer.h"
 #include "host/menu_host.h"
 #include "host/net_lockstep.h"
+#include "host/stall_watchdog.h"
 #include "host/online_screens.h"
 #include "host/player_session.h"
 #include "host/settings.h"
@@ -263,6 +264,7 @@ void startOnlineSession(EeRuntime& runtime,ViewerWindow* window,HostInput* input
     // The menu's combination opens the online menu meanwhile (End online battle, or wait on), so a player is never stuck
     // while the other has paused or stopped answering.
     if(player && window)options.waiting=[window](double seconds) {
+        stall_watchdog::beat(); // Waiting for the other player is progress of its own (its timeout ends the session).
         if(seconds>=0.25) {
             char text[96];std::snprintf(text,sizeof text,"Waiting for the other player... %.0f s   (Esc: menu)",seconds);
             online.player->onlineStatus(text,true);

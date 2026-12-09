@@ -1,0 +1,61 @@
+diff --git a/Granite/vulkan/device.hpp b/Granite/vulkan/device.hpp
+--- a/Granite/vulkan/device.hpp
++++ b/Granite/vulkan/device.hpp
+@@ -515,6 +515,10 @@
+ 	void set_queue_lock(std::function<void ()> lock_callback,
+ 	                    std::function<void ()> unlock_callback);
+ 
++	// BT2 Recomp patch: called (on the submitting thread, with the device's lock held) when a submission reports
++	// VK_ERROR_DEVICE_LOST, after the post-mortem report. The program ends the run there: nothing drawn after it shows.
++	void set_device_lost_callback(std::function<void ()> callback);
++
+ 	// Alternative form, when we have to provide lock callbacks to external APIs.
+ 	void external_queue_lock();
+ 	void external_queue_unlock();
+@@ -816,6 +820,7 @@
+ 
+ 	std::function<void ()> queue_lock_callback;
+ 	std::function<void ()> queue_unlock_callback;
++	std::function<void ()> device_lost_callback;
+ 	void flush_frame_nolock(QueueIndices physical_type);
+ 	void submit_empty_inner(QueueIndices type, InternalFence *fence,
+ 	                        SemaphoreHolder *external_semaphore,
+diff --git a/Granite/vulkan/device.cpp b/Granite/vulkan/device.cpp
+--- a/Granite/vulkan/device.cpp
++++ b/Granite/vulkan/device.cpp
+@@ -1489,7 +1489,11 @@
+ 		LOGE("vkQueueSubmit2 failed (code: %d).\n", int(result));
+ 
+ 	if (result == VK_ERROR_DEVICE_LOST)
++	{
+ 		managers.breadcrumbs.notify_device_hung();
++		if (device_lost_callback)
++			device_lost_callback();
++	}
+ 
+ 	if (!ext.vk12_features.timelineSemaphore)
+ 		data.need_fence = true;
+@@ -1909,7 +1913,11 @@
+ 		LOGE("vkQueueSubmit2 failed (code: %d).\n", int(result));
+ 
+ 	if (result == VK_ERROR_DEVICE_LOST)
++	{
+ 		managers.breadcrumbs.notify_device_hung();
++		if (device_lost_callback)
++			device_lost_callback();
++	}
+ 
+ 	submissions.clear();
+ 
+@@ -5608,6 +5616,11 @@
+ 	queue_unlock_callback = std::move(unlock_callback);
+ }
+ 
++void Device::set_device_lost_callback(std::function<void()> callback)
++{
++	device_lost_callback = std::move(callback);
++}
++
+ void Device::set_name(uint64_t object, VkObjectType type, const char *name)
+ {
+ 	if (ext.supports_debug_utils)

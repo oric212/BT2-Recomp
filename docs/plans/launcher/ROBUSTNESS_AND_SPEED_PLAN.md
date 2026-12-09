@@ -20,6 +20,26 @@ The user gave the go for step 1 on 2026-12-08 ("Yes, start them"). Built on 2026
   Control are explained in plain words when the run stops; a failed start of the runtime names the Windows error; a
   user folder that cannot be written stops before the launcher; a synced folder adds a note. The Vulkan checks are
   read from the runtime's messages, not a separate check before the start.
+- **R4 and R5 (built 2026-12-09):**
+  - **A lost graphics device.** `tools/graphics/gpu/granite_device_lost.patch` gives Granite's device a callback for a
+    submission that reports `VK_ERROR_DEVICE_LOST` (after its post-mortem report). The GPU backend ends the run there
+    through the crash handler's new `stopRun`: the reason, the drop summary and a dump, then exit code 10. The game
+    program explains it (the driver restarted; your memory card holds what was saved; if it happens again, lower
+    super-sampling or turn HD textures off, and update the driver) and asks whether to start again. The plan's "after a
+    second time" became one message that always names the lower settings. `BT2_TEST_DEVICE_LOST=<flip>` takes the same
+    path without a fault.
+  - **A stall watchdog.** `runtime/host/stall_watchdog.h`: the game thread beats once per field; with no beat for 20 s
+    in a player's run (`BT2_STALL_SECONDS=<n>` sets it, and turns it on in other runs), the game thread's call stack goes
+    to the messages and the run ends through `stopRun` (the dump holds every thread's stack) with exit code 11, which
+    the game program explains and offers to start again from. Not a stall: the in-game menus, the window's own message
+    loop (Windows keeps the thread there while the window is dragged), waiting for the other player online, a
+    debugger, the PC asleep. Guest code that never reaches a field was already stopped by name by the checkpoint
+    budget. `BT2_TEST_STALL=<field>` hangs the game thread at that field.
+  - **Checked:** the crash handler's tests run both in child processes (code 10 with its lines and a dump; code 11 with
+    the stalled thread's stack; a 3 s wait in a Paused scope with a 1 s limit runs on); the stop texts' tests; both
+    test hooks in Release runs of the game (codes 10 and 11, the reasons, dumps written); a run through start-up, loading
+    and 1,500 flips of a fight with a 2 s limit, never stopped. Not checked: a real device loss (no way to cause one on
+    purpose), and the game program's dialog by hand.
 - **D1:** `runtime/host/drop_log.h`, fed by the pacer, the 60 fps picture path and the presenter. Every paced run's
   messages end with the summary ([tools guide](../../guides/TOOLS.md#frame-drops)).
 
@@ -399,7 +419,8 @@ These are smaller and come after the items above, each only if the user wants it
    causes recorded. Then **D2**, one run of the user's play.
 2. **Fork part 1, Linux** (closes issue 2), then **R10, CI**, so that Linux and Windows stay built.
 3. **D3 with P1 and fork part 2**, measured on Windows; then **D4**; then **D5 to D7** where D2 points.
-4. **R12** (two controllers, not urgent for the user), **R4 and R5**, then **R6 and R7** (R7 depends on the replay check).
+4. **R12** (two controllers, not urgent for the user), **R4 and R5** (built 2026-12-09), then **R6 and R7** (R7
+   depends on the replay check).
 5. **R8 and R9**, the updater with fork part 3. (**R11** built 2026-12-08, with release v0.3.)
 6. **P2 to P5**, each after its measurement.
 7. **Fork part 4** (picture settings) and the later features, as the user chooses.

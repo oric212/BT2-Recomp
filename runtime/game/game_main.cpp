@@ -243,6 +243,13 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR arguments,int) {
                 const std::string last=lastLines(log,6);
                 const std::string hint=last.find("Branch target")!=std::string::npos||interpreted?"\nThe game reached code that is not translated yet. To build it in, "+discover:"";
                 const std::string why=stopExplanation(code,log);
+                // The graphics card stopped answering, or the game thread stalled: the next start may well run, so it is
+                // offered at once (docs/plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md, R4 and R5).
+                if(code==stop_reasons::device_lost_exit_code || code==stop_reasons::stalled_exit_code) {
+                    if(MessageBoxA(nullptr,("The game stopped.\n\n"+why+"\n\nStart the game again?").c_str(),"BT2 Recomp",MB_YESNO|MB_ICONINFORMATION)==IDYES)
+                        {launcher=false;continue;}
+                    return int(code);
+                }
                 MessageBoxA(nullptr,("The game stopped.\n\n"+(why.empty()?"":why+"\n\n")+last+hint+"\nThe full messages are in "+log.string()).c_str(),"BT2 Recomp",MB_OK|MB_ICONINFORMATION);
             } else if(interpreted) {
                 MessageBoxA(nullptr,("The game ran "+std::to_string(interpreted)+" place(s) of code that is not translated yet, more slowly than the rest.\nTo build it in, "+discover).c_str(),"BT2 Recomp",MB_OK|MB_ICONINFORMATION);
