@@ -367,6 +367,13 @@ catch-up. Per macroblock that field costs what any film field does (14.5 against
 15% of it, the scratchpad through the runtime's checked accesses about 10%, the rest the game's own film code. Both
 possible steps (an inline scratchpad path in the generated code, the decoder on its own thread) would leave the field
 near 25 ms; not started.
+**Direct scratchpad and alias accesses tried and reverted (2026-12-09).** Generated code reaching the scratchpad and
+the uncached RAM alias directly (exact: GS memory at every flip and EE RAM unchanged) shortened the two-picture film
+start from 31.2 to 29.4 ms, but made the fight 2-3% slower in alternating runs against the same build without it
+(3 runs each: 3.96-3.98 s against 4.01-4.10 s per 1,000 fields inline; 3.98-4.08 s against 4.12-4.18 s with the
+checks out of line), so it was reverted. The decoder on its own thread was not tried: the game issues one command
+per macroblock (about 4 us each) and waits for its output, so the hand-over would cost what it saves. The film-start
+field stays as measured above.
 
 **Not adapted, and why:**
 
