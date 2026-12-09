@@ -7,7 +7,12 @@ Updated: 2026-12-09. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09, late night):** early pictures at 60 fps (responsiveness plan, step 7): at the end of a
+**Last done (2026-12-09, night, later):** fights keep their super-samples (image quality plan, step 9:
+`parallel_gs_masked_samples.patch`; the beams, ki blasts and the whole scene at full detail; GPU 10.4 ms a frame
+against 9.7). 120 fps and 64-sample 4K measured against the budget and not built (high frame rate plan, image quality
+step 8): the user's decision. Next: the user's look; the effects' own textures by the texture upscaling plan.
+
+**Before that (2026-12-09, late night):** early pictures at 60 fps (responsiveness plan, step 7): at the end of a
 fight frame's list field the in-between renderer finishes its picture and the main renderer's finished picture
 follows a field later; 69.4 ms press to screen instead of 111.1; checked against both neighbours; late fields as
 before. Waiting for the user's play. Next in this pass: the look of effects without HD textures (beams, ki blasts;

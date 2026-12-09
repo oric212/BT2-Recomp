@@ -1,0 +1,15 @@
+diff --git a/gs/gs_interface.cpp b/gs/gs_interface.cpp
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -2000,6 +2000,11 @@ void GSInterface::drawing_kick_update_state(FBFeedbackMode feedback_mode, const
+ 
+ 	// FBMASK is in a similar situation where we might not be considered OPAQUE, but if all primitives
+ 	// in a pass use the same FBMASK, we can be considered opaque. Need to defer this decision until triangle setup time.
++	// BT2 Recomp patch: not when super-sampling. An opaque tile is drawn single-sampled and its samples all take the
++	// one sample's value, so the bits the mask keeps lose their samples: a pass writing only the frame's alpha or a
++	// few bits (BT2's depth of field, every fight frame) cut the whole picture back to one sample per game pixel.
++	if (ctx.frame.desc.FBMSK != 0 && sampling_rate_y_log2 != 0)
++		color_write_needs_previous_pixels = true;
+ 
+ 	// If we're in a feedback situation,
+ 	// we cannot be opaque since sampling a texture essentially becomes blending.

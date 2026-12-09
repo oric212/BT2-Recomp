@@ -68,6 +68,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-09: fights keep their HD detail.** A depth-of-field pass the game runs every fight frame wrote only a
+  few bits of each pixel, and paraLLEl-GS, counting it as opaque, drew it with one sample per game pixel: from then on
+  the whole picture (fighters' edges, trees, ground, glows, beams, ki blasts) was back at the game's own resolution
+  at 16x. A patch keeps such passes super-sampled: the HD pack's detail and smooth effects, 0.7 ms more GPU time a
+  frame. Waiting for the user's look. 120 fps and true 4K rendering worked out and not built (too much GPU work at
+  the user's settings; the user decides).
 - **2026-12-09: buttons answer sooner at 60 fps.** At the end of the field the game sends a fight frame in, its
   picture is already drawn; the port now shows the in-between picture and that picture from then, a field apart,
   instead of two fields later: 69.4 ms from a button to the screen instead of 111.1 (median of about 40 presses), the
