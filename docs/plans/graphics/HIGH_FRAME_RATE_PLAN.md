@@ -136,6 +136,17 @@ The user then saw the taskbar on top of the game in those runs: the fullscreen w
 is in front (`host/viewer_window.h`, `WM_ACTIVATE`), checked mid-run (the game's window topmost, the taskbar below
 it). Four runs with it: still composed, 28.3 to 29.7% dropped. So the taskbar was not what made Windows compose.
 
+**It is the system, not the port (2026-12-10, later).** A minimal program (a D3D11 borderless window filling the main
+screen, flip-discard, sync interval 1, clearing 40 times a second; nothing of the port) is composed too: 2 or 3
+buffers, RGBA, BGRA or FP16, always on top or not, seven runs, every one "Composed: Flip" with displayed times as
+uneven as the game's. So while it lasts, Windows composes every fullscreen program on that screen; the game was
+flipped directly twice that morning, so the cause changes over time. Read from the system (not changed):
+`HKLM\SOFTWARE\Microsoft\Windows\Dwm\OverlayTestMode = 5` (multiplane overlays turned off, often set against
+flicker), hardware-accelerated GPU scheduling on, the second screen 1440 x 2560 at 144 Hz beside the 4K one. Open
+windows at the time: AMD Software, Windows Settings, Discord, Firefox, Claude. Next: with the user, which of these
+decides it (closing the open programs one at a time with the minimal program as the check; `OverlayTestMode` is the
+user's setting), then whether the port's fullscreen must cope with composition at all.
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of
