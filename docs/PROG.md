@@ -68,6 +68,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-10: pictures no longer wait for the screen's refresh.** Waiting for it made Windows compose the fullscreen
+  picture in most runs on a 144 Hz screen, and a quarter of the pictures were never shown. Now each picture is shown
+  at the next refresh without tearing, as the BT3 port does: fullscreen is flipped directly, nothing dropped, the
+  picture reaches the screen in about 17 ms instead of 34. The user saw it smoother.
+
 - **2026-12-10: presents at the display's refreshes tried; what decides smoothness found.** Fullscreen on the 144 Hz
   display is sometimes flipped directly by Windows (no picture dropped, 86% of pictures a field apart with FreeSync)
   and sometimes composed (22 to 34% dropped), from run to run. A window is always composed and, at a light load,

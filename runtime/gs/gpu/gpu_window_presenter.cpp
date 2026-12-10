@@ -63,7 +63,10 @@ bool prepareEarly() {static const bool on=!(std::getenv("BT2_PRESENT_PREPARED") 
 // BT2_VARIABLE_REFRESH=1 (the setting "Variable refresh rate"): presented at once, tearing allowed (present).
 bool variableRefresh() {static const bool on=std::getenv("BT2_VARIABLE_REFRESH") && std::string_view(std::getenv("BT2_VARIABLE_REFRESH"))=="1";return on;}
 
-// BT2_REFRESH_SLOTS=1 (an experiment, off by default): each picture presented in the middle of a refresh interval
+// BT2_PRESENT_WAIT=1: presents wait for the display's refresh (sync interval 1), as before 2026-12-10 (present).
+bool waitForRefresh() {static const bool on=std::getenv("BT2_PRESENT_WAIT") && std::string_view(std::getenv("BT2_PRESENT_WAIT"))=="1";return on;}
+
+// BT2_REFRESH_SLOTS=1 (an experiment, with BT2_PRESENT_WAIT=1, off by default): each picture presented in the middle of a refresh interval
 // (host/refresh_slots.h) instead of at its time. Measured on a 144 Hz display (2026-12-10, high frame rate plan): it
 // cut dropped presents in a heavy windowed fight (13.3% to 0.5%) but made the light windowed fight (0.5% to 5.5%) and
 // directly flipped fullscreen with FreeSync uneven. BT2_REFRESH_PHASE=<0 to 1>: where in the interval (0.5).
@@ -407,12 +410,12 @@ void GpuWindowPresenter::run() {
             // A free run's pictures (fast loading saturates the GPU: about 60 ms each) would hold the paced ones after
             // it for 120 pictures; they are presented when done.
             const auto at=request.after_last?last_present_+*request.after_last:request.free_run?done:request.due+usualCompletion(done-started);
-            // With BT2_REFRESH_SLOTS=1 at the display's refreshes (no variable refresh): presented in the middle of the first refresh interval at
+            // With BT2_REFRESH_SLOTS=1 and BT2_PRESENT_WAIT=1 at the display's refreshes (no variable refresh): presented in the middle of the first refresh interval at
             // or after its time, never two in one interval (host/refresh_slots.h). The next picture scheduled a field
             // after this one counts from its time, not its slot, so the slots' rounding does not add up.
             auto present_at=at;
             std::chrono::steady_clock::time_point refresh;std::chrono::steady_clock::duration period;
-            if(prepared && !variableRefresh() && refreshSlots() && displayRefresh(refresh,period))
+            if(prepared && waitForRefresh() && !variableRefresh() && refreshSlots() && displayRefresh(refresh,period))
                 present_at=slots_.take(std::max(at,std::chrono::steady_clock::now()),refresh,period);
             {
                 // A condition variable's wake-up on Windows is late by up to the system's timer tick, sometimes past a
@@ -490,13 +493,17 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         if(!s.wsi->init_from_existing_context(context_) || !s.wsi->init_device(device_) || !s.wsi->init_surface_swapchain())
             throw std::runtime_error("GPU presenter: no swapchain for the window");
         // On Windows the picture goes out through a DXGI flip-model swapchain (granite_dxgi_copy_target.patch),
-        // presented on D3D12's queue without holding the Vulkan device: it is shown at the display's refresh,
-        // without tearing. With the setting "Variable refresh rate" (BT2_VARIABLE_REFRESH=1) it is presented at
-        // once, tearing allowed: a VRR display then refreshes when the picture comes, so each picture stays exactly
-        // its time. A fixed refresh rounds it to whole refreshes instead (at 144 Hz a field's picture stays 2 or 3
-        // refreshes, 13.9 or 20.8 ms: uneven motion) and queues it behind the last (docs/plans/graphics/
-        // HIGH_FRAME_RATE_PLAN.md, the user's report of 2026-11-03).
-        if(s.wsi->uses_dxgi() && !variableRefresh())s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
+        // presented on D3D12's queue without holding the Vulkan device. Our pacer decides when it is presented, and the
+        // present does not wait for the display's refresh: the newest picture is shown at the next refresh, without
+        // tearing (as Vulkan's MAILBOX; granite_dxgi_no_tearing.patch), as the BT3 port presents. Waiting for the
+        // refresh (sync interval 1) was composed by Windows in most fullscreen runs on a 144 Hz display and a quarter
+        // of the pictures were never shown; without the wait the same runs were flipped directly, nothing dropped,
+        // and the user saw it smoother (2026-12-10, docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md). With the setting
+        // "Variable refresh rate" (BT2_VARIABLE_REFRESH=1) tearing is allowed too: a VRR display then refreshes when
+        // the picture comes. BT2_PRESENT_WAIT=1: the wait for the refresh as before (for comparisons).
+        if(s.wsi->uses_dxgi())
+            s.wsi->set_present_mode(variableRefresh()?Vulkan::PresentMode::UnlockedMaybeTear
+                                    :waitForRefresh()?Vulkan::PresentMode::SyncToVBlank:Vulkan::PresentMode::UnlockedNoTearing);
     }
     s.platform->size(client_width,client_height);
     auto& device=*device_;

@@ -7,7 +7,12 @@ Updated: 2026-12-10. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-10, latest):** plan item 0 step 1 (presents at the display's refreshes) built, measured and
+**Last done (2026-12-10, latest):** presents no longer wait for the display's refresh (sync interval 0 without
+tearing, as the BT3 port; `BT2_PRESENT_WAIT=1` the old way): fullscreen on the user's 144 Hz screen flipped directly
+in every run, nothing dropped, 17 ms to the screen; the user saw it smoother. Release v0.5 repacked on it and
+published. Next: the user's play with it; then the order of the implementation plan.
+
+**Before that (2026-12-10):** plan item 0 step 1 (presents at the display's refreshes) built, measured and
 left as an experiment (`BT2_REFRESH_SLOTS=1`): what decides smoothness is whether Windows flips the fullscreen window
 directly (smooth) or composes it (a quarter of pictures dropped), which changes from run to run; composed, a heavy
 GPU load is what breaks the rhythm. Table in the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md) ("Step 1

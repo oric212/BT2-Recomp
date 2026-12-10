@@ -53,9 +53,9 @@ in-between pictures at 60 fps.** Next, in order:
    Measured: our presents even, but DWM composes every present mode tried and drops 13 to 29% of presents; exclusive
    fullscreen did not help. Presents at the display's refreshes tried 2026-12-10 and left as an experiment
    (`BT2_REFRESH_SLOTS=1`): fullscreen is flipped directly in some runs (smooth, nothing dropped) and composed in
-   others (22 to 34% dropped); composed, a light load keeps the rhythm and a heavy one breaks it. Next: why fullscreen
-   is composed in some runs, then the GPU work in shorter pieces for the composed case; then blending for the refresh
-   shown and 72 pictures a second at 144 Hz.
+   others (22 to 34% dropped). Since 2026-12-10 presents no longer wait for the refresh (as the BT3 port): fullscreen
+   flipped directly in every run, nothing dropped, display latency 17 ms. Next: the user's play; a display without
+   variable refresh (blending for the refresh shown, 72 pictures a second at 144 Hz).
 
 1. **Shorter input lag: a frame's lists drawn when the game has built them**
    ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7). Built 2026-12-09 at 30 fps, opt-in

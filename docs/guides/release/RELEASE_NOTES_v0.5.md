@@ -10,6 +10,7 @@
 
 - **Buttons answer sooner:** at 60 fps, a button press reaches the screen in about 70 ms instead of about 110 ms.
 - **Smoother motion:** the in-between pictures now come right on time, so the jerky moments some players saw are gone.
+- **Even pictures on high refresh rate screens:** pictures no longer wait for the screen's refresh (as other games do), so Windows shows the game's fullscreen picture directly. On a 144 Hz screen this removed the dropped pictures and halved the time a picture takes to reach the screen.
 - **Every press counts:** fast button mashing in beam struggles and Dragon Rushes no longer loses presses. A quick tap between two frames still reaches the game. This works for player 2 too.
 
 ### Sharper, cleaner fights

@@ -775,7 +775,9 @@ Cache).
 - **`BT2_PRESENT_DUMP=<first>:<count>:<absolute folder>`** writes the presented pictures from the `<first>`-th on,
   480 pixels wide, as `<n>.ppm` with `index.txt` (`<n> <kind> <present time in us>`): what the screen got, in order,
   for checking motion between presents (`gs/gpu/gpu_window_presenter.cpp`; the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
-- **`BT2_REFRESH_SLOTS=1`** (an experiment, without `BT2_VARIABLE_REFRESH`) presents each picture in the middle of
+- **`BT2_PRESENT_WAIT=1`** makes presents wait for the display's refresh (sync interval 1), as before 2026-12-10; by
+  default they do not wait and do not tear (the newest picture at the next refresh; `gs/gpu/gpu_window_presenter.cpp`).
+- **`BT2_REFRESH_SLOTS=1`** (an experiment, with `BT2_PRESENT_WAIT=1`, without `BT2_VARIABLE_REFRESH`) presents each picture in the middle of
   the first display refresh at or after its time, one picture a refresh at most (`host/refresh_slots.h`);
   `BT2_REFRESH_PHASE=<0 to 1>` moves it within the refresh. Measured in the [60 fps
   plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md) ("Step 1 tried").

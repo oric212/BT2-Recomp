@@ -158,6 +158,23 @@ and the minimal program flipped directly too, waiting for the refresh or not (th
 composed seven times. The one difference among the open windows: AMD Software (Adrenalin) was open during every
 composed run checked and closed now. To confirm with the user: AMD Software open again, the minimal program composed?
 
+**Presenting without waiting, as the BT3 port: the default since 2026-12-10** (the user: the no-wait run looked better;
+"adjust the game to fit this rendering strategy"). Through DXGI a picture is presented at the pacer's time with sync
+interval 0 and without the tearing flag (`granite_dxgi_no_tearing.patch`: Granite's `UnlockedNoTearing` mode, the
+newest picture shown at the next refresh as Vulkan's MAILBOX); "Variable refresh rate" keeps tearing allowed;
+`BT2_PRESENT_WAIT=1` waits for the refresh as before. Measured (PresentMon, CPU fight at the user's settings, 25 s
+each):
+
+| Run | Mode | Dropped | Display intervals | Display latency |
+| --- | --- | --- | --- | --- |
+| Fullscreen 60 fps (three runs) | Independent flip, sync 0, no tearing | 0% | 66.7 to 82.3% within 1 ms of a field | 17.3 to 17.5 ms |
+| Fullscreen 30 fps | Independent flip | 0% | p10 32.9, p90 33.7 ms | 33.8 ms |
+| Window 60 fps, 16x, HD | Composed | 0.7% (13.3% waiting) | held 1 to 4 refreshes | 24.6 ms |
+
+The fullscreen runs' even intervals are the screen's FreeSync following the pictures. Left: a display without
+variable refresh (the pictures then round to whole refreshes: steps 2 and 3 above), the window's rhythm, the user's
+look in play.
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of
