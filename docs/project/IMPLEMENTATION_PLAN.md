@@ -48,6 +48,12 @@ battles, crash reports and the record of the last 20 seconds, and the PCSX2 comp
 **Priority since 2026-12-09 (the user): speed and how the game feels to play: input lag, tearing and the missing
 in-between pictures at 60 fps.** Next, in order:
 
+0. **Smooth at 60 and 30 fps on a 144 Hz display without VRR** (the user, 2026-12-10: out of the box, no switch to
+   120 Hz; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz display without VRR").
+   Measured: our presents even, but DWM composes every present mode tried and drops 13 to 29% of presents; exclusive
+   fullscreen did not help. Next: present at the display's refreshes, blend each picture for the refresh it is shown
+   on, then 72 pictures a second at 144 Hz, then the in-between pictures' GPU work first.
+
 1. **Shorter input lag: a frame's lists drawn when the game has built them**
    ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7). Built 2026-12-09 at 30 fps, opt-in
    (`BT2_PREDICTED_FRAMES=1`): every predicted picture equal to the main renderer's; with the game's thread on a core

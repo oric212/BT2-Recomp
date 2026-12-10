@@ -68,6 +68,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-10: why 144 Hz judders, and the plan.** On a 144 Hz display without VRR the game's even presents are
+  composed by Windows and a share of them never shown; a 60 fps picture is held 2 or 3 refreshes. Exclusive
+  fullscreen did not change it. The plan: present at the display's refreshes with each picture blended for the moment
+  it is seen, and 72 pictures a second at 144 Hz. Not built yet.
+
 - **2026-12-10: pictures reach the screen evenly.** At 60 fps the in-between pictures were right (halfway between
   frames) and presented a field apart, but reached the display late and unevenly behind the next frame's GPU work
   (intervals 9 to 25 ms); their presents are now prepared ahead and flipped at their time on a high-priority queue

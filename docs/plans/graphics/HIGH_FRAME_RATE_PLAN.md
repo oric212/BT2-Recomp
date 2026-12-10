@@ -51,6 +51,51 @@ between them:
   intervals, VRR engaged; a 144 Hz grid; 0 or 33 ms with negative times), so whether VRR engages is not settled from
   here: the monitor's own refresh display, or PresentMon, would tell.
 
+## Smooth on a 144 Hz display without VRR (2026-12-10, planned)
+
+The user: still judder and slowdowns at 60 and 30 fps on their 144 Hz monitor (4K, HDR on, FreeSync on), and the
+game must be smooth there out of the box, without setting the monitor to 120 Hz and without relying on VRR: other
+games they play are. Measured fullscreen at their settings (CPU fight, 16x, HD, widescreen, 90 s each), our presents
+from `BT2_LATENCY_LOG` and the display's side with PresentMon (elevated, so its present modes are right):
+
+- **Our presents are even:** 98.2 to 98.4% within 1 ms of their field at 60 fps, 97.7 to 98.3% at 30. Left on our
+  side at 60: about 30 to 37 in-between pictures late per 90 s (in-between to main 20 to 42 ms), most because their
+  GPU part waits behind the main renderer on the graphics queue (handover to GPU done: median 7.3 ms, p99 11.3); about
+  20 frames held for a camera cut or an unpaired list.
+- **The display's side is not.** Every way we presented was composed by DWM ("Composed: Flip"), never independent
+  flip: DXGI flip-discard as now, FP16 and HDR10 swapchains, Vulkan with exclusive fullscreen acquired, sync interval
+  1. 13 to 29% of presents were never displayed (880 of 5,276 as now; 1x super-sampling 13%, vsync 29%), 34 to 75% of
+  displayed intervals within 1 ms, display latency about 34 ms. The GPU is busy 55% of the time in pieces of up to
+  17 to 19 ms. Nothing visible lies above the window; overlays running: AMD's, Discord, SteelSeries, Wallpaper Engine,
+  Steam, Nahimic. VRR did not engage in any run.
+- **The user's eyes:** exclusive fullscreen at 144 Hz "better, not perfect" once, then judder throughout at 60 and 30;
+  the monitor set to 120 Hz with FIFO: occasional hitches at both. Exclusive fullscreen is therefore not kept.
+- **Why 144 Hz judders by construction.** Without VRR a picture is shown for whole refreshes of 6.94 ms: 60 pictures
+  a second alternate 2 and 3 refreshes (13.9 and 20.8 ms), 30 alternate 4 and 5, and our pictures are blended for
+  times a field apart, not for the refresh they land on, while a free-running timer drifts against the refreshes (two
+  presents in one refresh: one is dropped). The BT3 decompilation's port (read for the approach only) draws 2, 4 or 8
+  pictures a game tick spaced evenly over it, presents with mailbox (immediate as fallback) and paces at the display's
+  vertical blank, not a timer of its own.
+
+Order of work:
+
+1. **Present at the display's refreshes.** The presenter learns the output's refresh period and the time of its last
+   refresh (DXGI's frame statistics or the output's vertical blank), and each picture is given the refresh it is to
+   be shown on, presented just before it; no two pictures in one refresh. Check: PresentMon shows no dropped presents
+   at 60 and 30 on 144 Hz.
+2. **Blend for the refresh shown.** An in-between picture's weight is the time of its refresh between the two game
+   frames (the weight is already a parameter of the blend), so each picture is in the right place when it is seen; a
+   refresh held 3 times instead of 2 then only holds the right picture longer.
+3. **As many pictures as the display shows evenly.** At 144 Hz, 72 pictures a second (each 2 refreshes: 2.4 a game
+   frame, at their own weights); at 120 and 60 Hz, 60. Costs up to two in-between pictures more a game frame (about
+   13 ms of the in-between thread each at 16x): fits at lower super-sampling, so it needs the cost measured and the
+   number chosen by what the PC keeps up with.
+4. **The present's GPU part first.** The in-between pictures' work on a queue of higher priority than the main
+   renderer's (Granite's queue selection; the GPU offers 8 graphics queues and `VK_KHR_global_priority`), for the
+   late in-between pictures above.
+
+Each step checked with PresentMon at the user's settings and by the user's look at 60 and 30.
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of

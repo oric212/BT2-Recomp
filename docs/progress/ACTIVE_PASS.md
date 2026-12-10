@@ -7,7 +7,14 @@ Updated: 2026-12-10. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-10):** even pictures at 60 and 30 fps (the user: "not smooth" though the counter shows 60).
+**Last done (2026-12-10, later):** judder on the user's 144 Hz display measured and planned (implementation plan item
+0; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz display without VRR"). Every present
+mode is composed by DWM with 13 to 29% of presents dropped; exclusive fullscreen tried and taken back. Next: present
+at the display's refreshes. How to measure the display's side: PresentMon elevated (AMD's copy in `C:\Program
+Files\AMD\CNext\CNext\PresentMon-x64.exe`, `--process_name bt2-entry-probe.exe --timed 100 --terminate_after_timed`),
+its PresentMode, displayed times and dropped presents.
+
+**Before that (2026-12-10):** even pictures at 60 and 30 fps (the user: "not smooth" though the counter shows 60).
 Content measured right (in-between at 0.52 of the way); the display timing fixed: DXGI presents prepared ahead and
 flipped at their time on a high-priority queue (`granite_dxgi_prepared_present.patch`), three scheduled pictures may
 wait, the frame's picture a field after the in-between picture's time, usual moments fall slowly
