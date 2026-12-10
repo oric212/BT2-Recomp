@@ -11,8 +11,11 @@ Updated: 2026-12-10. Finished work: [December history](2026-12.md).
 left as an experiment (`BT2_REFRESH_SLOTS=1`): what decides smoothness is whether Windows flips the fullscreen window
 directly (smooth) or composes it (a quarter of pictures dropped), which changes from run to run; composed, a heavy
 GPU load is what breaks the rhythm. Table in the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md) ("Step 1
-tried"). The user: windowed looks smoother. Next: why fullscreen is composed in some runs, then the GPU work in
-shorter pieces for the composed case. PresentMon works without elevation when started after the game's process
+tried"). The user: windowed looks smoother. Then (same day) five more fullscreen runs were all composed (29 to 31%
+dropped) whatever the GPU load, with the game in front and on top; the cause lies outside the game ("Why fullscreen
+is composed, first look"). The taskbar the user saw over the game is fixed (fullscreen on top while in front), but
+composition stayed. Waiting for the user: HDR on or off, what ran at the two directly flipped runs. The gate
+was not run for these two commits (the user's word). PresentMon works without elevation when started after the game's process
 exists (`work/latency/r144/` holds this pass's captures; the run script lived in the session's scratchpad: env as in
 "How to run", `BT2_VIEWER_FULLSCREEN=1`, `--viewer`, `BT2_VIEWER_CLOSE=1`).
 

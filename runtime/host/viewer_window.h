@@ -225,17 +225,26 @@ private:
     }
     void applyLayout() {
         if(fullscreen_) {
-            MONITORINFO monitor{};monitor.cbSize=sizeof monitor;GetMonitorInfoA(MonitorFromWindow(hwnd_,MONITOR_DEFAULTTONEAREST),&monitor);
+            MONITORINFOEXA monitor{};monitor.cbSize=sizeof monitor;GetMonitorInfoA(MonitorFromWindow(hwnd_,MONITOR_DEFAULTTONEAREST),&monitor);
             SetWindowLongPtrA(hwnd_,GWL_STYLE,WS_POPUP|WS_VISIBLE);
-            SetWindowPos(hwnd_,HWND_TOP,monitor.rcMonitor.left,monitor.rcMonitor.top,monitor.rcMonitor.right-monitor.rcMonitor.left,
+            // Above the taskbar while in front (frontmost): the taskbar is always on top, and Windows did not always
+            // push it below the game's window; shown over the game it made Windows compose every picture, and 29 to 31%
+            // of them were never shown on a 144 Hz display (the user saw the taskbar on top, 2026-12-10).
+            SetWindowPos(hwnd_,frontmost(),monitor.rcMonitor.left,monitor.rcMonitor.top,monitor.rcMonitor.right-monitor.rcMonitor.left,
                 monitor.rcMonitor.bottom-monitor.rcMonitor.top,SWP_FRAMECHANGED);
+            // Which screen it fills (with two screens Windows opens a window where the user works): the display's way
+            // of showing it (flipped directly or composed) is measured per screen (docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md).
+            std::fprintf(stderr,"Viewer: fullscreen on %s (%ld x %ld at %ld,%ld)\n",monitor.szDevice,monitor.rcMonitor.right-monitor.rcMonitor.left,
+                monitor.rcMonitor.bottom-monitor.rcMonitor.top,monitor.rcMonitor.left,monitor.rcMonitor.top);
         } else {
             RECT r{0,0,LONG(pictureWidth(640*scale_,448*scale_)),LONG(448*scale_)};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
             SetWindowLongPtrA(hwnd_,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE);
             RECT at;GetWindowRect(hwnd_,&at);
-            SetWindowPos(hwnd_,HWND_TOP,std::max<LONG>(at.left,0),std::max<LONG>(at.top,0),r.right-r.left,r.bottom-r.top,SWP_FRAMECHANGED);
+            SetWindowPos(hwnd_,HWND_NOTOPMOST,std::max<LONG>(at.left,0),std::max<LONG>(at.top,0),r.right-r.left,r.bottom-r.top,SWP_FRAMECHANGED);
         }
     }
+    // Fullscreen and in front: always on top (above the taskbar); otherwise an ordinary window.
+    HWND frontmost() const {return fullscreen_ && GetForegroundWindow()==hwnd_?HWND_TOPMOST:HWND_NOTOPMOST;}
     void create() {
         SetProcessDPIAware(); // One picture pixel is a whole number of screen pixels; the system does not rescale the window.
         WNDCLASSA wc{};wc.lpfnWndProc=&ViewerWindow::proc;wc.hInstance=GetModuleHandleA(nullptr);
@@ -282,6 +291,10 @@ private:
         switch(message) {
         case WM_PAINT: {PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);if(self)self->paint(dc);EndPaint(hwnd,&ps);return 0;}
         case WM_ERASEBKGND: return 1;
+        case WM_ACTIVATE: // Fullscreen: on top while in front, an ordinary window once another one is (frontmost).
+            if(self && self->fullscreen_)
+                SetWindowPos(hwnd,LOWORD(w)!=WA_INACTIVE?HWND_TOPMOST:HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+            return DefWindowProcA(hwnd,message,w,l);
         case WM_GETMINMAXINFO: { // A window may be larger than the screen (a size chosen as a multiple).
             auto* limits=reinterpret_cast<MINMAXINFO*>(l);limits->ptMaxTrackSize.x=limits->ptMaxTrackSize.y=32000;return 0;
         }

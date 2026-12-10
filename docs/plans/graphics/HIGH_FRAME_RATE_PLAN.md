@@ -122,6 +122,20 @@ either mode, so the presenter cannot tell the modes apart from them. The user (s
 to them. Next: why Windows composes the fullscreen window in some runs (overlays, focus, the second display), and the
 GPU work in shorter pieces or below DWM (step 4) for the composed case; steps 2 and 3 wait for that.
 
+**Why fullscreen is composed, first look (2026-12-10, later; 30 s captures).** The run now names the screen it fills
+("Viewer: fullscreen on ..."). Five fullscreen runs at the user's settings, all on the main screen (3840 x 2160,
+144 Hz; the second screen, 1440 x 2560, is also 144 Hz), the game in the foreground and on top of every window (the
+taskbar pushed below it, nothing layered above it): all composed, 29 to 31% dropped. The two directly flipped runs
+of earlier that day were the exception. Fullscreen composed drops as much at 1x without HD (31.4%) and at 4x
+(32.8%) as at 16x with HD, unlike the window (0.5% light): so in fullscreen the GPU load is not the cause. A window
+one pixel short of the screen: 33.6% light, 8.0% heavy, the reverse of the load's order. Runs of the same setup
+differ more than any change tried, so something outside the game decides it. Not yet checked, needing the user: HDR
+on the main screen (an SDR swapchain on an HDR screen), what else was running at the two directly flipped runs
+(about 10:10 and 10:32), overlays (AMD, Discord, Steam, SteelSeries, Nahimic, Wallpaper Engine).
+The user then saw the taskbar on top of the game in those runs: the fullscreen window is now always on top while it
+is in front (`host/viewer_window.h`, `WM_ACTIVATE`), checked mid-run (the game's window topmost, the taskbar below
+it). Four runs with it: still composed, 28.3 to 29.7% dropped. So the taskbar was not what made Windows compose.
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of
