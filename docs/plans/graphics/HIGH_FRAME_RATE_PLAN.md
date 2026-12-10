@@ -147,6 +147,17 @@ windows at the time: AMD Software, Windows Settings, Discord, Firefox, Claude. N
 decides it (closing the open programs one at a time with the minimal program as the check; `OverlayTestMode` is the
 user's setting), then whether the port's fullscreen must cope with composition at all.
 
+**Then it went away (2026-12-10, later).** The user: other games are fine on that PC. The BT3 port (Tenkaichi3Decomp,
+`port/src/gs/gs_gpu.c`, `gs_draw.c`, `plat_stub.c`, read for the approach) presents with MAILBOX by default
+(IMMEDIATE as the fallback, the display's refresh only with its "V-sync" setting), paces the game on a timer grid of
+its own (a high resolution waitable timer, then spinning), and its "Smooth motion" shows 1, 3 or 7 in-between
+pictures a game tick (60, 120, 240), each due at even distances from when the tick's first was shown. Measured right
+after: the game presenting without waiting (`BT2_VARIABLE_REFRESH=1`: sync interval 0, tearing allowed) flipped
+directly in both runs, nothing dropped, 66 to 77% of pictures a field apart, display latency 17 ms (34 composed);
+and the minimal program flipped directly too, waiting for the refresh or not (three runs), where an hour before it was
+composed seven times. The one difference among the open windows: AMD Software (Adrenalin) was open during every
+composed run checked and closed now. To confirm with the user: AMD Software open again, the minimal program composed?
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of

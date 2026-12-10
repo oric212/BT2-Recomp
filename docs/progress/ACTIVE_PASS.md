@@ -17,7 +17,7 @@ is composed, first look"). The taskbar the user saw over the game is fixed (full
 composition stayed. A minimal D3D11 fullscreen program (nothing of the port) is composed too, in every variant: the
 cause is on the system side and changes over time ("It is the system, not the port"; `OverlayTestMode = 5` is set).
 The minimal program's source was in the session scratchpad (`fliptest.cpp`: D3D11, flip-discard, borderless on the
-primary screen). Waiting for the user: HDR on or off, what ran at the two directly flipped runs. The gate
+primary screen). Then it went away: with AMD Software (Adrenalin) closed, the minimal program and the game (presenting without waiting) were flipped directly, nothing dropped ("Then it went away"); to confirm by opening it again. Waiting for the user: HDR on or off, what ran at the two directly flipped runs. The gate
 was not run for these two commits (the user's word). PresentMon works without elevation when started after the game's process
 exists (`work/latency/r144/` holds this pass's captures; the run script lived in the session's scratchpad: env as in
 "How to run", `BT2_VIEWER_FULLSCREEN=1`, `--viewer`, `BT2_VIEWER_CLOSE=1`).
