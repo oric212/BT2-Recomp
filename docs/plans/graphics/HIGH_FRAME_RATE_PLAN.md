@@ -96,6 +96,32 @@ Order of work:
 
 Each step checked with PresentMon at the user's settings and by the user's look at 60 and 30.
 
+**Step 1 tried (2026-12-10): built, measured, left off by default.** The presenter asks DWM for the refresh period
+and a recent refresh (`DwmGetCompositionTimingInfo`) and presents each picture in the middle of the first refresh
+interval at or after its time, never two in one interval (`host/refresh_slots.h`, `BT2_REFRESH_SLOTS=1`; tests
+`refresh-slots`). PresentMon (not elevated, started once the game runs; a stale ETW session from a killed PresentMon
+blocks the next capture: `logman stop <name> -ets`) on the CPU fight, 60 fps, 60 s each:
+
+| Run | Mode | Slots | Dropped | Held 2 / 3 refreshes | Others |
+| --- | --- | --- | --- | --- | --- |
+| Fullscreen, user's settings (VRR setting off) | Independent flip | off | 0% | (FreeSync: 86% within 1 ms of a field) | |
+| Fullscreen, same | Independent flip | on | 0% | 1,713 / 630 | 1,246 held 1 or 4+ (uneven) |
+| Fullscreen, same (three runs) | Composed | off, on, on | 34.4%, 21.6%, 22.3% | | many held 5 |
+| Window, 16x, HD | Composed | off | 13.3% | 1,052 / 1,138 | 917 |
+| Window, 16x, HD | Composed | on | 0.5% | 1,329 / 1,133 | 1,106 |
+| Window, 1x, no HD | Composed | off | 0.5% | 2,114 / 1,425 | 30 (the ideal 2.4 rhythm) |
+| Window, 1x, no HD | Composed | on | 5.5% | 1,510 / 1,150 | 731 |
+
+Findings: (a) whether fullscreen is flipped directly or composed changes between runs of the same build (the game's
+window in the foreground throughout the one checked), and decides nearly everything: directly flipped it is smooth,
+composed it drops a quarter of its pictures; (b) composed with a light GPU load, presenting at the picture's time
+already gives the even rhythm; heavy load breaks it (DWM's composition waits behind our long GPU work, the GPU busy
+in pieces up to 17 to 19 ms); (c) the slots' grid does not match DWM's own deadlines (the light run got worse), and
+under VRR they quantize what should stay free. DXGI's frame statistics give no refresh-aligned display times in
+either mode, so the presenter cannot tell the modes apart from them. The user (same day): windowed runs look smoother
+to them. Next: why Windows composes the fullscreen window in some runs (overlays, focus, the second display), and the
+GPU work in shorter pieces or below DWM (step 4) for the composed case; steps 2 and 3 wait for that.
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of

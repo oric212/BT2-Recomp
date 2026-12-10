@@ -15,6 +15,7 @@
 // (showPicture) a field after that one as presented.
 // Built only with BT2_GPU_GS; used by gpu_gs_backend.cpp.
 #pragma once
+#include "host/refresh_slots.h"
 #include "host/usual_moment.h"
 #include "host/window_presenter.h"
 #include "context.hpp"
@@ -98,7 +99,10 @@ private:
     std::optional<std::chrono::steady_clock::time_point> next_at_;bool free_run_=false;
     std::optional<Request> layout_; // The last picture's window, placement and status line (show), for showPicture.
     std::optional<Request> last_shown_; // The last picture presented, for showAgain.
-    std::chrono::steady_clock::time_point last_present_{}; // On the thread: when the last picture was presented.
+    // On the thread: when the last picture was presented, or its time when it waited for its refresh slot.
+    std::chrono::steady_clock::time_point last_present_{};
+    RefreshSlots slots_{refreshPhase()}; // On the thread: the refreshes pictures were presented in (run).
+    static double refreshPhase();
     UsualMoment completion_{std::chrono::microseconds(500)}; // usualCompletion.
     std::thread thread_; // Last: it starts in the constructor.
 };

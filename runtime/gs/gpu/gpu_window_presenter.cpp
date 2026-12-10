@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 #include "gs/gpu/gpu_window_presenter.h"
 #include "host/display_frame.h"
 #include "host/drop_log.h"
@@ -58,6 +59,34 @@ VkOffset3D extent(int width,int height) {return {width,height,1};}
 
 // BT2_PRESENT_PREPARED=0: a DXGI present's GPU part queued at the picture's time as before (for comparisons; run).
 bool prepareEarly() {static const bool on=!(std::getenv("BT2_PRESENT_PREPARED") && std::string_view(std::getenv("BT2_PRESENT_PREPARED"))=="0");return on;}
+
+// BT2_VARIABLE_REFRESH=1 (the setting "Variable refresh rate"): presented at once, tearing allowed (present).
+bool variableRefresh() {static const bool on=std::getenv("BT2_VARIABLE_REFRESH") && std::string_view(std::getenv("BT2_VARIABLE_REFRESH"))=="1";return on;}
+
+// BT2_REFRESH_SLOTS=1 (an experiment, off by default): each picture presented in the middle of a refresh interval
+// (host/refresh_slots.h) instead of at its time. Measured on a 144 Hz display (2026-12-10, high frame rate plan): it
+// cut dropped presents in a heavy windowed fight (13.3% to 0.5%) but made the light windowed fight (0.5% to 5.5%) and
+// directly flipped fullscreen with FreeSync uneven. BT2_REFRESH_PHASE=<0 to 1>: where in the interval (0.5).
+bool refreshSlots() {static const bool on=std::getenv("BT2_REFRESH_SLOTS") && std::string_view(std::getenv("BT2_REFRESH_SLOTS"))=="1";return on;}
+double phase() {
+    static const double value=[] {const char* text=std::getenv("BT2_REFRESH_PHASE");const double v=text?std::atof(text):0.5;return v>=0 && v<1?v:0.5;}();
+    return value;
+}
+
+// The display's refresh period and the time of a recent refresh, from the desktop compositor; false when it does not
+// say. QueryPerformanceCounter's ticks are the steady clock's time base on Windows.
+bool displayRefresh(std::chrono::steady_clock::time_point& refresh,std::chrono::steady_clock::duration& period) {
+    DWM_TIMING_INFO info{};info.cbSize=sizeof info;
+    if(FAILED(DwmGetCompositionTimingInfo(nullptr,&info)) || !info.qpcRefreshPeriod || !info.qpcVBlank)return false;
+    static const long long frequency=[] {LARGE_INTEGER f;QueryPerformanceFrequency(&f);return f.QuadPart;}();
+    const auto ticks=[](unsigned long long count) {
+        const long long whole=static_cast<long long>(count)/frequency,part=static_cast<long long>(count)%frequency;
+        return std::chrono::nanoseconds(whole*1000000000LL+part*1000000000LL/frequency);
+    };
+    refresh=std::chrono::steady_clock::time_point(std::chrono::duration_cast<std::chrono::steady_clock::duration>(ticks(info.qpcVBlank)));
+    period=std::chrono::duration_cast<std::chrono::steady_clock::duration>(ticks(info.qpcRefreshPeriod));
+    return period>std::chrono::milliseconds(2) && period<std::chrono::milliseconds(50);
+}
 
 // BT2_SHARP_SCALING=0: the bilinear stretch as before (for comparing pictures).
 bool sharpScaling() {static const bool on=!(std::getenv("BT2_SHARP_SCALING") && std::string_view(std::getenv("BT2_SHARP_SCALING"))=="0");return on;}
@@ -237,6 +266,8 @@ struct GpuWindowPresenter::PresentDump {
     }
 };
 
+double GpuWindowPresenter::refreshPhase() {return phase();}
+
 GpuWindowPresenter::GpuWindowPresenter(Vulkan::ContextHandle context,Vulkan::DeviceHandle device,std::function<Vulkan::ImageHandle()> renderer_picture,
                                        std::function<void(const std::function<void()>&)> around_frame,std::function<void()> before_change)
     :dump_(std::make_unique<PresentDump>()),state_(std::make_unique<State>()),context_(std::move(context)),device_(std::move(device)),
@@ -376,6 +407,13 @@ void GpuWindowPresenter::run() {
             // A free run's pictures (fast loading saturates the GPU: about 60 ms each) would hold the paced ones after
             // it for 120 pictures; they are presented when done.
             const auto at=request.after_last?last_present_+*request.after_last:request.free_run?done:request.due+usualCompletion(done-started);
+            // With BT2_REFRESH_SLOTS=1 at the display's refreshes (no variable refresh): presented in the middle of the first refresh interval at
+            // or after its time, never two in one interval (host/refresh_slots.h). The next picture scheduled a field
+            // after this one counts from its time, not its slot, so the slots' rounding does not add up.
+            auto present_at=at;
+            std::chrono::steady_clock::time_point refresh;std::chrono::steady_clock::duration period;
+            if(prepared && !variableRefresh() && refreshSlots() && displayRefresh(refresh,period))
+                present_at=slots_.take(std::max(at,std::chrono::steady_clock::now()),refresh,period);
             {
                 // A condition variable's wake-up on Windows is late by up to the system's timer tick, sometimes past a
                 // millisecond: waking 1 ms early, 5% of the in-between pictures still went out 0.5 to 1.2 ms late, and the
@@ -383,20 +421,21 @@ void GpuWindowPresenter::run() {
                 // settings, 2026-12-09). So the stoppable wait ends 3 ms early, a high resolution timer waits to 0.2 ms
                 // before the time, and the rest is waited for by yielding, as the frame pacer does.
                 std::unique_lock guard(lock_);
-                const auto early=at-std::chrono::milliseconds(3);
+                const auto early=present_at-std::chrono::milliseconds(3);
                 while(!stop_ && std::chrono::steady_clock::now()<early)changed_.wait_until(guard,early);
                 if(stop_)return;
             }
-            const auto left=at-std::chrono::microseconds(200)-std::chrono::steady_clock::now();
+            const auto left=present_at-std::chrono::microseconds(200)-std::chrono::steady_clock::now();
             if(timer.handle && left>std::chrono::microseconds(0)) {
                 LARGE_INTEGER due;due.QuadPart=-std::chrono::duration_cast<std::chrono::nanoseconds>(left).count()/100; // Relative, in 100 ns.
                 if(SetWaitableTimer(timer.handle,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer.handle,INFINITE);
             }
-            while(std::chrono::steady_clock::now()<at)YieldProcessor();
-            last_present_=std::chrono::steady_clock::now();
+            while(std::chrono::steady_clock::now()<present_at)YieldProcessor();
+            const auto flipped=std::chrono::steady_clock::now();
+            last_present_=present_at==at?flipped:at;
             if(!(prepared?state_->wsi->flip():state_->wsi->end_frame()))throw std::runtime_error("GPU presenter: presenting failed");
-            logPresent(request.queued_us,done,request.kind,last_present_);
-            dump_->presented(*device_,request.kind,last_present_);
+            logPresent(request.queued_us,done,request.kind,flipped);
+            dump_->presented(*device_,request.kind,flipped);
             std::lock_guard guard(lock_);last_shown_=std::move(request);
         }
         catch(...) {std::lock_guard guard(lock_);if(!failure_)failure_=std::current_exception();}
@@ -457,8 +496,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         // its time. A fixed refresh rounds it to whole refreshes instead (at 144 Hz a field's picture stays 2 or 3
         // refreshes, 13.9 or 20.8 ms: uneven motion) and queues it behind the last (docs/plans/graphics/
         // HIGH_FRAME_RATE_PLAN.md, the user's report of 2026-11-03).
-        static const bool variable_refresh=std::getenv("BT2_VARIABLE_REFRESH") && std::string_view(std::getenv("BT2_VARIABLE_REFRESH"))=="1";
-        if(s.wsi->uses_dxgi() && !variable_refresh)s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
+        if(s.wsi->uses_dxgi() && !variableRefresh())s.wsi->set_present_mode(Vulkan::PresentMode::SyncToVBlank);
     }
     s.platform->size(client_width,client_height);
     auto& device=*device_;

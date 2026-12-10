@@ -7,7 +7,16 @@ Updated: 2026-12-10. Finished work: [December history](2026-12.md).
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-10, later):** judder on the user's 144 Hz display measured and planned (implementation plan item
+**Last done (2026-12-10, latest):** plan item 0 step 1 (presents at the display's refreshes) built, measured and
+left as an experiment (`BT2_REFRESH_SLOTS=1`): what decides smoothness is whether Windows flips the fullscreen window
+directly (smooth) or composes it (a quarter of pictures dropped), which changes from run to run; composed, a heavy
+GPU load is what breaks the rhythm. Table in the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md) ("Step 1
+tried"). The user: windowed looks smoother. Next: why fullscreen is composed in some runs, then the GPU work in
+shorter pieces for the composed case. PresentMon works without elevation when started after the game's process
+exists (`work/latency/r144/` holds this pass's captures; the run script lived in the session's scratchpad: env as in
+"How to run", `BT2_VIEWER_FULLSCREEN=1`, `--viewer`, `BT2_VIEWER_CLOSE=1`).
+
+**Before that (2026-12-10, later):** judder on the user's 144 Hz display measured and planned (implementation plan item
 0; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz display without VRR"). Every present
 mode is composed by DWM with 13 to 29% of presents dropped; exclusive fullscreen tried and taken back. Next: present
 at the display's refreshes. How to measure the display's side: PresentMon elevated (AMD's copy in `C:\Program

@@ -68,6 +68,12 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-10: presents at the display's refreshes tried; what decides smoothness found.** Fullscreen on the 144 Hz
+  display is sometimes flipped directly by Windows (no picture dropped, 86% of pictures a field apart with FreeSync)
+  and sometimes composed (22 to 34% dropped), from run to run. A window is always composed and, at a light load,
+  steady (0.5% dropped); the heavy fight drops 13% there. Presenting at the middle of a refresh cut that to 0.5% but
+  made the other cases uneven, so it stays an experiment (`BT2_REFRESH_SLOTS=1`), off by default.
+
 - **2026-12-10: why 144 Hz judders, and the plan.** On a 144 Hz display without VRR the game's even presents are
   composed by Windows and a share of them never shown; a 60 fps picture is held 2 or 3 refreshes. Exclusive
   fullscreen did not change it. The plan: present at the display's refreshes with each picture blended for the moment

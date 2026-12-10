@@ -51,8 +51,11 @@ in-between pictures at 60 fps.** Next, in order:
 0. **Smooth at 60 and 30 fps on a 144 Hz display without VRR** (the user, 2026-12-10: out of the box, no switch to
    120 Hz; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz display without VRR").
    Measured: our presents even, but DWM composes every present mode tried and drops 13 to 29% of presents; exclusive
-   fullscreen did not help. Next: present at the display's refreshes, blend each picture for the refresh it is shown
-   on, then 72 pictures a second at 144 Hz, then the in-between pictures' GPU work first.
+   fullscreen did not help. Presents at the display's refreshes tried 2026-12-10 and left as an experiment
+   (`BT2_REFRESH_SLOTS=1`): fullscreen is flipped directly in some runs (smooth, nothing dropped) and composed in
+   others (22 to 34% dropped); composed, a light load keeps the rhythm and a heavy one breaks it. Next: why fullscreen
+   is composed in some runs, then the GPU work in shorter pieces for the composed case; then blending for the refresh
+   shown and 72 pictures a second at 144 Hz.
 
 1. **Shorter input lag: a frame's lists drawn when the game has built them**
    ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md) step 7). Built 2026-12-09 at 30 fps, opt-in

@@ -775,6 +775,10 @@ Cache).
 - **`BT2_PRESENT_DUMP=<first>:<count>:<absolute folder>`** writes the presented pictures from the `<first>`-th on,
   480 pixels wide, as `<n>.ppm` with `index.txt` (`<n> <kind> <present time in us>`): what the screen got, in order,
   for checking motion between presents (`gs/gpu/gpu_window_presenter.cpp`; the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
+- **`BT2_REFRESH_SLOTS=1`** (an experiment, without `BT2_VARIABLE_REFRESH`) presents each picture in the middle of
+  the first display refresh at or after its time, one picture a refresh at most (`host/refresh_slots.h`);
+  `BT2_REFRESH_PHASE=<0 to 1>` moves it within the refresh. Measured in the [60 fps
+  plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md) ("Step 1 tried").
 - **`BT2_PRESENT_PREPARED=0`** presents through DXGI in one step at the picture's time (by default the present's GPU
   part is queued when the picture is ready and only the flip waits); **`BT2_PRESENT_QUEUE_NORMAL=1`** gives the D3D12
   present queue normal priority instead of high. **`BT2_EARLY_ON_GAME_THREAD=1`** scans Low input lag's early picture
