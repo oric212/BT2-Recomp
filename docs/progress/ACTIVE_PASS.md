@@ -100,8 +100,7 @@ first CLUT load (one frame per fighter page at a fight's start) still takes the 
 Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at night (with houses), 0 the Wasteland.
 The user's latest run: `user\last-run.log` (fullscreen, 16x, HD, widescreen, 60 fps, edge smoothing).
 
-**Release package:** `dist/BT2-Recomp-v0.3.zip` (GitHub release `v0.3`, tag on `bb7b8e6`). The folder `D:/bt2-pkgtest`
-is left for the user to delete (hard links to the disc image only).
+**Release package:** `dist/BT2-Recomp-v0.5.zip` (GitHub release `v0.5`, tag on `7897d5b`, published 2026-12-10; smoke test passed). The folder `D:/bt2-pkgtest` is left for the user to delete (hard links to the disc image only).
 
 ## Waiting for the user
 

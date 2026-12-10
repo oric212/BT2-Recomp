@@ -33,7 +33,7 @@ What the statuses mean ([full definitions](project/PROGRESS_TRACKING.md), [how e
 ## Where things stand
 
 Every mode of the game can be played. The current release is
-[v0.3](https://github.com/oric212/BT2-Recomp/releases/tag/v0.3). It works with a keyboard, Xbox controllers,
+[v0.5](https://github.com/oric212/BT2-Recomp/releases/tag/v0.5). It works with a keyboard, Xbox controllers,
 DualSense, DualShock 4 and most other gamepads, and it has been played on several PCs and online between two homes.
 
 The port has been checked against the original game running in PCSX2, the PS2 emulator: the fight, the menus checked
