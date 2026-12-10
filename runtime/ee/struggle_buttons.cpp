@@ -46,8 +46,8 @@ void measure(std::uint8_t* rdram,R5900Context* ctx,PS2Runtime* base) {
         ctx->f[0]=struggle_buttons::push(held,previous,ctx->f[0],owed.turn);
         owed_left=owed.turn;
     }
-    if(log)std::fprintf(stderr,"struggle field %llu flip %u side %u %s held %d previous %d owed %.2f push %.2f\n",
-                        (unsigned long long)rt.vblank_deliveries,rt.gs_display_flips,side,player?"player":"cpu",
+    if(log)std::fprintf(stderr,"struggle field %llu flip %u fighter %06X side %u %s held %d previous %d owed %.2f push %.2f\n",
+                        (unsigned long long)rt.vblank_deliveries,rt.gs_display_flips,fighter,side,player?"player":"cpu",
                         int(!!(held&square)),int(!!(previous&square)),owed_left,ctx->f[0]);
 }
 }

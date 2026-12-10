@@ -22,7 +22,8 @@ int main() {
         check(push(cross,0,0,owed)==0 && owed==0,"Cross does not push");
         owed=0;
         check(push(triangle,0,0,owed)==0 && owed==0,"other buttons do not push");
-        check(push(square,0,1.6f,owed)==1.6f,"a larger stick turn wins");
+        owed=0.5f;
+        check(push(0,0,1.2f,owed)==1.2f && owed==0,"a larger stick turn wins (the presses' rest paid under it)");
         // Steady mashing at 7 presses a second (a press every fourth or fifth of the 30 frames) pays all it owes.
         owed=0;float total=0;
         for(unsigned frame=0;frame<30;++frame) {

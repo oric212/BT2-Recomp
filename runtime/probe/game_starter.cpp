@@ -535,8 +535,10 @@ BattleStart parseBattleStart(std::string_view text) {
 }
 
 // The struggle's push measure (ee/struggle_buttons.h) runs only in a beam struggle: its first call hands side 1 to the
-// CPU (the side setter's CPU byte, side record +0x1C4, and the fighter's CPU level, fighter record word 2).
-constexpr std::uint32_t struggle_measure=0x217E58,side_cpu=0x1C4;
+// CPU (the side setter's CPU byte, side record +0x1C4, and the fighter's CPU level, fighter record word 2, and the
+// level the fighter took from it when the fight started, fighter +0x11C0: found 2026-12-10 as the one fighter word that
+// held 0 and 7 in two starts at levels 0 and 7; without it the CPU struggled at level 0 whatever the level asked).
+constexpr std::uint32_t struggle_measure=0x217E58,side_cpu=0x1C4,fighter_side=0x1534,fighter_cpu_level=0x11C0;
 PS2Runtime::RecompiledFunction original_measure=nullptr;
 bool struggle_handed_over=false;
 void struggleHandover(std::uint8_t* rdram,R5900Context* context,PS2Runtime* runtime) {
@@ -545,6 +547,8 @@ void struggleHandover(std::uint8_t* rdram,R5900Context* context,PS2Runtime* runt
         const std::uint32_t side1=read32(rdram,system_pointer)+side_records+side_record_size;
         rdram[side1+side_cpu]=1;write32(rdram,side1+fighter_records+2*4,configured.cpu_level);
     }
+    const std::uint32_t fighter=context->r[4].low&0x1FFFFFF;
+    if(read32(rdram,fighter+fighter_side)==1)write32(rdram,fighter+fighter_cpu_level,configured.cpu_level);
     original_measure(rdram,context,runtime);
 }
 

@@ -41,8 +41,9 @@ Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at nigh
 
 ## Waiting for the user
 
-- **Beam struggles by buttons:** a press now pushes 4.0 radians of stick turn (2.4 felt too weak; the user wants
-  "beatable, not too easy"): whether it is right against their opponents
+- **Beam struggles by buttons:** a press now pushes 5.0 radians of stick turn, up to 2.0 a frame (the strongest CPU
+  turns 1.55 a frame; with 1.5 it was unbeatable). Against level 7 about 9 presses a second win. The user wants
+  "beatable, not too easy": whether it is right against their opponents
   ([beam struggle plan](../plans/input/BEAM_STRUGGLE_PLAN.md), "Repeated presses checked").
 - **The look of the sharper effects:** clouds, a dash's afterimages and speed lines, glows (pictures in
   `work/frames/sharp2/`); trees still show their textures' own texels. Whether to read the HD pack's mips by distance

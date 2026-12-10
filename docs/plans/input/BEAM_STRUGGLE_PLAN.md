@@ -28,8 +28,8 @@ seen by the user in play.
 
 - `ee/struggle_buttons.*` wraps 0x217E58 (installed only when its code hashes as expected): the generated function
   runs as always; for a fighter a controller plays, its result is raised to what new presses of Square give.
-  A press is worth 4.0 radians of stick turn since 2026-12-10 (2.4 before; below, "Repeated presses checked"),
-  paid out at most 1.5 radians a frame (the original's largest result). CPU fighters
+  A press is worth 5.0 radians of stick turn, paid out at most 2.0 radians a frame, since 2026-12-10 (2.4 and 1.5, the
+  stick's largest, before; below, "Repeated presses checked"). CPU fighters
   and the sticks are unchanged. Tests: `struggle_buttons_tests.cpp`.
 - The prompt: the port's own art (one face button, Square, or X with the Xbox button art, pressed and released in
   turn), drawn by `tools/graphics/textures/make_struggle_button_art.py` into `assets/struggle-buttons/`, copied next
@@ -90,7 +90,17 @@ modifiers in the user's fights) are not reproduced by the even scripted fight. A
 2.4; 0.64 of a turn), still paid at most 1.5 a frame, the stick's largest: 6 presses a second match spinning a stick
 3.8 times a second, and above about 11 a second presses add nothing. The scripted struggle against the CPU (level 2):
 4 presses a second 88.0 radians against 18.7, 6 a second 129.5 against 17.0, 8.6 a second 177.5 against 15.5.
-Left: the user's play against their opponents.
+The user's next struggle: "unwinnable no matter how hard I pressed". The tool's handover had set side 1's CPU level
+only in the side's record, after the fight had started from it: every struggle above was against level 0. The
+fighter holds its level at +0x11C0 (the one fighter word that held 0 and 7 in starts at levels 0 and 7); the handover
+now sets it there too. The CPU's push then grows with its level: 4.3 radians a second at level 0, 22.4 at 3, 34.1 at 5,
+45.3 at 7, at most 0.22, 0.79, 1.17 and 1.55 a frame. At 7 it turns as far as a frame counts, so presses paid at most
+the stick's 1.5 a frame could never beat it. **Now a press is worth 5.0 and a frame pays at most 2.0** (60 radians a
+second from 12 presses a second): against level 7, 8.6 presses a second pushed 240 radians against 206 (the CPU's
+fighter took the hit, seen in the pictures after it), 10 a second 272 against 199, 12 a second 308 against 187. 8
+presses a second (40) beat level 5, about 10 (50) are needed for a clear lead over level 7. The game's own scaling
+of the push (0x22FFC8): x1.1 for one move, x(0.5 x a ratio of two fighter values + 1.3) under one flag, x0.9 under
+another, the same rules for both sides. Left: the user's play.
 
 ## Left
 

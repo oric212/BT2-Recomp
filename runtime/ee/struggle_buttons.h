@@ -10,12 +10,13 @@
 class EeRuntime;
 
 namespace struggle_buttons {
-// What one new press of Square is worth, in radians of stick turn (about 0.64 of a turn: steady mashing at 6 presses
-// a second matches spinning a stick about 3.8 times a second; a press was 2.4 until 2026-12-10, too weak in the
-// user's fights, whom the user asked to be beatable but not too easy).
-constexpr float press_turn=4.0f;
-// The most a frame gives, as the original's largest result (just under a quarter turn).
-constexpr float frame_turn=1.5f;
+// What one new press of Square is worth, in radians of stick turn, and the most a frame pays (the user, 2026-12-10:
+// "beatable, not too easy"). The CPU's push in a struggle grows with its level: 4.3 radians a second at level 0, 22.4
+// at 3, 34.1 at 5 and 45.3 at 7, where it turns a stick about as far as a frame counts (1.55 of 1.57); a frame's pay
+// capped at the stick's 1.5 left the strongest CPU unbeatable however fast the presses. Now 8 presses a second (40
+// radians a second) beat level 5, about 10 (50) level 7, and from 12 a second (60) presses add nothing.
+constexpr float press_turn=5.0f;
+constexpr float frame_turn=2.0f;
 
 // One fighter's frame: the pressed buttons now and in the previous frame (active-high, PadScript bit order),
 // what its sticks measured, and the turn the presses have not paid out yet (carried from frame to frame).
