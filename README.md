@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v0.2/BT2-Recomp-v0.2.zip"><img src="https://img.shields.io/badge/Download-v0.2%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v0.2 for Windows" height="56"></a>
+  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v0.5/BT2-Recomp-v0.5.zip"><img src="https://img.shields.io/badge/Download-v0.5%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v0.5 for Windows" height="56"></a>
   &nbsp;
   <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/downloads/oric212/BT2-Recomp/total?style=for-the-badge&label=downloads&color=444" alt="Total downloads" height="56"></a>
 </p>
@@ -30,16 +30,22 @@
 
 ---
 
+<p align="center">
+  <img src="docs/images/fight-ocean.jpg" alt="Goku and Frieza fight over the ocean by Kame House, every enhancement on" width="98%">
+</p>
+
 ## What you get
 
 - **A native PC game.** The game's own code runs as a Windows program. No emulator to set up.
 - **The original game, exactly.** Fights run at the original speed and come out frame for frame as in PCSX2; saves
   are byte for byte the original's ([how it was compared](docs/plans/validation/PCSX2_COMPARISON_PLAN.md)).
 - **Every mode.** Versus battles, story mode, the Dueling menu and the rest all play.
-- **Sharper pictures:** super-sampling up to 16x, and **HD textures** from a PCSX2 texture pack.
+- **Sharper pictures:** super-sampling up to 16x, with full detail on beams, ki blasts and every effect, and
+  **HD textures** from a PCSX2 texture pack.
 - **Widescreen** fights, cut-scenes and story map in 16:9.
-- **60 fps battles:** a picture between each two of the game's 30 a second. The fight itself still runs exactly as
-  on the PS2.
+- **60 fps battles:** a picture between each two of the game's 30 a second, smooth on high refresh rate screens. The
+  fight itself still runs exactly as on the PS2.
+- **Quick to answer:** a button press reaches the screen in about 70 ms at 60 fps, faster than on the PS2.
 - **Online battles** against a friend on another PC, joined with a code.
 - **Xbox controllers, DualSense, DualShock 4, most other gamepads and the keyboard,** with every button changeable.
 - **Fast loading, quick start, beam struggles by buttons**, fast-forward (hold Tab), and an in-game menu (Escape).
@@ -48,13 +54,23 @@
 None of the extras changes how the game plays. If your PC can't keep up with one, it steps back instead of slowing
 the game down.
 
+### New in v0.5
+
+Faster buttons and fluid motion at 60 fps, full HD detail on every effect, a clean outline around the fighters, no
+lost button presses, smoother films, and F8 to save a record of the last 20 seconds for bug reports. The full list is
+in the [release notes](https://github.com/oric212/BT2-Recomp/releases/tag/v0.5).
+
 ## Screenshots
 
 Every enhancement on: HD textures (Sal9im's pack), 16x super-sampling, widescreen, the HD outline and light depth of
 field.
 
 <p align="center">
-  <img src="docs/images/fight-counter.jpg" alt="Goku and Super Saiyan Goku trade blows by a tree, every enhancement on" width="98%">
+  <img src="docs/images/galaxy-dynamite.jpg" alt="Ginyu's Galaxy Dynamite in the Rocky Area" width="49%">
+  <img src="docs/images/kaioken.jpg" alt="Goku powers up with the Kaio-ken over the ocean" width="49%"><br>
+  <img src="docs/images/ginyu-recoome.jpg" alt="Recoome and Ginyu trade blows in the Rocky Area" width="49%">
+  <img src="docs/images/fight-counter.jpg" alt="Goku and Super Saiyan Goku trade blows by a tree" width="49%"><br>
+  <sub>Super attacks, power-ups and close combat.</sub>
 </p>
 
 <p align="center">
