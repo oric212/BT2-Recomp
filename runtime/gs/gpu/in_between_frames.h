@@ -22,6 +22,7 @@
 // finishes after its field is left out, and the game's thread waits only when the thread is more than a
 // frame behind, so a slower processor costs in-between pictures, not the game's pace.
 #pragma once
+#include "host/usual_moment.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/textures/gs_texture_names.h"
@@ -174,9 +175,7 @@ private:
     struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;}; // bones: the pieces' bones left at the newer pose.
     Stream stream_;
     bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
-    std::array<Clock::duration,120> early_after_{};std::size_t early_next_=0,early_count_=0; // When early pictures were drawn after their field's end.
-    Clock::duration earlyMoment(Clock::duration after); // Notes `after`; the 99th percentile of the last 120, plus 1 ms.
-    Clock::duration earlyMomentNow() const;
+    UsualMoment early_moment_; // When early pictures were drawn after their field's end.
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.

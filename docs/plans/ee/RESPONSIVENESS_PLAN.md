@@ -231,6 +231,15 @@ own picture is then not presented (Low input lag's rule).
 4.73 and 3.32 from frames whose own difference is 5.57; the taken-back form gave 0.00). **Follow-up:** predicted frames
 at 30 fps can be replaced by the same early scanout of the main renderer, without the second renderer.
 
+**Even pictures (2026-12-10; the user: "not smooth" at 60 and at 30 fps).** Fullscreen at the user's settings, CPU
+fight, 3,000 flips. At 30 fps Low input lag's early picture was scanned out on the game's thread, which then waited
+for the list's packets: 78 late fields, intervals p1 to p99 26 to 41 ms. Now the GS thread scans it out after the
+packets and presents it at the usual moment (`BT2_EARLY_ON_GAME_THREAD=1` restores the old path): 4 late fields,
+32.4 to 36.6 ms. At 60 fps the frame's picture is scheduled a field after the in-between picture's time (it was a
+field after its actual flip, 0.1 to 0.6 ms late each time), the presenter keeps three scheduled pictures (a frame
+ready early had replaced the next in-between picture), and the usual moments fall slowly (`host/usual_moment.h`).
+The display side is in the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md).
+
 ## Verification
 
 Each step: the gate (game state unchanged), step 1's numbers before and after, `BT2_FIELD_LOG` for hitches and loading, and the user's feel in play.

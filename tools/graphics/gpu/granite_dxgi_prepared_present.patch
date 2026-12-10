@@ -1,0 +1,148 @@
+diff --git a/Granite/vulkan/wsi.cpp b/Granite/vulkan/wsi.cpp
+--- a/Granite/vulkan/wsi.cpp
++++ b/Granite/vulkan/wsi.cpp
+@@ -1672,10 +1672,40 @@ bool WSI::end_frame_dxgi()
+ 	VK_ASSERT(release);
+ 	VK_ASSERT(release->is_signalled());
+ 	VK_ASSERT(!release->is_pending_wait());
++	if (flip_by_caller)
++	{
++		flip_pending = true;
++		return dxgi->prepare(std::move(release));
++	}
+ 	return dxgi->present(std::move(release), current_present_mode == PresentMode::SyncToVBlank);
+ }
+ #endif
+ 
++void WSI::set_flip_by_caller(bool enable)
++{
++	flip_by_caller = enable;
++}
++
++void WSI::wait_prepared()
++{
++#ifdef HAVE_WSI_DXGI_INTEROP
++	if (flip_pending)
++		dxgi->wait_prepared();
++#endif
++}
++
++bool WSI::flip()
++{
++#ifdef HAVE_WSI_DXGI_INTEROP
++	if (!flip_pending)
++		return true;
++	flip_pending = false;
++	return dxgi->flip(current_present_mode == PresentMode::SyncToVBlank);
++#else
++	return true;
++#endif
++}
++
+ void WSI::set_frame_duplication_aware(bool enable, uint32_t target_image_count)
+ {
+ 	frame_dupe_aware = enable;
+diff --git a/Granite/vulkan/wsi.hpp b/Granite/vulkan/wsi.hpp
+--- a/Granite/vulkan/wsi.hpp
++++ b/Granite/vulkan/wsi.hpp
+@@ -340,6 +340,14 @@ public:
+ 	// still, and the present (which may wait for the window's compositor) runs while they go on.
+ 	void set_end_frame_context_by_caller(bool enable);
+ 
++	// BT2 Recomp patch: with DXGI, end_frame only prepares the present (DXGIInteropSwapchain::prepare: the copy into
++	// the backbuffer queued at once) and flip() presents it, when the caller wants it shown. Without DXGI, flip()
++	// does nothing (end_frame presented).
++	void set_flip_by_caller(bool enable);
++	bool flip();
++	// Waits until the prepared present's copy is done on the GPU (with DXGI and a flip pending).
++	void wait_prepared();
++
+ 	// For external swapchains we don't have a normal acquire -> present cycle.
+ 	// - set_external_frame()
+ 	//   - index replaces the acquire next image index.
+@@ -462,6 +470,7 @@ private:
+ 	Semaphore external_release;
+ 	bool frame_is_external = false;
+ 	bool end_frame_context_by_caller = false;
++	bool flip_by_caller = false, flip_pending = false;
+ 
+ 	BackbufferFormat backbuffer_format = BackbufferFormat::sRGB;
+ 	BackbufferFormat current_backbuffer_format = BackbufferFormat::sRGB;
+diff --git a/Granite/vulkan/wsi_dxgi.cpp b/Granite/vulkan/wsi_dxgi.cpp
+--- a/Granite/vulkan/wsi_dxgi.cpp
++++ b/Granite/vulkan/wsi_dxgi.cpp
+@@ -128,6 +128,10 @@ bool DXGIInteropSwapchain::init_interop_device(Device &vk_device_)
+ 
+ 	D3D12_COMMAND_QUEUE_DESC queue_desc = {};
+ 	queue_desc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
++	// BT2 Recomp patch: the presents' queue ahead of other work, so a picture's copy and flip do not wait behind
++	// a frame being drawn.
++	if (getenv("BT2_PRESENT_QUEUE_NORMAL") == nullptr)
++		queue_desc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
+ 	if (FAILED(hr = device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(&queue))))
+ 	{
+ 		LOGE("Failed to create command queue, hr #%x.\n", unsigned(hr));
+@@ -450,6 +454,30 @@ bool DXGIInteropSwapchain::acquire(Semaphore &acquire_semaphore)
+ }
+ 
+ bool DXGIInteropSwapchain::present(Vulkan::Semaphore release_semaphore, bool vsync)
++{
++	return prepare(std::move(release_semaphore)) && flip(vsync);
++}
++
++void DXGIInteropSwapchain::wait_prepared()
++{
++	if (fence->GetCompletedValue() < fence_value)
++		fence->SetEventOnCompletion(fence_value, nullptr);
++}
++
++bool DXGIInteropSwapchain::flip(bool vsync)
++{
++	HRESULT hr = swapchain->Present(vsync ? 1 : 0, !vsync && allow_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
++	if (FAILED(hr))
++	{
++		LOGE("Failed to present, hr #%x.\n", unsigned(hr));
++		return false;
++	}
++
++	completed_presents++;
++	return true;
++}
++
++bool DXGIInteropSwapchain::prepare(Vulkan::Semaphore release_semaphore)
+ {
+ 	unsigned index = swapchain->GetCurrentBackBufferIndex();
+ 	auto &per_frame = backbuffers[index];
+@@ -506,15 +534,6 @@ bool DXGIInteropSwapchain::present(Vulkan::Semaphore release_semaphore, bool vsy
+ 	queue->ExecuteCommandLists(1, &cmdlist);
+ 	queue->Signal(fence.Get(), ++fence_value);
+ 	per_frame.wait_fence_value = fence_value;
+-
+-	HRESULT hr = swapchain->Present(vsync ? 1 : 0, !vsync && allow_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
+-	if (FAILED(hr))
+-	{
+-		LOGE("Failed to present, hr #%x.\n", unsigned(hr));
+-		return false;
+-	}
+-
+-	completed_presents++;
+ 	return true;
+ }
+ 
+diff --git a/Granite/vulkan/wsi_dxgi.hpp b/Granite/vulkan/wsi_dxgi.hpp
+--- a/Granite/vulkan/wsi_dxgi.hpp
++++ b/Granite/vulkan/wsi_dxgi.hpp
+@@ -47,6 +47,13 @@ public:
+ 
+ 	bool acquire(Semaphore &acquire_semaphore);
+ 	bool present(Semaphore release_semaphore, bool vsync);
++	// BT2 Recomp patch: present in two steps. prepare() queues the picture's copy into the backbuffer at once (behind
++	// the Vulkan work submitted so far), flip() presents it later, its copy usually done by then. A present that
++	// waited for the Vulkan queue at its moment went out behind whatever work was queued meanwhile.
++	bool prepare(Semaphore release_semaphore);
++	bool flip(bool vsync);
++	// Waits until the prepared copy is done on the GPU.
++	void wait_prepared();
+ 	bool wait_latency(unsigned latency_frames);
+ 	// BT2 Recomp patch: the count of the last present, and the last present the display showed with the
+ 	// QueryPerformanceCounter time of the refresh it appeared at.

@@ -183,6 +183,7 @@ services answer the game's requests directly ([native services plan](../plans/io
 
 - `frame_pacer.h`: holds the game at the PS2's speed.
 - `early_picture.h`: "Low input lag", which shows each picture as soon as it is drawn.
+- `usual_moment.h`: when a kind of picture is usually ready, so pictures go out at the same moment every field.
 - `list_prediction.h`: when a fight frame's display list can be read a frame before it is sent, and where it lies.
 - `loading_skip.*`: "Fast loading", which runs silent loading waits at full speed.
 - `power_throttling.h`, `thread_priority.h`: keep Windows from slowing the game's threads (the game's own core).

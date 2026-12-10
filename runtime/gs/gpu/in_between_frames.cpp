@@ -235,17 +235,6 @@ void InBetweenFrames::hand() {
     });
 }
 
-InBetweenFrames::Clock::duration InBetweenFrames::earlyMoment(Clock::duration after) {
-    early_after_[early_next_++%early_after_.size()]=after;early_count_=std::min(early_count_+1,early_after_.size());
-    return earlyMomentNow();
-}
-
-InBetweenFrames::Clock::duration InBetweenFrames::earlyMomentNow() const {
-    if(!early_count_)return std::chrono::milliseconds(20);
-    auto recent=early_after_;std::sort(recent.begin(),recent.begin()+early_count_);
-    return recent[std::min(early_count_-1,early_count_*99/100)]+std::chrono::milliseconds(1);
-}
-
 bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,
                                   Clock::duration limit,std::function<void(bool shown,Clock::time_point at)> then) {
     if(!recording_.streamed || recording_.early)return false;
@@ -263,12 +252,12 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
                 const auto after=Clock::now()-field_end;
                 if(!picture_.first || after>limit)++early_late;
                 else {
-                    at=field_end+std::max(after,earlyMoment(after));
-                    shown_now=primary_.presentPictureAt(mirror_,at);
+                    at=field_end+std::max(after,early_moment_.note(after));
+                    shown_now=primary_.presentPictureAt(mirror_,at,'E');
                     if(shown_now)++early_shown;
                 }
             }
-            if(!shown_now)at=field_end+earlyMomentNow();
+            if(!shown_now)at=field_end+early_moment_.now();
             then(shown_now,at);
         } catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
     });

@@ -46,13 +46,12 @@ public:
     // The window shows `source`'s held picture `slot` (null source: this renderer's; slot -1: the last scanout).
     void showHeld(const GpuGsMirror* source,int slot) {gpu_.showHeld(source?&source->gpu_:nullptr,slot);}
     // From `source`'s thread, without pausing this renderer: GpuGsBackend::presentPictureOf.
-    bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after) {return gpu_.presentPictureOf(source.gpu_,after);}
-    bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at) {return gpu_.presentPictureAt(source.gpu_,at);}
-    bool presentHeld(unsigned slot,std::chrono::steady_clock::duration after) {return gpu_.presentHeld(slot,after);}
+    bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after) {return gpu_.presentPictureOf(source.gpu_,after,'B');}
+    bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at,char kind) {return gpu_.presentPictureAt(source.gpu_,at,kind);}
     // Runs `task` on the GS thread after the data pushed so far (here at once without one): work on this renderer that
     // the pushing thread should not wait for.
     void queue(std::function<void()> task) {if(thread_)thread_->pushTask(std::move(task));else task();}
-    bool presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at) {return gpu_.presentHeldAt(slot,at);}
+    bool presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at,char kind='M') {return gpu_.presentHeldAt(slot,at,kind);}
     // The frame's work is submitted before the second renderers stand still for the device's frame change.
     void flip() {const auto hold=use();FrameProfile::Scope timed(frame_profile.flush);gpu_.awaitFrameChange();gpu_.endFrame();whileFollowersPaused([this]{gpu_.changeFrame();});}
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}

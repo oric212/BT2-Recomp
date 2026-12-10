@@ -28,6 +28,7 @@
 // prologue and the list of a kick that was predicted, which this renderer already ran. Its GS memory is taken from the
 // main renderer before each prediction, so a replay's drawing is only for the registers and the texture names.
 #pragma once
+#include "host/usual_moment.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/gs_render_thread.h"
@@ -109,9 +110,7 @@ private:
     void handInput();
     std::mutex lock_;std::condition_variable done_;
     bool drawn_=true;DisplayFrame kept_;std::exception_ptr failure_;
-    std::array<Clock::duration,120> drawn_after_{};std::size_t drawn_next_=0,drawn_count_=0; // From the field's start (the task's).
+    UsualMoment drawn_after_; // When pictures were drawn after the field's start (the task's).
     void fail(); // On the task thread, inside a catch.
     void send(const Input& input); // On the task thread.
-    // On the task thread: the moment to present a picture drawn `after` its field's start (above).
-    Clock::duration showAfter(Clock::duration after);
 };

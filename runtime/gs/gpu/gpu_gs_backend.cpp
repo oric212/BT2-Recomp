@@ -530,22 +530,17 @@ WindowPresenter& GpuGsBackend::windowPresenter(std::function<void(const std::fun
 
 void GpuGsBackend::closeWindowPresenter() {state_->presenter.reset();}
 
-bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after) {
-    return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after);
+bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,char kind) {
+    return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,kind);
 }
 
-bool GpuGsBackend::presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at) {
-    return state_->presenter && source.state_->picture && state_->presenter->showPictureAt(source.state_->picture,at);
+bool GpuGsBackend::presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at,char kind) {
+    return state_->presenter && source.state_->picture && state_->presenter->showPictureAt(source.state_->picture,at,kind);
 }
 
-bool GpuGsBackend::presentHeld(unsigned slot,std::chrono::steady_clock::duration after) {
+bool GpuGsBackend::presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at,char kind) {
     const auto& picture=state_->held.at(slot);
-    return state_->presenter && picture && state_->presenter->showPicture(picture,after);
-}
-
-bool GpuGsBackend::presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at) {
-    const auto& picture=state_->held.at(slot);
-    return state_->presenter && picture && state_->presenter->showPictureAt(picture,at);
+    return state_->presenter && picture && state_->presenter->showPictureAt(picture,at,kind);
 }
 
 void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uint64_t budget_bytes,GsTextureNames& names,bool playstation_buttons,

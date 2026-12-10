@@ -17,6 +17,7 @@
 #include "host/drop_log.h"
 #include "host/flight_recorder.h"
 #include "host/early_picture.h"
+#include "host/usual_moment.h"
 #include "host/list_prediction.h"
 #include "host/frame_pacer.h"
 #include "host/host_input.h"
@@ -100,6 +101,10 @@ std::uint64_t last_fight_field = 0; // The field in which a fight frame last wai
 
 // "Low input lag" (BT2_LOW_INPUT_LAG=1, the setting; host/early_picture.h): the picture after a flip goes out at the end
 // of the flip's field instead of at the next flip.
+// The renderer's held picture slots (GpuGsBackend::held_slots) of the 60 fps fights' early pairs; the rest are Low input
+// lag's own.
+constexpr unsigned early_pair_slots = 4;
+
 namespace low_lag {
 std::function<void()> field_picture; // Called at each field's end, after sixty_fps::field_picture, before the deadline.
 EarlyPicture early;
@@ -824,13 +829,16 @@ int main(int argc, char** argv) {
                     struct Pair {
                         std::mutex lock;unsigned slot = 0;bool pending = false, main_done = false, main_ok = false, in_between_done = false, in_between_shown = false;
                         std::chrono::steady_clock::time_point at{};
-                        void presentMain() { // The second one, under the lock.
+                        // The second one, under the lock: a field after the in-between picture's time. A field after the
+                        // in-between picture as flipped, it came 0.1 to 0.6 ms late (the presenter's wake-up), and the
+                        // next in-between picture, at its own time, that much less than a field after it (2026-12-10).
+                        void presentMain() {
                             if (!main_ok) return;
-                            if (in_between_shown) gpu_mirror.presentHeld(slot, std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds)));
-                            else gpu_mirror.presentHeldAt(slot, at);
+                            const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
+                            gpu_mirror.presentHeldAt(slot, in_between_shown ? at + field : at);
                         }
                     };
-                    static std::array<Pair, GpuGsBackend::held_slots> pairs;
+                    static std::array<Pair, early_pair_slots> pairs;
                     static unsigned next_slot = 0;
                     const unsigned slot = next_slot;
                     auto& pair = pairs[slot];
@@ -854,7 +862,7 @@ int main(int argc, char** argv) {
                             return false;
                         }
                     } catch (const std::exception& e) {stop_in_between(e);return false;}
-                    next_slot = (next_slot + 1) % GpuGsBackend::held_slots;
+                    next_slot = (next_slot + 1) % early_pair_slots;
                     gpu_mirror.queue([&pair, display, crt, field] {
                         // The frame's work goes to the GPU before its scanout (as below, for the light depth of field).
                         gpu_mirror.submit();
@@ -868,6 +876,34 @@ int main(int argc, char** argv) {
                     if (player) {player->shown();if (sixty_fps::early_shown.exchange(false)) player->shown();}
                     viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, field);
                     return true;
+                };
+                // Low input lag's picture (the next flip's, complete at this field's end), scanned out by the main renderer's
+                // GS thread after the field's packets and presented from there at the same moment of every field: when 99%
+                // of the recent ones were scanned out, plus a millisecond (as FramePacer::waitToShow). On the game's thread
+                // the scanout waited for the GS thread and the moment for the picture: at the user's settings a 30 fps fight
+                // had 78 fields late by over a millisecond in 5,852 (11 at 60 fps, which presents this way), and 3% of its
+                // pictures were shown half a field early or late (2026-12-10). Its held pictures: the slots after the
+                // 60 fps pairs'.
+                static const auto show_early_picture = [&runtime](const EarlyPicture::Registers& registers, unsigned next) {
+                    using Clock = std::chrono::steady_clock;
+                    static unsigned turn = 0;
+                    const unsigned slot = early_pair_slots + turn++ % (GpuGsBackend::held_slots - early_pair_slots);
+                    const Clock::time_point field_start = pacer->deadline() - pacer->period();
+                    const Clock::duration period = pacer->period();
+                    const unsigned crt = runtime.gs_crt_request[1];
+                    gpu_mirror.queue([registers, crt, next, slot, field_start, period] {
+                        static UsualMoment ready; // The GS thread's own: when recent pictures were ready after their field's start.
+                        gpu_mirror.submit();
+                        const auto [width, height] = gpu_mirror.vsync(registers, crt, next);
+                        if (!width) return;
+                        gpu_mirror.holdPicture(slot);
+                        const auto after = std::clamp<Clock::duration>(Clock::now() - field_start, Clock::duration::zero(), period);
+                        const auto usual = std::min<Clock::duration>(ready.note(after), period);
+                        gpu_mirror.presentHeldAt(slot, field_start + std::max(after, usual), 'F');
+                    });
+                    low_lag::shown_at = Clock::now();
+                    if (player) player->shown();
+                    viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, next);
                 };
                 low_lag::field_picture = [&runtime] {
                     // The pattern needs the write pointer at every kick field's end, before anything else is decided.
@@ -885,8 +921,15 @@ int main(int argc, char** argv) {
                     // scanout over work not yet submitted spoiled later pictures where the light depth of field rewrites the
                     // frame's alpha (a green outline around a fighter in Frieza's Death Ball; the user, 2026-11-11).
                     if (list && sixty_fps::early && in_between && in_between_fight && show_early_sixty(next + 1)) return;
+                    if (list && predicted) {
+                        gpu_mirror.submit();
+                        if (show_predicted(*list, next + 1)) return;
+                    }
+                    // The picture is scanned out and presented from the main renderer's GS thread (show_early_picture), so
+                    // the game's thread does not wait for either; covered pictures (quick start) go the window's way.
+                    static const bool on_game_thread = std::getenv("BT2_EARLY_ON_GAME_THREAD") != nullptr;
+                    if (!viewer.covered() && !on_game_thread) {show_early_picture(*registers, next);return;}
                     gpu_mirror.submit();
-                    if (list && predicted && show_predicted(*list, next + 1)) return;
                     const auto [width, height] = gpu_mirror.vsync(*registers, runtime.gs_crt_request[1], next);
                     if (!width) {low_lag::early.cancel();return;}
                     pacer->waitToShow();

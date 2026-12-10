@@ -21,6 +21,36 @@ Requested by the user on 2026-10-20 (the second of two enhancements; [HD texture
 4. **In-between pictures drawn from the game's own commands (preferred since 2026-10-20).** The user's requirement (the fight's behavior exactly as at 30) rules out changing the game's step: half steps change the arithmetic of every movement and collision, so results and the CPU's decisions could differ. Drawn in-between pictures leave the game's step untouched, so the fight is identical by construction. The game sends each frame's 3D work as VIF1 lists with the camera and the bones' matrices for VU1; two successive frames of a fight have the same structure. An in-between picture is the frame's command stream sent again with each matrix halfway between its value in the frame before and in this one (the HUD and 2D drawn as in this frame). It costs one frame of delay like way 2 but has no smearing. Needs: telling the matrices apart in the VIF1 data (the programs' input layout is known from the hand-written VU1 programs), pairing them between frames (same position in the same list), and a rule for what does not pair (an object appearing or leaving: drawn as in the newer frame).
 3. **Scaling each system by hand.** If there is no common time scale: find each per-frame step (movement, animation playback, effects, camera, timers, AI) and halve it. This is a large reverse-engineering effort with a long tail of things that run twice as fast.
 
+## Even pictures on the display (2026-12-10)
+
+The user: the counter shows 60 but play is not smooth, and movement is off at 30 fps too. Measured fullscreen at
+their settings (CPU fight, 16x, HD, widescreen, VRR, Low input lag), 3,000 flips, with `BT2_LATENCY_LOG` (each
+present's kind and flip time, DXGI's frame statistics), `BT2_PRESENT_DUMP` (the presented pictures) and optical flow
+between them:
+
+- **What is shown is right.** The in-between pictures lie at 0.52 of the way between their frames (p10 to p90 0.50
+  to 0.55), every frame has its pair, presents go out a field apart (97% within 1 ms). The BT3 decompilation's port
+  (read for the approach only) does the same: blend the previous and current tick, show the blend, the tick's own
+  half a tick later, repeat a picture when a tick cannot be blended; it does nothing special about presenting.
+- **When it reaches the display was not.** Through DXGI the in-between picture's present queued its GPU part (the
+  Vulkan release and DXGI's copy into the backbuffer) behind the next frame's work on the graphics queue: present to
+  display 20.5 ms (p90 25.7) against 16.9 for the frame's own picture, display intervals 15.4 ms (p10 9.0) and 20.5
+  (p90 25). Now the present is prepared when the picture is (`granite_dxgi_prepared_present.patch`: `prepare` at
+  once, `flip` at the picture's time, the presenter waits for DXGI's copy too) and the D3D12 present queue has high
+  priority: intervals 16.5 (p10 15.8, p90 19.2) and 17.0 (p90 18.7), present to display 17.3; with the normal
+  priority 18.2 (p90 22.7). `BT2_PRESENT_PREPARED=0` and `BT2_PRESENT_QUEUE_NORMAL=1` turn the two off.
+- **Then, on the presenter.** A frame ready a frame early made a third waiting picture, which replaced the next
+  in-between picture (45 times: a field without a new picture); three scheduled pictures may now wait. The frame's
+  picture was presented a field after the in-between picture's actual flip (0.1 to 0.6 ms late each time) and is now
+  set a field after its time; the usual moments (when to present, and the presenter's completion allowance) rose and
+  fell with the 99th percentile of 120 and dropped up to 3.5 ms at once when a slow picture left the window: now
+  they fall a quarter millisecond a picture. Presents more than 1 ms off a field: main to in-between 4.9% to 2.6%,
+  in-between to main 0.1% to 0.5%; the shortest 1% 14.1 to 16.0 ms.
+- **Left:** in-between pictures finished later than their usual moment (about 1.5% of fight frames, the longest
+  interval p99 20.5 ms). DXGI's statistics on this display showed three behaviours between runs (continuous
+  intervals, VRR engaged; a 144 Hz grid; 0 or 33 ms with negative times), so whether VRR engages is not settled from
+  here: the monitor's own refresh display, or PresentMon, would tell.
+
 ## 120 fps (the user's question, 2026-12-09)
 
 Possible in principle by the same way: three in-between pictures a fight frame (a quarter, half and three quarters of

@@ -19,10 +19,9 @@ PredictedFrames::~PredictedFrames() {
              <<differed_words<<" in the list's words, "<<differed_length<<" in its length, "<<differed_prologue<<" in the prologue, "
              <<differed_vif1<<" by VIF1 codes in between); "<<shown<<" shown, "<<late<<" not drawn in time; "
              <<(predicted?drawing_seconds*1000/predicted:0)<<" ms per picture drawn (the longest "<<slowest_seconds*1000<<" ms)";
-    if(drawn_count_) {
-        auto recent=drawn_after_;std::sort(recent.begin(),recent.begin()+drawn_count_);
-        const auto ms=[&](std::size_t percent){return std::chrono::duration<double,std::milli>(recent[std::min(drawn_count_-1,drawn_count_*percent/100)]).count();};
-        std::cerr<<"; the last "<<drawn_count_<<" drawn after their field's start: median "<<ms(50)<<" ms, 90% "<<ms(90)<<", 99% "<<ms(99);
+    if(drawn_after_.count()) {
+        const auto ms=[&](std::size_t percent){return std::chrono::duration<double,std::milli>(drawn_after_.percentile(percent)).count();};
+        std::cerr<<"; the last "<<drawn_after_.count()<<" drawn after their field's start: median "<<ms(50)<<" ms, 90% "<<ms(90)<<", 99% "<<ms(99);
     }
     std::cerr<<std::endl;
 }
@@ -89,12 +88,6 @@ bool PredictedFrames::kicked(std::span<const std::uint32_t> words,unsigned vif1_
     return same;
 }
 
-PredictedFrames::Clock::duration PredictedFrames::showAfter(Clock::duration after) {
-    drawn_after_[drawn_next_++%drawn_after_.size()]=after;drawn_count_=std::min(drawn_count_+1,drawn_after_.size());
-    auto recent=drawn_after_;std::sort(recent.begin(),recent.begin()+drawn_count_);
-    return recent[std::min(drawn_count_-1,drawn_count_*99/100)]+std::chrono::milliseconds(1);
-}
-
 bool PredictedFrames::start(std::vector<std::uint32_t>& words,const Vif1& vif1,unsigned slot,const Registers& display,unsigned crt_mode,unsigned field,
                             unsigned vif1_codes,Clock::time_point field_start,Clock::duration limit) {
     if(!older_known_)return false;
@@ -120,7 +113,7 @@ bool PredictedFrames::start(std::vector<std::uint32_t>& words,const Vif1& vif1,u
             const auto after=drawn-field_start;
             if(!width)++late; // Nothing displayed: not shown.
             else if(after>limit)++late;
-            else if(primary_.presentPictureAt(mirror_,field_start+std::max(after,showAfter(after))))++shown;
+            else if(primary_.presentPictureAt(mirror_,field_start+std::max(after,drawn_after_.note(after)),'P'))++shown;
             DisplayFrame kept;
             if(keep_pictures)kept=mirror_.readback();
             const double took=std::chrono::duration<double>(drawn-begin).count();

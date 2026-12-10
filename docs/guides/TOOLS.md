@@ -766,9 +766,19 @@ Cache).
 ### Input lag and showing pictures
 
 - **`BT2_LATENCY_LOG=<file>`** (with the window) writes each shown flip's time and when it was handed over. The
-  presenter adds `<file>.presents` with each present and the refresh Windows reported for it.
+  presenter adds `<file>.presents` with each present and the refresh Windows reported for it, and a line
+  `picture,<flip returned>,<kind>,<flip called>` per picture (kinds: `F` handed over by the game's or GS thread, `B`
+  in-between, `E` early in-between, `M` a frame's held picture, `P` predicted, `R` shown again); `<file>.replaced`
+  lists pictures a newer one replaced before they were presented.
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
   the rhythm a variable-refresh display shows.
+- **`BT2_PRESENT_DUMP=<first>:<count>:<absolute folder>`** writes the presented pictures from the `<first>`-th on,
+  480 pixels wide, as `<n>.ppm` with `index.txt` (`<n> <kind> <present time in us>`): what the screen got, in order,
+  for checking motion between presents (`gs/gpu/gpu_window_presenter.cpp`; the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
+- **`BT2_PRESENT_PREPARED=0`** presents through DXGI in one step at the picture's time (by default the present's GPU
+  part is queued when the picture is ready and only the flip waits); **`BT2_PRESENT_QUEUE_NORMAL=1`** gives the D3D12
+  present queue normal priority instead of high. **`BT2_EARLY_ON_GAME_THREAD=1`** scans Low input lag's early picture
+  out on the game's thread, as before 2026-12-10.
 - **`BT2_LOW_INPUT_LAG=1`** (the setting "Low input lag", on by default for players) shows the picture after a flip
   at the end of that flip's field, instead of at the next flip (`host/early_picture.h`, responsiveness plan step 6).
   The end of the run prints how many pictures went out early. It is not used in fast forward, online, with

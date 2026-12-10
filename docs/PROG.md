@@ -68,6 +68,13 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-10: pictures reach the screen evenly.** At 60 fps the in-between pictures were right (halfway between
+  frames) and presented a field apart, but reached the display late and unevenly behind the next frame's GPU work
+  (intervals 9 to 25 ms); their presents are now prepared ahead and flipped at their time on a high-priority queue
+  (16.5 and 17.0 ms), and the presenter no longer drops an in-between picture when a frame is ready early. At 30 fps
+  the early picture no longer waits on the game's thread (late fields in a fight 78 to 4). Waiting for the user's
+  play.
+
 - **2026-12-09: a smooth outline, and every button press counts.** The fighters' ink outline is now drawn per sample
   instead of in game-pixel steps: thin and even, and the dark copies beside fighters far away are gone (0.2 ms more
   GPU time a frame; 60 fps check mode exact). Presses are counted between fields and each one is shown to the game

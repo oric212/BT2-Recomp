@@ -1,13 +1,22 @@
 # Resume handoff
 
-Updated: 2026-12-09. Finished work: [December history](2026-12.md).
+Updated: 2026-12-10. Finished work: [December history](2026-12.md).
 
 ## State
 
 **Priority (the user, 2026-12-09): speed and the feel of play** (input lag, tearing, missing in-between pictures at
 60 fps), then the reported glitches. The order is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
 
-**Last done (2026-12-09, late night):** the fine outline (hybrid rendering plan step 2: `ink-band` and
+**Last done (2026-12-10):** even pictures at 60 and 30 fps (the user: "not smooth" though the counter shows 60).
+Content measured right (in-between at 0.52 of the way); the display timing fixed: DXGI presents prepared ahead and
+flipped at their time on a high-priority queue (`granite_dxgi_prepared_present.patch`), three scheduled pictures may
+wait, the frame's picture a field after the in-between picture's time, usual moments fall slowly
+(`host/usual_moment.h`); 30 fps early pictures scanned out on the GS thread. Numbers and what is left in the [60 fps
+plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md) ("Even pictures on the display"). How to measure: fullscreen at the
+user's settings with `BT2_LATENCY_LOG` (picture lines by kind) and `BT2_PRESENT_DUMP`. Open: whether VRR engages on
+the user's display varies between runs; the user's play.
+
+**Before that (2026-12-09, late night):** the fine outline (hybrid rendering plan step 2: `ink-band` and
 `BT2_INK_OUTLINE`), the far fighters' doubled outline gone; every press counted (`press_latch.h`: the sampler counts
 presses, each shown two fields down after two fields up, port 2 too). Release v0.5 packed locally (tag not pushed,
 notes in `docs/guides/release/RELEASE_NOTES_v0.5.md`), not published: the user decides.

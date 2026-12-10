@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 // Granite's WSI asks its platform for the surface and its size; here that is the viewer's window.
@@ -54,6 +55,9 @@ private:
 
 VkOffset3D corner(int x,int y) {return {x,y,0};}
 VkOffset3D extent(int width,int height) {return {width,height,1};}
+
+// BT2_PRESENT_PREPARED=0: a DXGI present's GPU part queued at the picture's time as before (for comparisons; run).
+bool prepareEarly() {static const bool on=!(std::getenv("BT2_PRESENT_PREPARED") && std::string_view(std::getenv("BT2_PRESENT_PREPARED"))=="0");return on;}
 
 // BT2_SHARP_SCALING=0: the bilinear stretch as before (for comparing pictures).
 bool sharpScaling() {static const bool on=!(std::getenv("BT2_SHARP_SCALING") && std::string_view(std::getenv("BT2_SHARP_SCALING"))=="0");return on;}
@@ -179,9 +183,63 @@ struct GpuWindowPresenter::State {
     ~State() {enlarged.reset();copy.reset();scaled.reset();edge_copy.reset();filtered.reset();wsi.reset();} // The swapchain goes before its platform.
 };
 
+struct GpuWindowPresenter::PresentDump {
+    unsigned first=0,count=0,seen=0;std::string folder;
+    struct Taken {unsigned n=0;char kind='?';long long at_us=0;unsigned width=0,height=0;Vulkan::BufferHandle buffer;std::vector<std::uint8_t> rgb;};
+    std::vector<Taken> taken;bool capturing=false,written=false;
+    Vulkan::ImageHandle reduced;
+    PresentDump() {
+        const char* text=std::getenv("BT2_PRESENT_DUMP");if(!text)return;
+        const std::string value=text;const auto a=value.find(':'),b=value.find(':',a==std::string::npos?a:a+1);
+        if(a==std::string::npos || b==std::string::npos)throw std::runtime_error("BT2_PRESENT_DUMP: expected <first>:<count>:<folder>");
+        first=unsigned(std::stoul(value.substr(0,a)));count=unsigned(std::stoul(value.substr(a+1,b-a-1)));folder=value.substr(b+1);
+    }
+    // In the picture's command buffer: the source made 480 pixels wide and copied to the host.
+    void capture(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& source) {
+        capturing=false;
+        if(!count || written)return;
+        ++seen;
+        if(seen<first || seen>=first+count)return;
+        const unsigned w=480,h=std::max(1u,unsigned(std::uint64_t(source.get_height())*w/std::max(1u,source.get_width())));
+        if(!reduced || reduced->get_width()!=w || reduced->get_height()!=h) {
+            auto info=Vulkan::ImageCreateInfo::render_target(w,h,VK_FORMAT_R8G8B8A8_UNORM);
+            info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
+            reduced=device.create_image(info);
+        }
+        cmd.image_barrier(*reduced,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        cmd.blit_image(*reduced,source,corner(0,0),extent(int(w),int(h)),corner(0,0),extent(int(source.get_width()),int(source.get_height())),0,0,0,0,1,VK_FILTER_LINEAR);
+        cmd.image_barrier(*reduced,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
+        Taken t;t.n=seen;t.width=w;t.height=h;t.buffer=copyToHost(device,cmd,*reduced);
+        taken.push_back(std::move(t));capturing=true;
+    }
+    // After the present (its copy done): the picture kept, and all written once the last is taken.
+    void presented(Vulkan::Device& device,char kind,std::chrono::steady_clock::time_point at) {
+        if(!capturing)return;
+        capturing=false;
+        auto& t=taken.back();t.kind=kind;t.at_us=std::chrono::duration_cast<std::chrono::microseconds>(at.time_since_epoch()).count();
+        const auto* rgba=static_cast<const std::uint8_t*>(device.map_host_buffer(*t.buffer,Vulkan::MEMORY_ACCESS_READ_BIT));
+        t.rgb.resize(std::size_t(t.width)*t.height*3);
+        for(std::size_t i=0;i<std::size_t(t.width)*t.height;++i) {t.rgb[i*3]=rgba[i*4];t.rgb[i*3+1]=rgba[i*4+1];t.rgb[i*3+2]=rgba[i*4+2];}
+        device.unmap_host_buffer(*t.buffer,Vulkan::MEMORY_ACCESS_READ_BIT);
+        t.buffer.reset();
+        if(taken.size()<count)return;
+        written=true;
+        std::ofstream index(folder+"/index.txt");
+        for(const auto& p:taken) {
+            index<<p.n<<' '<<p.kind<<' '<<p.at_us<<'\n';
+            std::ofstream out(folder+"/"+std::to_string(p.n)+".ppm",std::ios::binary);
+            out<<"P6\n"<<p.width<<' '<<p.height<<"\n255\n";
+            out.write(reinterpret_cast<const char*>(p.rgb.data()),std::streamsize(p.rgb.size()));
+        }
+        taken.clear();
+    }
+};
+
 GpuWindowPresenter::GpuWindowPresenter(Vulkan::ContextHandle context,Vulkan::DeviceHandle device,std::function<Vulkan::ImageHandle()> renderer_picture,
                                        std::function<void(const std::function<void()>&)> around_frame,std::function<void()> before_change)
-    :state_(std::make_unique<State>()),context_(std::move(context)),device_(std::move(device)),
+    :dump_(std::make_unique<PresentDump>()),state_(std::make_unique<State>()),context_(std::move(context)),device_(std::move(device)),
      renderer_picture_(std::move(renderer_picture)),around_frame_(std::move(around_frame)),before_change_(std::move(before_change)),thread_([this]{run();}) {}
 
 GpuWindowPresenter::~GpuWindowPresenter() {
@@ -189,6 +247,7 @@ GpuWindowPresenter::~GpuWindowPresenter() {
     changed_.notify_all();
     thread_.join();
     if(device_)device_->wait_idle();
+    dump_.reset();
     state_.reset();
 }
 
@@ -206,9 +265,24 @@ void GpuWindowPresenter::show(void* window,const DisplayFrame* frame,Rect at,uns
         if(next_at_) {request.present_at=*next_at_;next_at_.reset();}
         request.due=std::max(std::chrono::steady_clock::now(),request.present_at);request.free_run=free_run_;
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
-        if(pending_.size()==2)pending_.back()=std::move(request);else pending_.push_back(std::move(request));
+        queue(std::move(request));
     }
     changed_.notify_all();
+}
+
+// Two pictures wait behind the one being presented, three when the new one is scheduled (a time or a field after the
+// last); a further one replaces the newest. In a 60 fps fight the game's frame can be ready a frame early, so the
+// in-between and main pictures of the next frame wait behind those of this one: with two allowed, the next in-between
+// picture was replaced by its main picture, presented a field after the last one, and a field went without a new
+// picture (45 times in a 3,000-frame fight at 16x, 2026-12-10).
+void GpuWindowPresenter::queue(Request request) {
+    const bool scheduled=request.after_last || request.present_at!=std::chrono::steady_clock::time_point{};
+    if(pending_.size()>=(scheduled?3u:2u)) {
+        static std::ofstream log=[] {const char* p=std::getenv("BT2_LATENCY_LOG");return p?std::ofstream(std::string(p)+".replaced"):std::ofstream();}();
+        if(log.is_open())log<<"replaced,"<<pending_.back().kind<<','<<request.kind<<','<<request.queued_us<<'\n';
+        pending_.back()=std::move(request);
+    }
+    else pending_.push_back(std::move(request));
 }
 
 void GpuWindowPresenter::layout(void* window,Rect at,unsigned client_width,unsigned client_height,bool smooth,const DisplayFrame& status,Rect status_at) {
@@ -218,29 +292,29 @@ void GpuWindowPresenter::layout(void* window,Rect at,unsigned client_width,unsig
     layout_->status=status;layout_->status_at=status_at;
 }
 
-bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after) {
+bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,char kind) {
     {
         std::lock_guard guard(lock_);
         if(!layout_ || failure_)return false;
         Request request=*layout_;
-        request.picture=std::move(picture);request.after_last=after;
+        request.picture=std::move(picture);request.after_last=after;request.kind=kind;
         request.due=std::chrono::steady_clock::now();
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
-        if(pending_.size()==2)pending_.back()=std::move(request);else pending_.push_back(std::move(request));
+        queue(std::move(request));
     }
     changed_.notify_all();
     return true;
 }
 
-bool GpuWindowPresenter::showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at) {
+bool GpuWindowPresenter::showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,char kind) {
     {
         std::lock_guard guard(lock_);
         if(!layout_ || failure_)return false;
         Request request=*layout_;
-        request.picture=std::move(picture);request.after_last.reset();request.present_at=at;
+        request.picture=std::move(picture);request.after_last.reset();request.present_at=at;request.kind=kind;
         request.due=std::max(std::chrono::steady_clock::now(),at);
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if(pending_.size()==2)pending_.back()=std::move(request);else pending_.push_back(std::move(request));
+        queue(std::move(request));
     }
     changed_.notify_all();
     return true;
@@ -252,7 +326,7 @@ bool GpuWindowPresenter::showAgain(const DisplayFrame& status) {
         if(!last_shown_ || failure_ || !pending_.empty())return false;
         Request request=*last_shown_;
         request.status=status;request.status_at={request.at.x+6,request.at.y+4,int(status.width),int(status.height)};
-        request.due=std::chrono::steady_clock::now();request.present_at={};request.after_last.reset();request.free_run=true;
+        request.due=std::chrono::steady_clock::now();request.present_at={};request.after_last.reset();request.free_run=true;request.kind='R';
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(request.due.time_since_epoch()).count();
         pending_.push_back(std::move(request));
     }
@@ -280,12 +354,21 @@ void GpuWindowPresenter::run() {
             const auto started=std::max(std::chrono::steady_clock::now(),request.due);
             around_frame_([&]{presenting=present(request,copied);});
             if(!presenting)continue;
+            // Through DXGI the present's GPU part (the release of the swapchain image on the Vulkan graphics queue and
+            // DXGI's copy into its backbuffer, which waits for it) is queued now, right behind the picture's copy, and
+            // only the flip waits for the picture's time. Queued at that time, it waited behind the frame the main
+            // renderer had submitted meanwhile: in a 60 fps fight at 16x the in-between pictures, presented while the
+            // next frame is drawn, reached the display about 3.5 ms later than presented, unevenly (up to 9 ms; DXGI's
+            // statistics), the frames' own pictures, presented when the GPU is idle, on time (2026-12-10).
+            const bool prepared=state_->wsi->uses_dxgi() && prepareEarly();
+            if(prepared && !state_->wsi->end_frame())throw std::runtime_error("GPU presenter: presenting failed");
             // A picture scheduled ahead is ready now (copied, its frame ended) and waits for its time, so only its
             // present comes then (a newer picture handed over meanwhile queues behind it). Its time: a field after
             // the last picture, or a steady time after it was handed over that covers its GPU work (header). The GPU
             // work is timed from when this thread took the picture: a picture that waited behind another would
             // otherwise count its wait, and hold the pictures after it longer, and they would keep waiting.
             if(copied)copied->wait();
+            if(prepared)state_->wsi->wait_prepared(); // And DXGI's copy: the picture is ready when both are done.
             const auto done=std::chrono::steady_clock::now();
             const double gpu_ms=std::chrono::duration<double,std::milli>(done-started).count();
             if(!request.free_run)drop_log.picture(gpu_ms); // host/drop_log.h
@@ -311,8 +394,9 @@ void GpuWindowPresenter::run() {
             }
             while(std::chrono::steady_clock::now()<at)YieldProcessor();
             last_present_=std::chrono::steady_clock::now();
-            if(!state_->wsi->end_frame())throw std::runtime_error("GPU presenter: presenting failed");
-            logPresent(request.queued_us,done);
+            if(!(prepared?state_->wsi->flip():state_->wsi->end_frame()))throw std::runtime_error("GPU presenter: presenting failed");
+            logPresent(request.queued_us,done,request.kind,last_present_);
+            dump_->presented(*device_,request.kind,last_present_);
             std::lock_guard guard(lock_);last_shown_=std::move(request);
         }
         catch(...) {std::lock_guard guard(lock_);if(!failure_)failure_=std::current_exception();}
@@ -320,16 +404,14 @@ void GpuWindowPresenter::run() {
 }
 
 std::chrono::steady_clock::duration GpuWindowPresenter::usualCompletion(std::chrono::steady_clock::duration took) {
-    completion_[completion_next_++%completion_.size()]=std::max(took,std::chrono::steady_clock::duration::zero());
-    completion_count_=std::min(completion_count_+1,completion_.size());
-    auto recent=completion_;std::sort(recent.begin(),recent.begin()+completion_count_);
-    return recent[std::min(completion_count_-1,completion_count_*99/100)]+std::chrono::microseconds(500);
+    return completion_.note(std::max(took,std::chrono::steady_clock::duration::zero()));
 }
 
-void GpuWindowPresenter::logPresent(long long queued_us,std::chrono::steady_clock::time_point done) {
+void GpuWindowPresenter::logPresent(long long queued_us,std::chrono::steady_clock::time_point done,char kind,std::chrono::steady_clock::time_point flipped) {
     static std::ofstream log=[] {const char* p=std::getenv("BT2_LATENCY_LOG");return p?std::ofstream(std::string(p)+".presents"):std::ofstream();}();
     if(!log.is_open())return;
     const auto now_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    log<<"picture,"<<now_us<<','<<kind<<','<<std::chrono::duration_cast<std::chrono::microseconds>(flipped.time_since_epoch()).count()<<'\n';
     std::uint64_t last=0,shown=0;std::int64_t shown_qpc=0;
     if(!state_->wsi->get_dxgi_frame_statistics(last,shown,shown_qpc))return;
     log<<"present,"<<last<<','<<queued_us<<','<<now_us<<','<<std::chrono::duration_cast<std::chrono::microseconds>(done.time_since_epoch()).count()<<'\n';
@@ -365,6 +447,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         s.wsi->set_backbuffer_format(Vulkan::BackbufferFormat::UNORM); // The picture's values as they are.
         s.wsi->set_extra_usage_flags(VK_IMAGE_USAGE_TRANSFER_DST_BIT);   // Pictures are copied in.
         s.wsi->set_end_frame_context_by_caller(true); // Ended in around_frame, presented after it (run).
+        s.wsi->set_flip_by_caller(prepareEarly()); // Through DXGI: prepared at once, flipped at its time (run).
         if(!s.wsi->init_from_existing_context(context_) || !s.wsi->init_device(device_) || !s.wsi->init_surface_swapchain())
             throw std::runtime_error("GPU presenter: no swapchain for the window");
         // On Windows the picture goes out through a DXGI flip-model swapchain (granite_dxgi_copy_target.patch),
@@ -395,6 +478,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     auto& target=device.get_swapchain_view().get_image();
     const int width=int(target.get_width()),height=int(target.get_height());
     auto cmd=device.request_command_buffer();
+    if(!frame && source)dump_->capture(device,*cmd,*source);
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkClearValue black{};
