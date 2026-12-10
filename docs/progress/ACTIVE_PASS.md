@@ -23,8 +23,8 @@ user saw it smoother. `BT2_PRESENT_WAIT=1` keeps the old way; `BT2_REFRESH_SLOTS
 refresh) stays an experiment that did not pay. The fullscreen window is now on top of the taskbar while in front.
 Details: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz display without VRR".
 
-**The gate** was not run for the commits of 2026-12-10 after `d385734` (the user's word); unit tests and Release
-builds passed, and the package's smoke test.
+**The gate** passed on the release's code (2026-12-10 12:25, after the v0.5 release: the battle run on its baseline
+hash, 31 of 31 comparisons); it was skipped for the commits between `d800492` and `7897d5b` at the user's word.
 
 **Next:** the user's play with v0.5; then the implementation plan's order (input lag, the super-attack stutter at
 60 fps, cheaper in-between pictures). A display without variable refresh still rounds 60 pictures a second to 2 or 3

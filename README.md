@@ -30,10 +30,6 @@
 
 ---
 
-<p align="center">
-  <img src="docs/images/fight-ocean.jpg" alt="Goku and Frieza fight over the ocean by Kame House, every enhancement on" width="98%">
-</p>
-
 ## What you get
 
 - **A native PC game.** The game's own code runs as a Windows program. No emulator to set up.
@@ -62,26 +58,13 @@ in the [release notes](https://github.com/oric212/BT2-Recomp/releases/tag/v0.5).
 
 ## Screenshots
 
-Every enhancement on: HD textures (Sal9im's pack), 16x super-sampling, widescreen, the HD outline and light depth of
-field.
+With every enhancement on: HD textures (Sal9im's pack), 16x super-sampling, widescreen and the HD outline.
 
 <p align="center">
+  <img src="docs/images/fight-ocean.jpg" alt="Goku and Frieza fight over the ocean by Kame House" width="49%">
   <img src="docs/images/galaxy-dynamite.jpg" alt="Ginyu's Galaxy Dynamite in the Rocky Area" width="49%">
-  <img src="docs/images/kaioken.jpg" alt="Goku powers up with the Kaio-ken over the ocean" width="49%"><br>
-  <img src="docs/images/ginyu-recoome.jpg" alt="Recoome and Ginyu trade blows in the Rocky Area" width="49%">
-  <img src="docs/images/fight-counter.jpg" alt="Goku and Super Saiyan Goku trade blows by a tree" width="49%"><br>
-  <sub>Super attacks, power-ups and close combat.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/ps2-and-pc.jpg" alt="The same moment with the PS2's picture (left) and every enhancement (right)" width="98%"><br>
-  <sub>The same moment: the PS2's own picture (left) and the PC port with every enhancement (right).</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/main-menu.jpg" alt="The game's main menu in widescreen with HD textures" width="49%">
-  <img src="docs/images/launcher.jpg" alt="The launcher: Play, Online battle, Settings" width="49%"><br>
-  <sub>The game's main menu, and the launcher.</sub>
+  <img src="docs/images/ps2-and-pc.jpg" alt="Goku punches Frieza on Namek: the PS2's picture (left) and every enhancement (right)" width="98%"><br>
+  <sub>The same moment on the PS2 (left) and in the PC port (right).</sub>
 </p>
 
 ## Requirements
