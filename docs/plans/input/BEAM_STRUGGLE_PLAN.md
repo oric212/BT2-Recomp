@@ -28,8 +28,8 @@ seen by the user in play.
 
 - `ee/struggle_buttons.*` wraps 0x217E58 (installed only when its code hashes as expected): the generated function
   runs as always; for a fighter a controller plays, its result is raised to what new presses of Square give.
-  A press is worth 2.4 radians of stick turn (about 0.38 of a turn: steady mashing at 7 a second matches turning a
-  stick about 2.7 times a second), paid out at most 1.5 radians a frame (the original's largest result). CPU fighters
+  A press is worth 4.0 radians of stick turn since 2026-12-10 (2.4 before; below, "Repeated presses checked"),
+  paid out at most 1.5 radians a frame (the original's largest result). CPU fighters
   and the sticks are unchanged. Tests: `struggle_buttons_tests.cpp`.
 - The prompt: the port's own art (one face button, Square, or X with the Xbox button art, pressed and released in
   turn), drawn by `tools/graphics/textures/make_struggle_button_art.py` into `assets/struggle-buttons/`, copied next
@@ -81,7 +81,16 @@ the scripted struggle (both sides played, or side 1 to the CPU at levels 2 and 4
 4 up (8.6 a second) or 2 and 2 (15 a second, the fastest the press latch hands on, `host/press_latch.h`): the game
 reads the pad every 2 fields through the struggle (163 and 155 measures), and every press was counted (47 of 47,
 77 of 77), pushing 112.8 and 186.3 radians; the same with 60 fps, Low input lag and 16x. No fault found in what the
-game is given. Waiting for the user's description and a record of a struggle (F8 right after it).
+game is given.
+
+**The user: the push is too weak; "make it beatable, not too easy".** The CPU's own push, measured with the log
+(`cpu` lines), was the same at levels 1, 3, 5 and 7: 22.5 radians over the 5.2 s struggle, 4.3 a second (0.7 stick
+turns), pushing in 107 of 158 frames; the level does not change it here, and the struggle's other factors (each side's
+modifiers in the user's fights) are not reproduced by the even scripted fight. A press is now worth 4.0 radians (was
+2.4; 0.64 of a turn), still paid at most 1.5 a frame, the stick's largest: 6 presses a second match spinning a stick
+3.8 times a second, and above about 11 a second presses add nothing. The scripted struggle against the CPU (level 2):
+4 presses a second 88.0 radians against 18.7, 6 a second 129.5 against 17.0, 8.6 a second 177.5 against 15.5.
+Left: the user's play against their opponents.
 
 ## Left
 

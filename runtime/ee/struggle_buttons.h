@@ -10,9 +10,10 @@
 class EeRuntime;
 
 namespace struggle_buttons {
-// What one new press of Square is worth, in radians of stick turn (about 0.38 of a turn: steady
-// mashing at 7 presses a second matches turning a stick about 2.7 times a second).
-constexpr float press_turn=2.4f;
+// What one new press of Square is worth, in radians of stick turn (about 0.64 of a turn: steady mashing at 6 presses
+// a second matches spinning a stick about 3.8 times a second; a press was 2.4 until 2026-12-10, too weak in the
+// user's fights, whom the user asked to be beatable but not too easy).
+constexpr float press_turn=4.0f;
 // The most a frame gives, as the original's largest result (just under a quarter turn).
 constexpr float frame_turn=1.5f;
 

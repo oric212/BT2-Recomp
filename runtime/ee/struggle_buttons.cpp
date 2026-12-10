@@ -35,16 +35,20 @@ void measure(std::uint8_t* rdram,R5900Context* ctx,PS2Runtime* base) {
     const auto ram=rt.memory();
     const std::uint32_t side=word(ram,fighter+fighter_side),system=word(ram,system_pointer)&0x1FFFFFF;
     const std::uint64_t cpu_flag=std::uint64_t(system)+side_records+side_record_size*side+side_cpu;
-    if(side>1 || !system || cpu_flag>=ram.size() || ram[cpu_flag])return; // The CPU's fighter: as the game measured it.
-    auto& owed=owed_by_fighter[fighter];
-    if(rt.gs_display_flips>owed.flip+2)owed.turn=0; // A new struggle starts without presses owed.
-    owed.flip=rt.gs_display_flips;
-    const float sticks=ctx->f[0];
-    const std::uint32_t held=word(ram,fighter+fighter_held),previous=word(ram,fighter+fighter_previous);
-    ctx->f[0]=struggle_buttons::push(held,previous,sticks,owed.turn);
     static const bool log=std::getenv("BT2_STRUGGLE_LOG")!=nullptr;
-    if(log)std::fprintf(stderr,"struggle field %llu flip %u side %u held %d previous %d owed %.2f push %.2f\n",
-                        (unsigned long long)rt.vblank_deliveries,rt.gs_display_flips,side,int(!!(held&square)),int(!!(previous&square)),owed.turn,ctx->f[0]);
+    const std::uint32_t held=word(ram,fighter+fighter_held),previous=word(ram,fighter+fighter_previous);
+    const bool player=side<=1 && system && cpu_flag<ram.size() && !ram[cpu_flag]; // Else the CPU's: as the game measured it.
+    float owed_left=0;
+    if(player) {
+        auto& owed=owed_by_fighter[fighter];
+        if(rt.gs_display_flips>owed.flip+2)owed.turn=0; // A new struggle starts without presses owed.
+        owed.flip=rt.gs_display_flips;
+        ctx->f[0]=struggle_buttons::push(held,previous,ctx->f[0],owed.turn);
+        owed_left=owed.turn;
+    }
+    if(log)std::fprintf(stderr,"struggle field %llu flip %u side %u %s held %d previous %d owed %.2f push %.2f\n",
+                        (unsigned long long)rt.vblank_deliveries,rt.gs_display_flips,side,player?"player":"cpu",
+                        int(!!(held&square)),int(!!(previous&square)),owed_left,ctx->f[0]);
 }
 }
 

@@ -1,4 +1,5 @@
 #include "ee/struggle_buttons.h"
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
@@ -14,7 +15,9 @@ int main() {
         float owed=0;
         check(push(0,0,0.3f,owed)==0.3f && owed==0,"without presses the sticks' turn as measured");
         check(push(square,0,0,owed)==frame_turn && owed==press_turn-frame_turn,"a press pays at most a frame's turn");
-        check(push(square,square,0,owed)==press_turn-frame_turn && owed==0,"holding pays the rest, nothing more");
+        float rest=0;
+        for(int frame=0;frame<8 && owed>0;++frame) {const float paid=push(square,square,0,owed);check(paid<=frame_turn,"at most a frame's turn");rest+=paid;}
+        check(std::abs(rest-(press_turn-frame_turn))<1e-5f && owed==0,"holding pays the rest over the next frames, nothing more");
         check(push(square,square,0,owed)==0,"a held button is not a new press");
         check(push(cross,0,0,owed)==0 && owed==0,"Cross does not push");
         owed=0;
