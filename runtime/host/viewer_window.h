@@ -298,7 +298,11 @@ private:
         case WM_GETMINMAXINFO: { // A window may be larger than the screen (a size chosen as a multiple).
             auto* limits=reinterpret_cast<MINMAXINFO*>(l);limits->ptMaxTrackSize.x=limits->ptMaxTrackSize.y=32000;return 0;
         }
-        case WM_CLOSE: if(self)self->closed_=true;DestroyWindow(hwnd);return 0;
+        // Closing (Alt+F4, the close box) only marks the window closed: the GPU presenter's swapchain and the picture it may
+        // be presenting belong to it, and the renderer's GS thread waits while a picture is presented, so destroying it
+        // here left a present that never finished and the run's end waiting for it until the stall watchdog ended the
+        // run as stalled. The window goes when its owner ends (~ViewerWindow), after the presenter.
+        case WM_CLOSE: if(self)self->closed_=true;else DestroyWindow(hwnd);return 0;
         case WM_DESTROY: if(self)self->hwnd_=nullptr;return 0;
         default: return DefWindowProcA(hwnd,message,w,l);
         }

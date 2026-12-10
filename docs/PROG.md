@@ -69,6 +69,10 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-10: sharper clouds, afterimages and glows; Alt+F4 closes cleanly.** One of the port's own graphics
+  passes drew the sky's clouds, a dashing fighter's speed lines and afterimages, and the glows at the game's own
+  resolution even at 16x; they now have full detail (about 0.3 ms more graphics work a frame). Closing the game with
+  Alt+F4 during a fight waited until a freeze check ended it and showed a crash message; it now closes at once.
 - **2026-12-10: release v0.5.** Everything below since v0.3, in one download.
 - **2026-12-10: pictures no longer wait for the screen's refresh.** On a 144 Hz screen Windows composed the game's
   fullscreen picture in most runs, and a quarter of the pictures were never shown. Each picture now goes to the

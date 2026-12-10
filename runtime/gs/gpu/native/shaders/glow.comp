@@ -2,8 +2,8 @@
 // Native pass "glow" (runtime/gs/gpu/native/glow.cpp): a run of textured triangles blended into a PSMCT32 frame
 // ((Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128 + Cd), depth-tested without depth writes, drawn per game pixel
 // with super-sampling. The triangles are taken in order; per sample: coverage on the renderer's sample grid with the
-// GS's top-left rule, the depth test against the depth buffer's samples, the blend; the colour is shaded once per
-// pixel and triangle, where the renderer takes its texture. GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane
+// GS's top-left rule, the depth test against the depth buffer's samples, the colour (texture and vertex colour at
+// the sample, as the renderer interpolates them), the blend. GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the super-sample reference one plane
 // on, sample s at plane s + 2; a pixel keeps samples only where they differ and is resolved as the renderer does.
 layout(local_size_x = 8, local_size_y = 8) in;
 // Samples per pixel, 4 or 16, a constant: the loops over samples unroll and the samples stay in registers.
@@ -211,43 +211,24 @@ void main()
 			if (covered == 0u)
 				continue;
 		}
-		// Where the renderer takes the texture: at the pixel (its first sample), or, for coordinates per sample (a
-		// replacement on 2D art), at the centre of the covered samples.
-		vec2 centre = vec2(0.0);
-		if ((triangles[n].info.x & FLAG_PER_SAMPLE) != 0u)
-		{
-			for (uint s = 0u; s < SAMPLES; s++)
-				if ((covered & (1u << s)) != 0u)
-					centre += vec2(sample_offset(s, side));
-			centre /= float(bitCount(covered));
-		}
-
 		// Vertex weights at a point o (1/16 pixels from the first sample), linear in o: edge v1-v2 weighs v0, and so on
 		// (over a parallelogram too, whose attributes are one plane).
 		float inv_area = 1.0 / area;
 		vec3 w0 = vec3(edge(v1, v2, base), edge(v2, v0, base), edge(v0, v1, base)) * inv_area;
 		vec3 wx = vec3(v1.y - v2.y, v2.y - v0.y, v0.y - v1.y) * inv_area, wy = vec3(v2.x - v1.x, v0.x - v2.x, v1.x - v0.x) * inv_area;
-		vec3 w = w0 + wx * centre.x + wy * centre.y;
 
 		uint flags = triangles[n].info.x;
 		uint slot_index = triangles[n].info.w;
-		vec4 vertex = (flags & FLAG_GOURAUD) != 0u ?
-		              floor(channels(colours.x) * w.x + channels(colours.y) * w.y + channels(colours.z) * w.z + 0.5) :
-		              channels(colours.x);
-		float sv = dot(ss, w), tv = dot(ts, w), qv = dot(qs, w);
 		Slot slot = pass.slots[slot_index];
-		vec2 texels = (flags & FLAG_PERSPECTIVE) != 0u ? vec2(sv, tv) / qv * slot.size.xy : vec2(sv, tv);
-		vec2 clamped = clamp(texels, slot.region.xy + 0.5, slot.region.zw + 0.5);
-		texels = mix(texels, clamped, notEqual(slot.size.zw, vec2(0.0)));
-		vec4 texel = floor(sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0 + 0.5);
-		// MODULATE.
-		vec4 source = min(floor(texel * vertex / 128.0), vec4(255.0));
-		if ((flags & FLAG_TCC) == 0u)
-			source.a = vertex.a;
-		float factor = (flags & FLAG_FIX) != 0u ? float(triangles[n].info.y) : source.a;
 		bool minus_destination = (flags & FLAG_MINUS_DESTINATION) != 0u;
-		vec3 term = floor(source.rgb * factor / 128.0);
 		uint mask = triangles[n].info.z;
+		// The colour is shaded at each covered sample, as the renderer interpolates these triangles' attributes per
+		// sample: shaded once per pixel, everything the pass draws (clouds, a dashing fighter's afterimages, glows) came
+		// out in game-pixel blocks at 16x. Coordinates per sample of a replacement (2D art) are centred as the renderer
+		// centres them: their samples' average at the pixel. (The renderer shades once per pixel what it takes for flat
+		// 2D art, equal depths without perspective, unless its depth lies among the render pass's 3D; the runs this pass
+		// takes are drawn among the scene's 3D.)
+		vec2 shift = (flags & FLAG_PER_SAMPLE) != 0u ? vec2(float(16u / side) * float(side - 1u) * 0.5) : vec2(0.0);
 		bool z_test = (flags & FLAG_ZTEST) != 0u, z_greater = (flags & FLAG_ZGREATER) != 0u;
 		float z0 = dot(zs, w0), zx = dot(zs, wx), zy = dot(zs, wy);
 
@@ -273,6 +254,22 @@ void main()
 				if (z_greater ? z <= depth[s] : z < depth[s])
 					continue;
 			}
+			vec2 at = vec2(sample_offset(s, side)) - shift;
+			vec3 w = w0 + wx * at.x + wy * at.y;
+			vec4 vertex = (flags & FLAG_GOURAUD) != 0u ?
+			              floor(channels(colours.x) * w.x + channels(colours.y) * w.y + channels(colours.z) * w.z + 0.5) :
+			              channels(colours.x);
+			float sv = dot(ss, w), tv = dot(ts, w), qv = dot(qs, w);
+			vec2 texels = (flags & FLAG_PERSPECTIVE) != 0u ? vec2(sv, tv) / qv * slot.size.xy : vec2(sv, tv);
+			vec2 clamped = clamp(texels, slot.region.xy + 0.5, slot.region.zw + 0.5);
+			texels = mix(texels, clamped, notEqual(slot.size.zw, vec2(0.0)));
+			vec4 texel = floor(sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0 + 0.5);
+			// MODULATE.
+			vec4 source = min(floor(texel * vertex / 128.0), vec4(255.0));
+			if ((flags & FLAG_TCC) == 0u)
+				source.a = vertex.a;
+			float factor = (flags & FLAG_FIX) != 0u ? float(triangles[n].info.y) : source.a;
+			vec3 term = floor(source.rgb * factor / 128.0);
 			vec3 dest = channels(colour[s]).rgb;
 			// (Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128 + Cd.
 			vec3 sum = (minus_destination ? floor((source.rgb - dest) * factor / 128.0) : term) + dest;

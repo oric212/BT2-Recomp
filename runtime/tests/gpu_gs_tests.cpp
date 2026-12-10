@@ -228,7 +228,10 @@ void nativeInkEdges(GpuGsBackend& gpu) {
 // test draw as the renderer draws them, within one step of the texture filter; at 1x the renderer draws them. An 8 x 8
 // texture (a ramp) is uploaded at block 0x100, the frame (page 0, 64 x 32) and the depth buffer (page 2) are filled,
 // then a quad added to the frame and 300 layers of it alpha-blended (about a screen of area, so the pass takes them)
-// cover x 8..40, y 4..28, half of it behind the depth buffer's value.
+// cover x 8..40, y 4..28, half of it behind the depth buffer's value. The quad's depth rises from 200 to 240 across it,
+// as a 3D surface's does: the renderer then shades it per sample, as the pass does (a flat quad alone in a render pass,
+// equal depths and no perspective, the renderer takes as 2D art and shades once per pixel; the glow's runs sit among
+// the scene's 3D, where it shades them per sample).
 void nativeGlow(GpuGsBackend& gpu) {
     auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Native glow: ")+what);};
     const auto passes=[](const char* value) {
@@ -253,20 +256,20 @@ void nativeGlow(GpuGsBackend& gpu) {
     const auto uv=[](unsigned u,unsigned v){return std::uint64_t(u*16)|(std::uint64_t(v*16)<<16);};
     const std::uint64_t zbuf=2|(1ull<<24); // Page 2, PSMZ24.
     std::vector<std::pair<std::uint64_t,std::uint64_t>> writes={{0x1A,1},{0x18,0},{0x40,0x001F0000003F0000ULL},{0x4C,0x0000000000010000ULL},
-        // The frame a dark grey; the depth buffer 100 on the left half, 300 on the right (the quad's 200 passes on the left).
+        // The frame a dark grey; the depth buffer 100 on the left half, 300 on the right (the quad's 200 to 240 passes on the left).
         {0x4E,zbuf},{0x47,(1u<<16)|(1u<<17)},{0x00,6},{0x01,0x80202020},{0x05,xyz(0,0,100)},{0x05,xyz(32,32,100)},
         {0x05,xyz(32,0,300)},{0x05,xyz(64,32,300)},
         // The quad: textured (FST), bilinear, MODULATE, (Cs - 0) x As / 128 + Cd with COLCLAMP, depth greater or equal.
         {0x4E,zbuf|(1ull<<32)},{0x47,(1u<<16)|(2u<<17)},{0x46,1},{0x42,0x48},
         {0x06,0x100|(1ull<<14)|(3ull<<26)|(3ull<<30)|(1ull<<34)},{0x14,0x60},
         {0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x01,0x80808080},
-        {0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,200)},
-        {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,200)}};
+        {0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,240)},
+        {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,240)}};
     // The layers: (Cs - Cd) x As / 128 + Cd, As = 0x10 (the texture's 0x80 modulated by the colour's 0x10).
     writes.insert(writes.end(),{{0x42,0x44},{0x01,0x10808080}});
     for(int layer=0;layer<300;++layer)
-        writes.insert(writes.end(),{{0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,200)},
-                                    {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,200)}});
+        writes.insert(writes.end(),{{0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x03,uv(0,0)},{0x05,xyz(8,4,200)},{0x03,uv(8,0)},{0x05,xyz(40,4,240)},
+                                    {0x03,uv(0,8)},{0x05,xyz(8,28,200)},{0x03,uv(8,8)},{0x05,xyz(40,28,240)}});
     writes.insert(writes.end(),{{0x00,6},{0x4E,zbuf|(1ull<<32)},{0x47,0x30000},{0x4C,0x0000000000010000ULL|(10ull)},{0x01,0},{0x05,xyz(0,0,0)},{0x05,xyz(1,1,0)}});
     const auto draw=packet(writes);
     for(auto* r:{&emulated,&native,&single}) {r->transfer(upload);r->transfer(draw);}

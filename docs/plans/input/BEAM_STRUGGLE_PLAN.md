@@ -73,6 +73,16 @@ evidence from the original (the user's play or PCSX2). With the fighters close, 
 a one-player one; holding L2 charges ki, and holding it on spends a blast stock on the aura. Not a port fault as far
 as measured; not compared with PCSX2.
 
+## Repeated presses checked (2026-12-10)
+
+The user: struggles by buttons "do not work well" with repeated presses. `BT2_STRUGGLE_LOG=1` now prints each push
+measure of a fighter a controller plays (field, flip, side, Square now and before, presses owed, push). Measured on
+the scripted struggle (both sides played, or side 1 to the CPU at levels 2 and 4), Square pressed 3 fields down and
+4 up (8.6 a second) or 2 and 2 (15 a second, the fastest the press latch hands on, `host/press_latch.h`): the game
+reads the pad every 2 fields through the struggle (163 and 155 measures), and every press was counted (47 of 47,
+77 of 77), pushing 112.8 and 186.3 radians; the same with 60 fps, Low input lag and 16x. No fault found in what the
+game is given. Waiting for the user's description and a record of a struggle (F8 right after it).
+
 ## Left
 
 - The user's play with the setting: the feel of the press value (2.4 radians), the art.

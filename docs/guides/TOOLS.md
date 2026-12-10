@@ -995,6 +995,8 @@ See the [online battle plan](../plans/online/ONLINE_BATTLE_PLAN.md).
   meet at flip 987. Super attacks need the opponent within range
   ([beam struggle plan](../plans/input/BEAM_STRUGGLE_PLAN.md)). `BT2_STRUGGLE_BUTTONS=1` and
   `BT2_TEXTURE_OVERRIDES=<folder>` are the setting "Beam struggles by buttons" and its button pictures.
+  `BT2_STRUGGLE_LOG=1` prints each push measure of a fighter a controller plays: the field, the flip, the side,
+  Square now and in the previous read, the presses' turn still owed and the push.
 
 ## The player's programs, saves and the release
 

@@ -12,7 +12,13 @@ the glitches players reported. The order of work is in the [implementation plan]
 pictures at 60 fps, full super-sampled detail in fights, the fine outline, every button press counted, natively
 decoded films, the record key (F8), clean stops after a driver reset, and the presenting change below.
 
-**Last done (2026-12-10): pictures no longer wait for the display's refresh.** On the user's 144 Hz screen (4K, HDR,
+**Last done (2026-12-10, later): effects per sample, Alt+F4.** The native glow pass shaded per game pixel; it took the
+sky's clouds, a dash's afterimages and the glows, all now per sample ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
+step 11). Closing the window no longer destroys it under the presenter, so Alt+F4 ends a fight in 0.3 s instead of
+the stall watchdog's crash message. Anisotropic filtering assessed (step 10): no effect in paraLLEl-GS; the HD
+pack's mips are never read (a decision for the user).
+
+**Before (2026-12-10): pictures no longer wait for the display's refresh.** On the user's 144 Hz screen (4K, HDR,
 FreeSync) the game judders at 60 and 30 fps. Measured with PresentMon: presenting with sync interval 1, Windows
 composed the fullscreen picture in most runs and a quarter of the pictures were never shown. A minimal D3D11
 fullscreen program was composed too at that time, so the cause was partly the system (AMD Software's window was open
@@ -35,6 +41,12 @@ Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at nigh
 
 ## Waiting for the user
 
+- **Beam struggles by buttons:** what "does not work well" with repeated presses looks like (presses ignored, a
+  weak push, the beam not moving), and F8 right after such a struggle. Scripted struggles count every press
+  ([beam struggle plan](../plans/input/BEAM_STRUGGLE_PLAN.md), "Repeated presses checked").
+- **The look of the sharper effects:** clouds, a dash's afterimages and speed lines, glows (pictures in
+  `work/frames/sharp2/`); trees still show their textures' own texels. Whether to read the HD pack's mips by distance
+  (image quality plan step 10).
 - **v0.5 in play:** smoothness on their 144 Hz screen at 60 and 30 fps, fullscreen and windowed; whether the
   taskbar stays below the game.
 - **Buttons at 60 fps:** early pictures (69 ms from press to screen instead of 111); mashing in beam struggles and
