@@ -1,6 +1,6 @@
 # Opening movie: Sofdec video and ADX audio
 
-Play the game's Sofdec movies natively. Step 5 of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step). Audio output follows the [native services plan](../iop/NATIVE_SERVICES_PLAN.md) (sound and CRI services).
+Play the game's Sofdec movies natively. Step 5 of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next). Audio output follows the [native services plan](../iop/NATIVE_SERVICES_PLAN.md) (sound and CRI services).
 
 ## Evidence (2026-10-11)
 

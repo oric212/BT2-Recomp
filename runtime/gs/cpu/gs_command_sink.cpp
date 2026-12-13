@@ -21,13 +21,6 @@ void GsCommandSink::transferAll(std::span<const std::span<const std::uint8_t>> g
             if(hideView(group[n],view_copies_[n],image_left)) {view_group_[n]=view_copies_[n];any=true;}
         if(any)group=view_group_;
     }
-    if(hud_frame && hud.scale<1.0f) {
-        hud_copies_.resize(group.size());hud_group_.assign(group.begin(),group.end());
-        bool any=false;auto registers=state.regs;unsigned image_left=state.image_qwords_left;
-        for(std::size_t n=0;n<group.size();++n)
-            if(squeezeHud(group[n],registers,image_left,hud,hud_copies_[n])) {hud_group_[n]=hud_copies_[n];any=true;}
-        if(any)group=hud_group_;
-    }
     // Rollback: the register state and the counters are copied.
     const auto saved_state=state;
     const std::array<unsigned,2> saved_counts{transfers,register_writes};

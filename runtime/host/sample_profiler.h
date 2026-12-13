@@ -18,6 +18,9 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <algorithm>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -33,6 +36,20 @@ public:
         program_begin_=reinterpret_cast<std::uint64_t>(image);program_end_=program_begin_+nt->OptionalHeader.SizeOfImage;
         samples_.reserve(capacity); // Filled without allocating: the sampled thread may hold the heap's lock while it is stopped.
         sampler_=std::thread([this]{run();});
+    }
+    // BT2_SAMPLE_THREAD=<name>:<path>: the calling thread, named `name`, is sampled from now to the end of the run
+    // ("gs": the main renderer's GS thread; "in-between": the 60 fps in-between thread; "in-between-gs": its GS thread).
+    // Several threads: entries separated by ';'.
+    static void sampleThisThreadIfNamed(const std::string& name) {
+        const char* text=std::getenv("BT2_SAMPLE_THREAD");if(!text)return;
+        static std::mutex lock;static std::vector<std::unique_ptr<SampleProfiler>> profilers; // Written when the run ends.
+        std::lock_guard hold(lock);
+        const std::string value=text;
+        for(std::size_t at=0;at<value.size();) {
+            const auto end=std::min(value.find(';',at),value.size());const auto entry=value.substr(at,end-at);at=end+1;
+            const auto colon=entry.find(':');
+            if(colon!=std::string::npos && entry.compare(0,colon,name)==0)profilers.push_back(std::make_unique<SampleProfiler>(entry.substr(colon+1)));
+        }
     }
     SampleProfiler(const SampleProfiler&)=delete;
     SampleProfiler& operator=(const SampleProfiler&)=delete;

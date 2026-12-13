@@ -1,6 +1,6 @@
 # Sound output
 
-Make the game audible. Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step). Revised 2026-10-13 against the [reference architecture](../../reference/REFERENCE_ARCHITECTURE.md) and the two BT3 references' sound code and notes.
+Make the game audible. Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next). Revised 2026-10-13 against the [reference architecture](../../reference/REFERENCE_ARCHITECTURE.md) and the two BT3 references' sound code and notes.
 
 ## What the references say
 

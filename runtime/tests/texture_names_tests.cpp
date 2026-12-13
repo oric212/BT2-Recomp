@@ -323,6 +323,27 @@ int main() {
         palette_painter::paintSprite(memory,regs,prim,a,b,*area);
         const auto mixed=[&](unsigned shift,int s){const int d=int((before>>shift)&0xFF);return std::uint32_t(((s-d)*0x40>>7)+d)<<shift;};
         require(memory[GsCommandSink::ct32Word(24*32,1,5,3)]==(mixed(0,0x32)|mixed(8,0x64)|mixed(16,0xC8)|(before&0xFF000000u)));
+        {   // Untextured fills, as the game clears the palette pages: blended (Cs - Cd) * As + Cd with As 0x80 is the
+            // colour itself; unblended with FBMSK keeps the masked bits; blended with As 0x40 still reads the frame.
+            const palette_painter::Vertex f0{0,0x80000000,0},f1{(64ull<<4)|((32ull<<4)<<16),0x80000000,0};
+            const std::uint64_t fill_prim=0x46; // Sprite, blended, untextured.
+            auto fill_regs=regs;fill_regs[0x4C]=24ull|(1ull<<16);fill_regs[0x42]=0x44; // A=Cs, B=Cd, C=As, D=Cd.
+            const auto fill_area=palette_painter::spriteArea(f0,f1,0,{0,2047,0,2047});
+            palette_painter::paintSprite(memory,fill_regs,fill_prim,f0,f1,*fill_area);
+            bool cleared=true;
+            for(unsigned y=0;y<32;++y)for(unsigned x=0;x<64;++x)cleared=cleared && memory[GsCommandSink::ct32Word(24*32,1,x,y)]==0x80000000u;
+            require(cleared);
+            const palette_painter::Vertex g1{f1.xyz,0x40102030,0};
+            fill_regs[0x4C]|=0xFF000000ull<<32;
+            palette_painter::paintSprite(memory,fill_regs,0x06,f0,g1,*fill_area); // Unblended, alpha masked.
+            require(memory[GsCommandSink::ct32Word(24*32,1,9,7)]==0x80102030u);
+            fill_regs[0x4C]&=0xFFFFFFFFull;
+            palette_painter::paintSprite(memory,fill_regs,fill_prim,f0,g1,*fill_area); // As 0x40: half of 0x102030 over it.
+            require(memory[GsCommandSink::ct32Word(24*32,1,9,7)]==0x40102030u);
+            const palette_painter::Vertex h1{f1.xyz,0x40000000,0};
+            palette_painter::paintSprite(memory,fill_regs,fill_prim,f0,h1,*fill_area);
+            require(memory[GsCommandSink::ct32Word(24*32,1,9,7)]==0x40081018u);
+        }
         // Coverage: a sprite from x 0.5 to 1.5 covers pixel 1 only; one from 0.5 to 0.75 none.
         const palette_painter::Vertex c{8,0,0},d{24|(16ull<<16),0,0},e{12|(16ull<<16),0,0};
         const auto one=palette_painter::spriteArea(c,d,0,{0,2047,0,2047});

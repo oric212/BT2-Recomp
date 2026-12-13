@@ -30,8 +30,7 @@
 class GpuGsMirror {
 public:
     void attach(GsCommandSink& cpu,unsigned super_sampling=1);
-    // A second renderer on `primary`'s device fed by `cpu` (the in-between pictures of 60 fps battles, index 1; the
-    // predicted fight frames, gs/gpu/predicted_frames.h, index 4). Its GS thread has thread index `thread_index`, and
+    // A second renderer on `primary`'s device fed by `cpu` (the in-between pictures of 60 fps battles, index 1). Its GS thread has thread index `thread_index`, and
     // so must the one thread that makes its other calls (GpuGsBackend::registerRenderThread).
     void attachShared(GsCommandSink& cpu,GpuGsMirror& primary,unsigned super_sampling=1,unsigned thread_index=1);
     // The texture names follow the renderer's input (BT2_TEXTURE_NAMES, HD textures). Before the first transfer.

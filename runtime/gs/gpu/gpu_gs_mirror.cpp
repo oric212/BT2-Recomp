@@ -1,5 +1,6 @@
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/pipeline_warmup.h"
+#include "host/sample_profiler.h"
 #include "host/thread_priority.h"
 #include <iostream>
 
@@ -40,7 +41,8 @@ void GpuGsMirror::startThread(GsCommandSink& cpu,unsigned thread_index) {
         if(transfer && named_.texture_names)named_.transfer(data);else gpu_.transfer(data);
     },[thread_index]{
         GpuGsBackend::registerRenderThread(thread_index);
-        if(thread_index==1)giveWayToTheGame(); // The in-between pictures' renderer: optional work (a predicted frame is not).
+        if(thread_index==1)giveWayToTheGame(); // The in-between pictures' renderer: optional work.
+        SampleProfiler::sampleThisThreadIfNamed(thread_index==1?"in-between-gs":"gs");
     });
     cpu.on_accepted=[this](std::span<const std::uint8_t> data){thread_->push(data,false);};
     cpu.on_accepted_transfer=[this](std::span<const std::uint8_t> data){thread_->push(data,true);};

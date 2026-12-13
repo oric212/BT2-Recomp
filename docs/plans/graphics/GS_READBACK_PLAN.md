@@ -1,6 +1,6 @@
 # GS readback (local→host transfers)
 
-The game reads a rectangle of GS memory back into EE memory. Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step); the pixels come from the GS backends ([GPU rendering plan](GPU_RENDERING_PLAN.md)).
+The game reads a rectangle of GS memory back into EE memory. Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next); the pixels come from the GS backends ([GPU rendering plan](GPU_RENDERING_PLAN.md)).
 
 ## Evidence (2026-10-13)
 

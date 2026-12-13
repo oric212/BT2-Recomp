@@ -398,7 +398,7 @@ of what "slow at times" was.
    waiting. What has to be settled first: whether the second renderer can skip a frame (it starts each picture from
    the main renderer's kept GS state, `keepState` slots, so it may need only that frame's state, not its replay), or
    needs a cheaper replay of the skipped frame's GS input. Check: the user's kind of run with 0 waits over 2 ms, the
-   pictures the same as before outside the heavy stretches (`BT2_PREDICTED_CHECK`-style comparison of the shown
+   pictures the same as before outside the heavy stretches (`BT2_EARLY_CHECK`-style comparison of the shown
    pictures).
 3. **Skip ahead of time.** Rest the in-between pictures from the first over-budget picture, not the third wait (the
    last picture's draw time, and the frame's size in GS words as the early sign), so a heavy stretch costs no late

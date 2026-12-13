@@ -39,11 +39,10 @@ int main() {
     tag(ram,0x600,6,1,0);check(walkDmaSourceChain(ram,0x600,"TEST").next_tadr==0x620,"RET without a caller ends");
     check(throws([&]{walkDmaSourceChain(ram,0x108,"TEST");}),"unaligned TADR rejected");
     tag(ram,0x300,3,4,0xFF0);check(throws([&]{walkDmaSourceChain(ram,0x300,"TEST");}),"data outside RAM rejected");
-    // A list read before it is finished: the tag at end_at is END without data and with zero upper words.
-    tag(ram,0x100,1,2,0);tag(ram,0x130,2,0,0x400);tag(ram,0x400,1,1,0);std::memset(ram.data()+0x408,0xAB,8);
-    const auto early=walkDmaSourceChain(ram,0x100,"TEST",0x400);
-    check(early.segments.size()==3 && early.segments[2].tag==0x400 && early.segments[2].data.empty() && early.next_tadr==0x410,"end_at ends there");
-    check(std::memcmp(early.segments[2].tag_words,"\0\0\0\0\0\0\0\0",8)==0,"end_at's upper words are NOPs");
+    // A chain ending in END: its tag without data, its upper words as written.
+    tag(ram,0x100,1,2,0);tag(ram,0x130,2,0,0x400);tag(ram,0x400,7,0,0);std::memset(ram.data()+0x408,0,8);
+    const auto early=walkDmaSourceChain(ram,0x100,"TEST");
+    check(early.segments.size()==3 && early.segments[2].tag==0x400 && early.segments[2].data.empty() && early.next_tadr==0x410,"END ends there");
     // The words sent: each tag's upper words, then its data.
     std::vector<std::uint32_t> words;std::vector<std::pair<std::size_t,std::uint32_t>> tags;
     chainWords(early,words,&tags);

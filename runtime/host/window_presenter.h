@@ -15,8 +15,8 @@ public:
     // one pixel for one at `status_at`'s corner.
     virtual void show(void* window,const DisplayFrame* frame,Rect at,unsigned client_width,unsigned client_height,bool smooth,
                       const DisplayFrame& status,Rect status_at)=0;
-    // The window and its layout as `show` takes them, for pictures handed over from another thread (a predicted fight
-    // frame, gs/gpu/predicted_frames.h), without a picture.
+    // The window and its layout as `show` takes them, for pictures handed over from another thread (an early
+    // picture, scanned out on the GS thread), without a picture.
     virtual void layout(void* /*window*/,Rect /*at*/,unsigned /*client_width*/,unsigned /*client_height*/,bool /*smooth*/,
                         const DisplayFrame& /*status*/,Rect /*status_at*/) {}
     // The next picture shown is presented no earlier than `at` (a picture scheduled a field ahead, while the

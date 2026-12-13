@@ -69,7 +69,7 @@ public:
         if(covered_)showOnGpu(&cover_,cover_.width,cover_.height);else showOnGpu(nullptr,width,height);
         pump();
     }
-    // A picture of the renderer presented from another thread (a predicted fight frame, gs/gpu/predicted_frames.h): the
+    // A picture of the renderer presented from another thread (an early picture, scanned out on the GS thread): the
     // window's title, its layout and status line for that picture, and its messages, as presentRenderer does for its own.
     void presentedElsewhere(unsigned width,unsigned height,unsigned flip) {
         if(closed_)return;

@@ -1,6 +1,6 @@
 # Native IPU
 
-Decode the opening movie's MPEG video with a native implementation of the IPU's commands, driven unchanged by the game's own Sofdec library. Part of the [Sofdec plan](SOFDEC_PLAN.md) and the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step).
+Decode the opening movie's MPEG video with a native implementation of the IPU's commands, driven unchanged by the game's own Sofdec library. Part of the [Sofdec plan](SOFDEC_PLAN.md) and the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next).
 
 ## Evidence (2026-10-12)
 

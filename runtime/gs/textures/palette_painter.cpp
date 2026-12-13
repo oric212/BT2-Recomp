@@ -1,6 +1,7 @@
 #include "gs/textures/palette_painter.h"
 #include "gs/cpu/gs_command_sink.h"
 #include <algorithm>
+#include <vector>
 
 namespace palette_painter {
 namespace {
@@ -108,18 +109,43 @@ void paintSprite(std::span<std::uint32_t> memory,const std::array<std::uint64_t,
     const int ofx=int(offset&0xFFFF),ofy=int((offset>>32)&0xFFFF);
     const int ax=int(a.xyz&0xFFFF)-ofx,ay=int((a.xyz>>16)&0xFFFF)-ofy,bx=int(b.xyz&0xFFFF)-ofx,by=int((b.xyz>>16)&0xFFFF)-ofy;
     const int au=int(field(a.uv,0,14)),av=int(field(a.uv,16,14)),bu=int(field(b.uv,0,14)),bv=int(field(b.uv,16,14));
+    // A PSMCT32 word address is a part from x plus a part from y (their bits interleave without overlapping, then the
+    // page's), so each is found once per column and once per row: the texel's from its wrapped coordinate.
+    static thread_local std::vector<std::size_t> frame_x,frame_y,texel_x,texel_y;
+    frame_x.clear();texel_x.clear();frame_y.clear();texel_y.clear();
+    for(int x=pixels.x0;x<=pixels.x1;++x) {
+        frame_x.push_back(GsCommandSink::ct32Word(fbp*32,fbw,unsigned(x),0));
+        if(textured)texel_x.push_back(GsCommandSink::ct32Word(tbp,tbw,unsigned(wrap(coordinate(x,ax,bx,au,bu)>>4,field(clamp,0,2),tw,field(clamp,4,10),field(clamp,14,10))),0));
+    }
     for(int y=pixels.y0;y<=pixels.y1;++y) {
-        const int tv=textured?wrap(coordinate(y,ay,by,av,bv)>>4,field(clamp,2,2),th,field(clamp,24,10),field(clamp,34,10)):0;
+        frame_y.push_back(GsCommandSink::ct32Word(0,fbw,0,unsigned(y)));
+        if(textured)texel_y.push_back(GsCommandSink::ct32Word(0,tbw,0,unsigned(wrap(coordinate(y,ay,by,av,bv)>>4,field(clamp,2,2),th,field(clamp,24,10),field(clamp,34,10)))));
+    }
+    // One colour for the whole sprite: untextured, and not blended, or blended so that the result is the source colour
+    // ((Cs - Cd) * 128 >> 7 + Cd). Most painted pixels are such fills (measured 2026-12-14, a CPU fight: 256 x 256 and
+    // 32 x 256 sprites clearing the palette pages, 95% of the pixels), so they skip the per-pixel blend.
+    const int c_value=sel_c==0?af:sel_c==2?fix:-1;
+    if(!textured && (!blended || (pabe && !(af&0x80)) || (sel_a==0 && sel_b==1 && sel_d==1 && c_value==128))) {
+        const std::uint32_t written=std::uint32_t(cf[0])|(std::uint32_t(cf[1])<<8)|(std::uint32_t(cf[2])<<16)|(std::uint32_t(af|(fba?0x80:0))<<24);
+        for(const std::size_t row:frame_y)
+            for(const std::size_t column:frame_x) {
+                std::uint32_t& word=memory[(column+row)%memory_words];
+                word=(word&fbmsk)|(written&~fbmsk);
+            }
+        return;
+    }
+    for(int y=pixels.y0;y<=pixels.y1;++y) {
+        const std::size_t row=frame_y[std::size_t(y-pixels.y0)],texel_row=textured?texel_y[std::size_t(y-pixels.y0)]:0;
         for(int x=pixels.x0;x<=pixels.x1;++x) {
+            const std::size_t column=std::size_t(x-pixels.x0);
             int cs[3]{cf[0],cf[1],cf[2]},as=af;
             if(textured) {
-                const int tu=wrap(coordinate(x,ax,bx,au,bu)>>4,field(clamp,0,2),tw,field(clamp,4,10),field(clamp,14,10));
-                const std::uint32_t t=memory[GsCommandSink::ct32Word(tbp,tbw,unsigned(tu),unsigned(tv))%memory_words];
+                const std::uint32_t t=memory[(texel_x[column]+texel_row)%memory_words];
                 const int ct[3]{int(t&0xFF),int((t>>8)&0xFF),int((t>>16)&0xFF)},at=int(t>>24);
                 for(int c=0;c<3;++c)cs[c]=tfx==1?ct[c]:std::min(255,((ct[c]*cf[c])>>7)+(tfx>=2?af:0));
                 if(tcc)as=tfx==0?std::min(255,(at*af)>>7):tfx==2?std::min(255,at+af):at;
             }
-            std::uint32_t& word=memory[GsCommandSink::ct32Word(fbp*32,fbw,unsigned(x),unsigned(y))%memory_words];
+            std::uint32_t& word=memory[(frame_x[column]+row)%memory_words];
             const std::uint32_t old=word;
             int out[3]{cs[0],cs[1],cs[2]};
             if(blended && !(pabe && !(as&0x80))) {

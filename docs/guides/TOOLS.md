@@ -521,7 +521,7 @@ Each of these is also a player setting in the launcher.
   (`runtime/ee/game_patches.cpp`). There is one so far, `widescreen`. Each patched word's
   original is checked first. An instruction a patch changes must be listed in `config/game_patches.json`, so that
   `prepare_runtime.py` makes the generated code read it from memory; then run `prepare_runtime.py` and build.
-  With `widescreen` the fight HUD is squeezed to 4:3 (`runtime/gs/cpu/hud_squeeze.h`); `BT2_HUD_STRETCHED=1` leaves it
+  With `widescreen` each fight HUD piece is placed at 4:3 where the game computes it (`runtime/ee/hud_widescreen.h`); `BT2_HUD_STRETCHED=1` leaves it
   stretched with the picture (the setting "Fight HUD at 4:3" off).
 - **Window.** The window shows each picture through a swapchain (`gs/gpu/gpu_window_presenter.cpp`);
   `BT2_VIEWER_GDI=1` reads each picture back and draws it with GDI instead. The window enlarges a picture by less
@@ -767,6 +767,9 @@ Cache).
 
 ### Input lag and showing pictures
 
+- **`BT2_FLIGHT_RECORD=<absolute folder>`** writes the flight recorder (its last 1,200 fields, above) into
+  the folder at the run's end and prints `Flight record: <path>`; for a stretch that went wrong in a
+  tool run, as F8 does in play.
 - **`BT2_LATENCY_LOG=<file>`** (with the window) writes each shown flip's time and when it was handed over. The
   presenter adds `<file>.presents` with each present and the refresh Windows reported for it, and a line
   `picture,<flip returned>,<kind>,<flip called>` per picture (kinds: `F` handed over by the game's or GS thread, `B`
@@ -797,12 +800,14 @@ Cache).
 - **`BT2_SIXTY_FPS_EARLY=0`** turns off the early pictures of 60 fps fights with Low input lag (on otherwise:
   `InBetweenFrames::finishEarly`, responsiveness plan step 7). The run ends with their count ("early (at their list's
   field's end)").
-- **`BT2_PREDICTED_FRAMES=1`** (with Low input lag, without 60 fps) draws each fight frame's picture from its list a
-  game frame before the game sends it, on a second renderer, and checks it when the list is sent
-  (`gs/gpu/predicted_frames.h`, `host/list_prediction.h`, responsiveness plan step 7). The end of the run prints how
-  many were predicted, sent as predicted, shown and drawn too late. **`BT2_PREDICTED_CHECK=<absolute folder>`** also
-  reads each predicted picture back and compares it with the main renderer's picture at its flip, writing the first
-  differing pairs to the folder.
+- **Early fight frames** (with Low input lag, on by default; `BT2_EARLY_FRAMES=0` turns them off at 30 fps): at the
+  end of the field a fight frame's list was sent in, the main renderer's picture of the flip after next goes out, a
+  game frame sooner (`host/list_prediction.h`, responsiveness plan step 7). **`BT2_EARLY_CHECK=<absolute folder>`**
+  reads each early picture back instead of showing it and compares it with the picture at its flip ("Early fight
+  frames check" at the end), writing the first differing pairs to the folder.
+- **`BT2_SAMPLE_THREAD=<name>:<path>[;...]`** samples a worker thread as `BT2_SAMPLE_PROFILE` samples the game's:
+  `gs` (the main renderer's GS thread), `in-between` (the 60 fps in-between thread), `in-between-gs` (its GS thread);
+  written at the end of the run, read with `tools/perf/profile_report.py`.
 - **`BT2_PICTURE_AT_DEADLINE=1`** shows every picture at its field's deadline instead of ahead of it
   (`FramePacer::waitToShow`).
 - **`BT2_VARIABLE_REFRESH=1`** (the setting "Variable refresh rate") shows each picture at once, with tearing allowed,

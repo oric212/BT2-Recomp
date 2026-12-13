@@ -1,7 +1,6 @@
 #ifdef BT2_GPU_GS
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/in_between_frames.h"
-#include "gs/gpu/predicted_frames.h"
 #endif
 #ifdef _WIN32
 #include "host/viewer_window.h"
@@ -34,6 +33,7 @@
 #include "ee/game_patches.h"
 #include "ee/guest_image.h"
 #include "ee/struggle_buttons.h"
+#include "ee/hud_widescreen.h"
 #include "ee/native_functions.h"
 #include "ee/online_view.h"
 #include "ee/online_menus.h"
@@ -109,7 +109,7 @@ namespace low_lag {
 std::function<void()> field_picture; // Called at each field's end, after sixty_fps::field_picture, before the deadline.
 EarlyPicture early;
 std::chrono::steady_clock::time_point shown_at{}; // When the last early picture was handed to the window.
-std::pair<unsigned, unsigned> picture_size{}; // The size of the last flip's picture (a predicted one's, which another thread presents).
+std::pair<unsigned, unsigned> picture_size{}; // The size of the last flip's picture (an early one's, which another thread presents).
 }
 
 // A 60 fps fight frame's in-between picture: to the drop log and the flight recorder.
@@ -237,7 +237,14 @@ int main(int argc, char** argv) {
         // The frame-drop log (host/drop_log.h): every paced field's lateness with what it was doing, summed up at the
         // run's end in its messages (a player's user/last-run.log).
         static struct DropSummary {
-            ~DropSummary() {const auto text = drop_log.summary();if (!text.empty()) std::cerr << text << std::flush;}
+            ~DropSummary() {
+                const auto text = drop_log.summary();if (!text.empty()) std::cerr << text << std::flush;
+                // BT2_FLIGHT_RECORD=<absolute folder>: the flight recorder's last fields written at the run's end too.
+                if (const char* folder = std::getenv("BT2_FLIGHT_RECORD"); folder && flight_recorder.fields()) {
+                    const auto record = flight_recorder.write(folder, "the run ended (BT2_FLIGHT_RECORD).");
+                    std::cerr << (record.empty() ? std::string("Flight record: could not be written.") : "Flight record: " + FlightRecorder::pathText(record)) << std::endl;
+                }
+            }
         } drop_summary;
         // BT2_FAST_FORWARD: the whole run in fast forward, as when its key is held (to measure it).
         if (pacer && std::getenv("BT2_FAST_FORWARD")) pacer->free_run = true;
@@ -537,15 +544,16 @@ int main(int argc, char** argv) {
         // Viewer mode: present the displayed framebuffer at each flip; keep the last frame visible after
         // the run stops until the window is closed. Closing the window during a run ends the process.
         const char* scale = std::getenv("BT2_VIEWER_SCALE");
+        static bool hud_at_4_3 = false; // Widescreen with the fight HUD at 4:3 (ee/hud_widescreen.h).
         static ViewerWindow viewer(scale && std::string_view(scale) == "stretch" ? ViewerWindow::Scaling::Stretch : ViewerWindow::Scaling::Integer);
         {   // The widescreen patch draws 16:9; the window shows it so.
             const char* patches = std::getenv("BT2_GAME_PATCHES");
             for (const GamePatch* patch : parseGamePatches(patches ? patches : "")) if (patch->name == "widescreen") {
                 viewer.setWidescreen(true);
-                // The fight HUD at its own proportions (gs/cpu/hud_squeeze.h); BT2_HUD_STRETCHED=1 (the setting "Fight HUD
-                // at 4:3" off) leaves it stretched with the picture.
+                // The fight HUD at its own proportions (ee/hud_widescreen.h, installed below); BT2_HUD_STRETCHED=1 (the
+                // setting "Fight HUD at 4:3" off) leaves it stretched with the picture.
                 const char* stretched = std::getenv("BT2_HUD_STRETCHED");
-                if (!stretched || std::string_view(stretched) != "1") runtime.gs_sink.hud.scale = 0.75f;
+                if (!stretched || std::string_view(stretched) != "1") hud_at_4_3 = true;
             }
         }
         if (std::getenv("BT2_VIEWER_FULLSCREEN")) viewer.setLayout(2, true); // Tool runs: the player's fullscreen layout.
@@ -706,9 +714,8 @@ int main(int argc, char** argv) {
                                                                std::string_view(sixty) == "replay");
                 in_between->scan_replay = std::string_view(sixty) == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
-                in_between->squeezeHud(runtime.gs_sink.hud.scale); // As the main renderer, for the fight frames' data.
-                runtime.take_vif1_transfer = [&runtime](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words, runtime.fight_step > 0); };
-                runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running, runtime.fight_step > 0); };
+                runtime.take_vif1_transfer = [&runtime](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words); };
+                runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
                 sixty_fps::counting = true;
                 sixty_fps::field_picture = [&runtime, viewer_mode] {
                     if (pacer && pacer->freeRun()) sixty_fps::direct = false; // Fast forward: only the flips' pictures, when due.
@@ -780,52 +787,24 @@ int main(int argc, char** argv) {
                 viewer.setPresenter(&gpu_mirror.windowPresenter());
                 if (player) player->picture_source = [] { return gpu_mirror.readback(); };
             }
-            // BT2_PREDICTED_FRAMES=1 (with Low input lag, without 60 fps battles; gs/gpu/predicted_frames.h): at the end of a
-            // fight frame's kick field the next frame's list is complete (host/list_prediction.h); its picture is drawn from
-            // it by a second renderer and shown then, a game frame sooner, and checked when the game sends the list.
-            static std::unique_ptr<PredictedFrames> predicted;
+            // Early fight frames (with Low input lag; host/list_prediction.h): at the end of the field in which a fight frame's
+            // list was sent, the main renderer has drawn the picture the game shows two flips later; it goes out then, a game
+            // frame sooner than Low input lag alone (at 60 fps with its in-between picture, show_early_sixty; at 30 fps alone,
+            // early_frames). BT2_EARLY_FRAMES=0 turns the 30 fps form off.
             static ListPrediction list_prediction;
-            // BT2_PREDICTED_CHECK=<absolute folder> (a check): each picture predicted, read back when drawn, compared with
-            // the main renderer's picture at the flip that shows it, when the game sent what was predicted; the first
-            // differing pairs are written to the folder.
-            static struct PredictedCheck {
-                std::string folder;std::map<unsigned, DisplayFrame> pictures;unsigned pending = 0, same = 0, different = 0, saved = 0;
-                ~PredictedCheck() {if (!folder.empty()) std::cerr << std::dec << "Predicted fight frames check: " << same << " pictures equal to the main renderer's, " << different << " not." << std::endl;}
-            } predicted_check;
+            static bool early_frames = false;
+            // BT2_EARLY_CHECK=<absolute folder> (a check, at 30 fps): each early fight frame is read back instead of shown
+            // and compared with the main renderer's picture at the flip that shows it; the first differing pairs are
+            // written to the folder. The pictures shown are Low input lag's.
+            static struct EarlyCheck {
+                std::string folder;std::map<unsigned, DisplayFrame> pictures;unsigned same = 0, different = 0, saved = 0;
+                ~EarlyCheck() {if (!folder.empty()) std::cerr << std::dec << "Early fight frames check: " << same << " pictures equal to the flip's, " << different << " not." << std::endl;}
+            } early_check;
             // BT2_LOW_INPUT_LAG=1 (the setting "Low input lag"; host/early_picture.h): at the end of a field that flipped,
             // the next picture (drawn by then) goes out, at the moment such pictures are usually ready, before the field's
             // deadline is waited for. Not with BT2_PICTURE_AT_DEADLINE or in an online session.
             if (viewer_mode && pacer && std::getenv("BT2_LOW_INPUT_LAG") && std::string_view(std::getenv("BT2_LOW_INPUT_LAG")) == "1"
                 && !std::getenv("BT2_PICTURE_AT_DEADLINE") && !std::getenv("BT2_NET")) {
-                static const auto stop_predicted = [&runtime](const std::exception& e) {
-                    std::cerr << "Predicted fight frames stopped at flip " << runtime.gs_display_flips << ": " << e.what() << std::endl;
-                    runtime.gs_sink.on_input = nullptr;runtime.on_vif1_list = nullptr;predicted.reset();
-                };
-                // Draws and shows the next fight frame's picture: whether it went out (otherwise the early picture goes out).
-                // Starts the next fight frame's picture, which its renderer's thread presents when drawn (gs/gpu/predicted_frames.h):
-                // whether it started (otherwise the early picture goes out).
-                static const auto show_predicted = [&runtime](const ListPrediction::List& list, unsigned field) {
-                    static std::vector<std::uint32_t> words;
-                    words.clear();
-                    try {
-                        chainWords(walkDmaSourceChain(std::span<const std::uint8_t>(runtime.memory().data(), EeRuntime::ram_size), list.start,
-                                                      "VIF1 (predicted)", list.end_tag), words);
-                    } catch (const std::runtime_error&) {list_prediction.broken();return false;} // Not a whole list there.
-                    try {
-                        gpu_mirror.keepState(0); // Its work was submitted: the GS memory now, for the second renderer.
-                        // Drawn as the main renderer finishes the frame before (they share the GPU), usually a little past this
-                        // field's deadline; shown if drawn within most of the next field (a fight frame's second).
-                        if (!predicted->start(words, runtime.vif1, 0, low_lag::early.afterNext(), runtime.gs_crt_request[1], field, runtime.vif1.codes,
-                                              pacer->deadline() - pacer->period(), pacer->period() * 19 / 10))
-                            return false; // Its prologue is not known yet.
-                        if (!predicted_check.folder.empty()) {predicted_check.pictures[field] = predicted->takePicture();predicted_check.pending = field;}
-                    } catch (const std::exception& e) {stop_predicted(e);return false;}
-                    low_lag::shown_at = std::chrono::steady_clock::now();
-                    if (player) player->shown();
-                    // The window's messages, title and layout, which a picture handed over here would take care of.
-                    viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, field);
-                    return true;
-                };
                 // A 60 fps fight frame's early pictures (sixty_fps::early): the main renderer's picture of the frame whose
                 // list this field sent (complete now; the game shows it two flips later) is held, and the in-between
                 // renderer finishes the in-between picture before it and presents both a field apart. Whether they started.
@@ -915,9 +894,8 @@ int main(int argc, char** argv) {
                 low_lag::field_picture = [&runtime] {
                     // The pattern needs the write pointer at every kick field's end, before anything else is decided.
                     std::optional<ListPrediction::List> list;
-                    if (predicted || sixty_fps::early) {
+                    if (early_frames || sixty_fps::early) {
                         std::uint32_t pointer;std::memcpy(&pointer, runtime.memory().data() + ListPrediction::end_pointer, 4);
-                        if (list_prediction.kickIn(runtime.vblank_deliveries) && predicted) predicted->kickFieldEnded();
                         list = list_prediction.fieldEnded(runtime.vblank_deliveries, pointer);
                     }
                     const auto registers = low_lag::early.fieldEnded(runtime.gs_sink.transfers);
@@ -928,9 +906,13 @@ int main(int argc, char** argv) {
                     // scanout over work not yet submitted spoiled later pictures where the light depth of field rewrites the
                     // frame's alpha (a green outline around a fighter in Frieza's Death Ball; the user, 2026-11-11).
                     if (list && sixty_fps::early && in_between && in_between_fight && show_early_sixty(next + 1)) return;
-                    if (list && predicted) {
+                    // An early fight frame at 30 fps (early_frames): the picture of the flip after next, with its registers.
+                    // The list itself is not read: only that a fight frame's list was sent in this field, as the pattern says.
+                    if (list && early_frames && !(in_between && in_between_fight) && !viewer.covered()) {
+                        if (early_check.folder.empty()) {show_early_picture(low_lag::early.afterNext(), next + 1);return;}
                         gpu_mirror.submit();
-                        if (show_predicted(*list, next + 1)) return;
+                        if (gpu_mirror.vsync(low_lag::early.afterNext(), runtime.gs_crt_request[1], next + 1).first)
+                            early_check.pictures[next + 1] = gpu_mirror.readback();
                     }
                     // The picture is scanned out and presented from the main renderer's GS thread (show_early_picture), so
                     // the game's thread does not wait for either; covered pictures (quick start) go the window's way.
@@ -949,31 +931,23 @@ int main(int argc, char** argv) {
                                                 << low_lag::early.shown_at_flip << " at their flip." << std::endl;}
                 } low_lag_summary;
                 std::cerr << "Low input lag: on" << std::endl;
-                // With 60 fps battles, early pictures (sixty_fps::early); the list's field is found as for predicted frames.
-                if (in_between && !in_between->replay_only && !in_between->scan_replay && viewer.gpuPresented() && !delay_fights
-                    && !(std::getenv("BT2_SIXTY_FPS_EARLY") && std::string_view(std::getenv("BT2_SIXTY_FPS_EARLY")) == "0")) {
-                    if (runtime.on_vif1_list) throw std::runtime_error("60 fps early pictures: the VIF1 lists are already followed");
-                    runtime.on_vif1_list = [&runtime](std::uint32_t start, std::uint32_t end_tag, std::span<const std::uint32_t>) {
-                        list_prediction.kicked(runtime.vblank_deliveries + 1, start, end_tag);
-                    };
+                // With 60 fps battles, early pictures (sixty_fps::early); the list's field is found as for early fight frames.
+                const auto off = [](const char* name) {return std::getenv(name) && std::string_view(std::getenv(name)) == "0";};
+                if (in_between && !in_between->replay_only && !in_between->scan_replay && viewer.gpuPresented() && !delay_fights && !off("BT2_SIXTY_FPS_EARLY")) {
                     sixty_fps::early = true;
                     std::cerr << "60 fps battles: early pictures on" << std::endl;
                 }
-                if (!in_between && viewer.gpuPresented() && std::getenv("BT2_PREDICTED_FRAMES") && std::string_view(std::getenv("BT2_PREDICTED_FRAMES")) == "1") {
-                    if (runtime.gs_sink.on_input || runtime.on_vif1_list) throw std::runtime_error("BT2_PREDICTED_FRAMES: the GS input is already recorded");
-                    predicted = std::make_unique<PredictedFrames>(gpu_mirror, super_sampling,
-                                                                  std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr);
-                    predicted->keep_pictures = std::getenv("BT2_PREDICTED_CHECK") != nullptr;
-                    predicted->squeezeHud(runtime.gs_sink.hud.scale);
-                    runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) {predicted->gsInput(data, runtime.vif1_running);};
+                if (viewer.gpuPresented() && !(in_between && (in_between->replay_only || in_between->scan_replay)) && !off("BT2_EARLY_FRAMES")) {
+                    early_frames = true;
+                    if (const char* folder = std::getenv("BT2_EARLY_CHECK")) early_check.folder = folder;
+                    std::cerr << "Early fight frames: on" << (early_check.folder.empty() ? "" : " (check)") << std::endl;
+                }
+                if (sixty_fps::early || early_frames) {
+                    if (runtime.on_vif1_list) throw std::runtime_error("Early pictures: the VIF1 lists are already followed");
                     // The field a kick comes in ends with vblank_deliveries one higher (the field's end is counted first).
-                    runtime.on_vif1_list = [&runtime](std::uint32_t start, std::uint32_t end_tag, std::span<const std::uint32_t> words) {
-                        const bool checked = predicted->pending();
-                        if (!predicted->kicked(words, runtime.vif1.codes) && checked) {list_prediction.broken();predicted_check.pictures.erase(predicted_check.pending);}
+                    runtime.on_vif1_list = [&runtime](std::uint32_t start, std::uint32_t end_tag, std::span<const std::uint32_t>) {
                         list_prediction.kicked(runtime.vblank_deliveries + 1, start, end_tag);
                     };
-                    if (const char* folder = std::getenv("BT2_PREDICTED_CHECK")) predicted_check.folder = folder;
-                    std::cerr << "Predicted fight frames: on" << std::endl;
                 }
             }
             // GPU-only: VRAM lives in the renderer, which also answers local->host transfers.
@@ -1068,7 +1042,6 @@ int main(int argc, char** argv) {
                     const bool quad = quad_always || viewer.fittedHeight() > 2 * 448;
                     gpu_mirror.setQuadResolution(quad);
                     if (in_between) in_between->renderer().setQuadResolution(quad);
-                    if (predicted) predicted->renderer().setQuadResolution(quad);
                 }
                 const auto snapshot = snapshots.find(flip);
                 // In fast forward a picture is read back and shown only once per field period of the clock.
@@ -1090,16 +1063,18 @@ int main(int argc, char** argv) {
                 if (width) low_lag::picture_size = {width, height};
                 else {frame = gpu_mirror.scanout(runtime.gs_privileged, runtime.gs_crt_request[1], flip);width = frame.width;height = frame.height;}
                 const auto t1 = Clock::now();
-                if (const auto at = predicted_check.pictures.find(flip); at != predicted_check.pictures.end()) {
+                if (const auto at = early_check.pictures.find(flip); at != early_check.pictures.end()) {
                     const auto main = on_gpu ? gpu_mirror.readback() : frame;
                     const bool same = main.width == at->second.width && main.height == at->second.height && main.bgra == at->second.bgra;
-                    ++(same ? predicted_check.same : predicted_check.different);
-                    if (!same && predicted_check.saved < 3) {
-                        const auto prefix = predicted_check.folder + "/flip-" + std::to_string(flip);
-                        writePpm(prefix + "-main.ppm", main);writePpm(prefix + "-predicted.ppm", at->second);++predicted_check.saved;
+                    ++(same ? early_check.same : early_check.different);
+                    if (!same && early_check.saved < 3) {
+                        const auto prefix = early_check.folder + "/flip-" + std::to_string(flip);
+                        writePpm(prefix + "-flip.ppm", main);writePpm(prefix + "-early.ppm", at->second);++early_check.saved;
                     }
-                    predicted_check.pictures.erase(at);
+                    early_check.pictures.erase(at);
                 }
+                // Pictures checked early whose flip never came (the pattern broke), not counted.
+                while (!early_check.pictures.empty() && early_check.pictures.begin()->first < flip) early_check.pictures.erase(early_check.pictures.begin());
                 if (snapshot != snapshots.end()) {
                     // The field is what a pad script counts in; flips are what snapshots count in.
                     writePpm(snapshot->second, on_gpu ? gpu_mirror.readback() : frame);
@@ -1313,6 +1288,14 @@ int main(int argc, char** argv) {
                 title_start(rdram, ctx, base);
             });
         }
+        // Widescreen with the setting "Fight HUD at 4:3": each HUD piece placed at 4:3 where the game computes it.
+        if (hud_at_4_3) {
+            static struct HudSummary {~HudSummary() {
+                const auto c = hud_widescreen::counts();
+                std::cerr << std::dec << "Fight HUD at 4:3: " << c.records << " pieces and " << c.copies << " radar copies placed." << std::endl;
+            }} hud_summary;
+            std::cerr << (hud_widescreen::install(runtime, 0.75f) ? "Fight HUD at 4:3: on." : "Fight HUD at 4:3: the game's code differs; stretched.") << std::endl;
+        }
         // BT2_STRUGGLE_BUTTONS=1 (the setting "Beam struggles by buttons"): Square and Cross push in a beam struggle.
         if (const char* buttons = std::getenv("BT2_STRUGGLE_BUTTONS"); buttons && std::string_view(buttons) == "1")
             std::cerr << (struggle_buttons::install(runtime) ? "Beam struggles by buttons: on." : "Beam struggles by buttons: the game's code differs; off.") << std::endl;
@@ -1375,13 +1358,13 @@ int main(int argc, char** argv) {
             });
         }
         // The fight's frame functions mark EeRuntime::fight_step while they run (fight frames for 60 fps and the drop
-        // log) and the GS data they send as a fight frame's (the HUD squeeze, gs/cpu/hud_squeeze.h).
+        // log) and the HUD they build as a fight's (ee/hud_widescreen.h).
         {
             static PS2Runtime::RecompiledFunction original_steps[2] = {};
             struct InStep {
                 EeRuntime& ee;
-                explicit InStep(PS2Runtime* base) : ee(*static_cast<EeRuntime*>(base)) {++ee.fight_step;ee.gs_sink.hud_frame = true;}
-                ~InStep() {--ee.fight_step;ee.gs_sink.hud_frame = ee.fight_step > 0;}
+                explicit InStep(PS2Runtime* base) : ee(*static_cast<EeRuntime*>(base)) {++ee.fight_step;}
+                ~InStep() {--ee.fight_step;}
             };
             original_steps[0] = runtime.replaceFunction(0x102F30, [](std::uint8_t* rdram, R5900Context* context, PS2Runtime* base) {
                 InStep in(base);original_steps[0](rdram, context, base);

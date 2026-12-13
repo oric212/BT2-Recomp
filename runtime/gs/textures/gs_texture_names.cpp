@@ -438,17 +438,20 @@ bool GsTextureNames::paint(std::uint64_t prim,unsigned context,std::uint64_t off
     if(refusal) {++paint_refusals[refusal];return false;}
     writePending();
     // What is known after it: what it covers whole without reading, and what was known before.
-    std::vector<std::pair<unsigned,int>> known;
+    // In the order `covered` visits them (each page, then its blocks), so the second visit reads them back in step.
+    static thread_local std::vector<bool> known;
+    known.clear();
     covered([&](unsigned page,int block,bool whole) {
         const bool before=block>=0?blockKnown(page*32+unsigned(block)):(clut_pages_[page] || blockKnown(page*32));
-        if(before || (whole && !reads))known.emplace_back(page,block);
+        known.push_back(before || (whole && !reads));
     });
     palette_painter::paintSprite(memory_,regs_,prim,a,b,*area);
     ++painted_sprites;
     // Painted and known is written: read from here at the CLUT load, as an upload is. The rest is the renderer's still.
     ++generation_;
+    std::size_t visit=0;
     covered([&](unsigned page,int block,bool) {
-        const bool is_known=std::find(known.begin(),known.end(),std::pair{page,block})!=known.end();
+        const bool is_known=known[visit++];
         if(block>=0) {
             if(!clut_pages_[page])return;
             if(is_known) {block_written_[page*32+unsigned(block)]=block_painted_[page*32+unsigned(block)]=generation_;late_blocks_[page*32+unsigned(block)]=false;}

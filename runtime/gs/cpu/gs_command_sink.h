@@ -1,5 +1,4 @@
 #pragma once
-#include "hud_squeeze.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -66,9 +65,6 @@ public:
     // so that view draws nothing here; so is a scissor that is exactly one half of the split screen (an effect clipped
     // to a half would stop at the middle of a full-screen view). The game's own data is never changed.
     unsigned hidden_view=0;
-    // The fight HUD in widescreen (hud_squeeze.h): `hud.scale` below 1 squeezes the HUD draws of the transfers that
-    // come while `hud_frame` is set (the owner sets it for a fight frame's data), in copies as hidden_view's.
-    HudSqueeze hud;bool hud_frame=false;
     // PSMCT32 word for block base pointer bp (64-word blocks) and buffer width bw (64-pixel units).
     static std::size_t ct32Word(unsigned bp,unsigned bw,unsigned x,unsigned y) {
         unsigned bx=(x%64)/8,by=(y%32)/8;
@@ -108,7 +104,6 @@ private:
     // `image_left`: IMAGE quadwords the transfer starts with (left from the last), updated for the next.
     bool hideView(std::span<const std::uint8_t> data,std::vector<std::uint8_t>& copy,unsigned& image_left) const;
     std::vector<std::vector<std::uint8_t>> view_copies_;std::vector<std::span<const std::uint8_t>> view_group_;
-    std::vector<std::vector<std::uint8_t>> hud_copies_;std::vector<std::span<const std::uint8_t>> hud_group_;
     void run(std::span<const std::uint8_t> data,bool apply);
     // Texture names' lockstep (transferAll): the transfer being run, how much of it went on to the
     // renderer, and where the qword being run starts.

@@ -186,6 +186,39 @@ thread and about the main picture's GPU time (10.4 ms a fight frame at 16x), so 
 thread time and 40 ms of GPU time inside a 33 ms frame. At 4x super-sampling it might fit; menus and films run at the
 game's 60 and have no in-between pictures at all. Not started; worth it only after the user's look at 60.
 
+**Again after the frame time work (2026-12-14, the user's question).** An in-between picture now takes 10.8 ms on
+its thread (12.7 in v0.5), of which 6.4 ms waiting for its GS thread (8.4), whose work is 8.2 ms a frame (10.3). Three
+a frame: about 32 ms of thread time, which fits a 33 ms frame only on threads of their own (a renderer each, or
+the three pictures as one renderer's work in turn on a faster GS thread); the GPU, not re-measured, would still
+need about four main pictures' time a frame, too much at 16x. **Latency:** each in-between picture needs both
+frames, as now. With Low input lag the quarter picture would go out when today's halfway one does, so the first sign
+of a press comes as soon as now, a quarter of the way instead of halfway; the newer frame's own picture comes three
+quarters of a frame after it instead of half, 8.3 ms later than now. On the user's 144 Hz screen with FreeSync
+120 lies in its variable range; without variable refresh 120 pictures on 144 refreshes judder. Not started.
+
+## Compared with v0.5 (2026-12-14)
+
+The user's question: is 60 fps held more often than in v0.5? The same CPU fight at the user's settings (16x, HD,
+widescreen, 60 fps, light depth of field, edge smoothing, Low input lag), windowed, 3,000 flips, v0.5's packaged
+probe against the current Release probe, two runs each (`BT2_LATENCY_LOG`; pictures counted when on the panel):
+
+| | v0.5 run 1 | v0.5 run 2 | now run 1 | now run 2 |
+| --- | --- | --- | --- | --- |
+| Seconds at 59 to 60 pictures, from the third second | 66 of 98 | 84 of 97 | 87 of 97 | 89 of 97 |
+| Seconds under 50 pictures | 29 | 6 | 1 | 1 |
+| Seconds until 60 pictures a second | 32 | 9 | 4 | 4 |
+| Pictures replaced by a newer one before shown | 1,175 | 196 | 2 | 0 |
+| Flip to the refresh that showed it, median (p90) | 135 ms (196) | 2.8 ms (69) | 0.3 ms (5.6) | -0.7 ms (5.1) |
+| In-between picture drawn in / its GS thread per frame | 12.7 / 10.4 ms | 12.6 / 10.3 ms | 10.8 / 8.2 ms | 10.7 / 8.1 ms |
+| Late fields (over 1 ms) in the fight | 16 of 5,932 | 16 of 5,932 | 11 of 5,803 | 11 of 5,803 |
+
+v0.5 began each fight at 15 to 30 pictures a second, for 9 to 32 seconds, with its pictures held up to 200 ms: the
+presenter's usual completion learnt from the run's first picture (95 ms) and fell slowly (responsiveness plan,
+"The fight intro was slow"). Now 60 from the fourth second. Once both are at 60 they are alike: the seconds at 55
+to 58 (in both, early in the fight and at heavy moments) remain. Run-to-run variation of v0.5 is large; the median
+flip-to-screen of v0.5's run 1 is the held pictures. Negative medians: the early pictures reach the screen before
+the game's flip of the same frame (Low input lag).
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

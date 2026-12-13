@@ -1,6 +1,6 @@
 # GPU rendering through paraLLEl-GS
 
-Render the game's GS output on the GPU with [paraLLEl-GS](../../reference/REFERENCE_ARCHITECTURE.md#parallel-gs-gs-rendering-reference) (Vulkan compute, LGPL-3.0, snapshot `cc6184af`) as the default renderer. The CPU GS model stays as the fallback for systems without a suitable Vulkan GPU (decided 2026-10-11) and as the test reference. Step 3 of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step). The CPU model stays as the test reference until the GPU path matches it.
+Render the game's GS output on the GPU with [paraLLEl-GS](../../reference/REFERENCE_ARCHITECTURE.md#parallel-gs-gs-rendering-reference) (Vulkan compute, LGPL-3.0, snapshot `cc6184af`) as the default renderer. The CPU GS model stays as the fallback for systems without a suitable Vulkan GPU (decided 2026-10-11) and as the test reference. Step 3 of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next). The CPU model stays as the test reference until the GPU path matches it.
 
 ## Evidence (2026-10-11)
 

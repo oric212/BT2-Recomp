@@ -85,6 +85,7 @@ compiles it. Its handler table is described in `ee_interpreter_handlers.h`; the 
   where its fast path does not apply.
 - `game_patches.*`: the player's optional patches of the executable (widescreen), applied after it is loaded.
 - `struggle_buttons.*`: "Beam struggles by buttons", which turns button presses into the game's own push measure.
+- `hud_widescreen.*`: "Fight HUD at 4:3", each HUD piece's vertices placed where the game computes them (0x113620).
 - Online battles change only what each player sees and their menus, the same way on both PCs: `online_view.*` (each
   player's view full screen, with their own radar and button prompts), `online_menus.*` (no Return to Main Menu in a
   fight's menus) and `online_lock_on.*` (rounds start locked on).
@@ -117,14 +118,12 @@ with paraLLEl-GS. There is only this one renderer; the CPU renderer was removed 
 
 **`gs/cpu/`**: `gs_command_sink.*` checks the GIF data, follows the GS registers, data read back to the game and
 FINISH, hands accepted data to the GPU renderer, and feeds the texture names in step with it. It keeps no GS memory
-and draws nothing. Its GS memory layout functions are the reference for the texture names. `hud_squeeze.*` squeezes the
-fight HUD to 4:3 in widescreen, in copies of a fight frame's transfers.
+and draws nothing. Its GS memory layout functions are the reference for the texture names.
 
 **`gs/gpu/`**: the GPU renderer, built with `BT2_GPU_GS`.
 
 - `gpu_gs_backend.*`: the paraLLEl-GS backend.
 - `gpu_gs_mirror.*`: hands each renderer its GS data on a GS thread of its own.
-- `predicted_frames.*`: a fight frame's picture drawn from its finished list a game frame sooner, by a second renderer.
 - `gs_render_thread.*`: the GS threads' ordered queue of GS data and tasks.
 - `hd_texture_pack.*` and `hd_texture_image.*`: HD texture packs, and the GPU images of loaded replacements.
 - `gpu_window_presenter.*`: shows pictures in the window through a swapchain, behind `host/window_presenter.h`.

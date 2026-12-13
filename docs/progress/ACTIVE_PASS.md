@@ -1,74 +1,59 @@
-# Resume handoff
+# Handoff
 
-Updated: 2026-12-13. Finished work, with numbers: [December history](2026-12.md).
+Updated 2026-12-14. The state for the next pass; finished work with its numbers is in the
+[December history](2026-12.md), the overall state in [PROG.md](../PROG.md).
 
 ## State
 
-**Priority (the user, 2026-12-09): speed and the feel of play** (input lag, smooth pictures at 60 and 30 fps), then
-the glitches players reported. The order of work is in the [implementation plan](../project/IMPLEMENTATION_PLAN.md).
+- **Branch:** `master`, pushed. Release v0.5 (2026-12-10, tag on `7897d5b`, `dist/BT2-Recomp-v0.5.zip`) is the last
+  release; everything since is unreleased.
+- **Gate:** passed 2026-12-14 01:02 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
+  glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
+- **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
+  game's own function against it, in cost and robustness (AGENTS.md).
 
-**Release v0.5 is published** (2026-12-10, [GitHub](https://github.com/oric212/BT2-Recomp/releases/tag/v0.5), tag on
-`7897d5b`, `dist/BT2-Recomp-v0.5.zip`, smoke test passed). It carries everything since v0.3: faster buttons and even
-pictures at 60 fps, full super-sampled detail in fights, the fine outline, every button press counted, natively
-decoded films, the record key (F8), clean stops after a driver reset, and the presenting change below.
+## The last pass (2026-12-13/14): frame time
 
-**Last done (2026-12-13): Codex's work redone.** A reset on 2026-12-11 had dropped three unpushed commits; they are
-back. Codex's widescreen HUD and 60 fps gate were redone from measurements: in widescreen the fight HUD is squeezed
-to 4:3 piece by piece, each at its side of the screen (`gs/cpu/hud_squeeze.*`, setting "Fight HUD at 4:3"; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
-step 12); 60 fps counts only frames of the fight's own frame functions, so the story map gets no in-between
-pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); 2D triangles read drawn buffers per sample,
-so the radar is sharp at 16x (step 13).
+| Change | Where | Checked |
+| --- | --- | --- |
+| Early fight frames at 30 fps with Low input lag (predicted frames removed) | `host/early_picture.h`, the GPU presenter | 1,991 of 1,991 early pictures equal to their flip's; press to screen 76.7 ms (104.3 before) |
+| Widescreen HUD placed at the game's HUD records, not by parsing packets (`gs/cpu/hud_squeeze.*` removed) | `ee/hud_widescreen.*` (hooks `0x113620`, `0x113510`) | unit tests; pictures through hits; the 1P bar's side changes 70 to 0 with 8 px slack |
+| Palette painter: constant fills without per-pixel work; known blocks in visit order | `gs/textures/palette_painter.cpp`, `gs_texture_names.cpp` | unit test; six flips pixel-equal |
+| Presenter forgets a single slow picture (the slow fight intro) | `host/usual_moment.h` | unit tests; intro 30 + 30 pictures a second, none lost |
+| Radar's blue disc at a fight's start under super-sampling | `tools/graphics/gpu/parallel_gs_2d_triangle_samples.patch` | 2x and 16x, flips 512 to 540; picture otherwise pixel-equal |
+| Docs rewritten: PROG.md, the implementation plan, the README, this handoff; the status map removed | `docs/`, `README.md` | links checked |
 
-**Before (2026-12-10, later): effects per sample, Alt+F4.** The native glow pass shaded per game pixel; it took the
-sky's clouds, a dash's afterimages and the glows, all now per sample ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
-step 11). Closing the window no longer destroys it under the presenter, so Alt+F4 ends a fight in 0.3 s instead of
-the stall watchdog's crash message. Anisotropic filtering assessed (step 10): no effect in paraLLEl-GS; the HD
-pack's mips are never read (a decision for the user).
-
-**Before (2026-12-10): pictures no longer wait for the display's refresh.** On the user's 144 Hz screen (4K, HDR,
-FreeSync) the game judders at 60 and 30 fps. Measured with PresentMon: presenting with sync interval 1, Windows
-composed the fullscreen picture in most runs and a quarter of the pictures were never shown. A minimal D3D11
-fullscreen program was composed too at that time, so the cause was partly the system (AMD Software's window was open
-during every composed run checked; `OverlayTestMode = 5` is set on that PC). The BT3 port presents with MAILBOX on a
-timer of its own; doing the same (sync interval 0 without tearing, `granite_dxgi_no_tearing.patch`) gave direct flip
-in every fullscreen run, nothing dropped, 66 to 82% of pictures a field apart, 17 ms to the screen (34 composed). The
-user saw it smoother. `BT2_PRESENT_WAIT=1` keeps the old way; `BT2_REFRESH_SLOTS=1` (presents in the middle of a
-refresh) stays an experiment that did not pay. The fullscreen window is now on top of the taskbar while in front.
-Details: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz display without VRR".
-
-**The gate** passed on the release's code (2026-12-10 12:25, after the v0.5 release: the battle run on its baseline
-hash, 31 of 31 comparisons); it was skipped for the commits between `d800492` and `7897d5b` at the user's word.
-
-**Next:** the user's play with v0.5; then the implementation plan's order (input lag, the super-attack stutter at
-60 fps, cheaper in-between pictures). A display without variable refresh still rounds 60 pictures a second to 2 or 3
-refreshes at 144 Hz (blending for the refresh shown, 72 pictures a second: planned, not built).
-
-**Useful ids:** fighters Goku 0, Frieza 27 (first form), 28, 29, 30 (final), 31 (Full Power), 32 (Mecha); Burter 24,
-Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at night (with houses), 0 the Wasteland.
+Against v0.5 at the user's settings: 60 pictures a second from a fight's fourth second (v0.5: 9th and 32nd), 2 and 0
+pictures lost (1,175 and 196), a GS thread's work 8.2 ms a frame (10.4)
+([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Compared with v0.5"). 120 fps assessed, not started (same
+plan, "120 fps").
 
 ## Waiting for the user
 
-- **The fight HUD in widescreen:** 4:3 pieces at their sides (`work/frames/hud/hud-sides.png`), the radar's look at 16x;
-  whether the story map, results and menus should stay stretched; that 60 fps no longer runs on the story map.
-- **Beam struggles by buttons:** a press now pushes 5.0 radians of stick turn, up to 2.0 a frame (the strongest CPU
-  turns 1.55 a frame; with 1.5 it was unbeatable). Against level 7 about 9 presses a second win. The user wants
-  "beatable, not too easy": whether it is right against their opponents
-  ([beam struggle plan](../plans/input/BEAM_STRUGGLE_PLAN.md), "Repeated presses checked").
-- **The look of the sharper effects:** clouds, a dash's afterimages and speed lines, glows (pictures in
-  `work/frames/sharp2/`); trees still show their textures' own texels. Whether to read the HD pack's mips by distance
-  (image quality plan step 10).
-- **v0.5 in play:** smoothness on their 144 Hz screen at 60 and 30 fps, fullscreen and windowed; whether the
-  taskbar stays below the game.
-- **Buttons at 60 fps:** early pictures (69 ms from press to screen instead of 111); mashing in beam struggles and
-  Dragon Rushes.
-- **HD textures:** Burter's body lines, Frieza's dome and Turles' face (painted palettes); if the dome still turns
-  red, whether right after hits. F8 right after a glitch saves `user\record-<date>-<time>.txt`.
-- **The look:** the fine outline on far fighters (`BT2_INK_OUTLINE=continuous` or `game` for the earlier looks),
-  edge smoothing, and whether to render above 16x for 4K (image quality plan step 8).
-- **Seen once, not looked at:** base Goku stretched as he kicked; a texture glitch in the first HD fight.
-- **Not tried by a player yet:** a DualShock 4 and an 8BitDo pad, two pads for 1P vs 2P, online with the release
-  download, quick start.
+- **This pass in play:** the health bar on hits (both players), the radar as a fight starts, the fight intro at 60 fps,
+  early 30 fps fight frames with Low input lag.
+- **120 fps:** whether to start it (three in-between pictures a frame; 8.3 ms more until the newer frame's own picture).
+- **The fight HUD in widescreen:** 4:3 pieces at their sides, the radar at 16x; whether the story map, results and
+  menus should stay stretched.
+- **Beam struggles by buttons:** 5.0 radians a press, at most 2.0 a frame; about 9 presses a second beat level 7.
+  "Beatable, not too easy" against their opponents ([plan](../plans/input/BEAM_STRUGGLE_PLAN.md)).
+- **The look:** sharper clouds, afterimages and glows (`work/frames/sharp2/`); the fine outline on far fighters
+  (`BT2_INK_OUTLINE=continuous` or `game` for earlier looks); edge smoothing; rendering above 16x for 4K; reading the
+  HD pack's mips by distance (image quality plan steps 8 and 10).
+- **v0.5 in play:** smoothness on their 144 Hz screen at 60 and 30 fps; buttons at 60 fps; mashing in beam struggles
+  and Dragon Rushes; whether the taskbar stays below the game.
+- **HD textures:** Burter's body lines, Frieza's dome, Turles' face; F8 right after a glitch saves
+  `user\record-<date>-<time>.txt`.
+- **Seen once:** base Goku stretched as he kicked; a texture glitch in the first HD fight.
+- **Not tried by a player:** DualShock 4 and 8BitDo pads, two pads for 1P vs 2P, online with the release download,
+  quick start.
 - **Their decisions:** a matchmaking server, rollback.
+
+## Useful ids
+
+Fighters: Goku 0, Frieza 27 (first form), 28, 29, 30 (final), 31 (Full Power), 32 (Mecha); Burter 24, Jeice 25;
+Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with houses), 0 the Wasteland.
 
 ## How the user runs things
 
@@ -87,7 +72,7 @@ Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at nigh
   with HD `BT2_HD_TEXTURES=<absolute path of the pack subfolder>`; a story fight `BT2_START_EPISODE=0,0,marker:14`.
 - **At the user's settings in fullscreen:** add `--viewer`, `BT2_VIEWER_FULLSCREEN=1`, `BT2_VIEWER_CLOSE=1`,
   `BT2_GPU_GS=on`, `BT2_SUPER_SAMPLING=16`, `BT2_GAME_PATCHES=widescreen`, `BT2_SIXTY_FPS=1`, `BT2_DOF_STRENGTH=25`,
-  `BT2_EDGE_FILTER=1`, `BT2_LOW_INPUT_LAG=1`; `BT2_LATENCY_LOG=<file>` for our presents.
+  `BT2_EDGE_FILTER=1`, `BT2_LOW_INPUT_LAG=1`; `BT2_LATENCY_LOG=<file>` for our presents (`tools/perf/latency_report.py`), `BT2_FLIGHT_RECORD=<folder>` for the last 20 s.
 - **The display's side:** PresentMon (AMD's copy, `C:\Program Files\AMD\CNext\CNext\PresentMon-x64.exe`) works without
   elevation when started after the game's process exists: `--process_name bt2-entry-probe.exe --output_file <csv>
   --timed 25 --terminate_after_timed --delay 20 --stop_existing_session --session_name bt2pm`. Read PresentMode,

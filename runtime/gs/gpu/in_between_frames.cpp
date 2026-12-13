@@ -1,4 +1,5 @@
 #include "gs/gpu/in_between_frames.h"
+#include "host/sample_profiler.h"
 #include "host/thread_priority.h"
 #include "host/thread_time.h"
 #include <algorithm>
@@ -14,7 +15,7 @@
 InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only)
     :replay_only(replay_only),primary_(primary),
      thread_([](std::span<const std::uint8_t>,bool){throw std::logic_error("60 fps battles: the thread takes tasks only");},
-             []{GpuGsBackend::registerRenderThread(1);giveWayToTheGame();}) {
+             []{GpuGsBackend::registerRenderThread(1);giveWayToTheGame();SampleProfiler::sampleThisThreadIfNamed("in-between");}) {
     mirror_.attachShared(sink_,primary,super_sampling);
     names_.count_drawn=false; // Only the main renderer's names keep the naming log.
     // The renderer's GS thread names its textures; replays draw each frame after its flip.
@@ -206,19 +207,18 @@ InBetweenFrames::Event& InBetweenFrames::Frame::next(bool vif1) {
     return e;
 }
 
-std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words,bool fight_step) {
+std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words) {
     // The event's words are not written again until its frame is recycled (events lie in a deque: they stay put).
-    auto& e=recording_.next(true);e.fight_step=fight_step;
+    auto& e=recording_.next(true);
     e.words.swap(words);
     if(previous_fight_)hand();
     return e.words;
 }
 
-void InBetweenFrames::gsInput(std::span<const std::uint8_t> data,bool from_vif1,bool fight_step) {
+void InBetweenFrames::gsInput(std::span<const std::uint8_t> data,bool from_vif1) {
     auto& f=recording_;
     const bool own=from_vif1 && f.used && f.events[f.used-1].vif1;
     auto& e=own?f.events[f.used-1]:f.next(false);
-    if(!own)e.fight_step=fight_step;
     e.output.insert(e.output.end(),data.begin(),data.end());e.ends.push_back(e.output.size());
 }
 
@@ -295,7 +295,6 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     }
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data);};
     for(const auto* e:events) {
-        sink_.hud_frame=e->fight_step;
         if(!e->vif1) {
             const auto at=Clock::now();
             e->eachOutput([this](std::span<const std::uint8_t> data){send(data);});
@@ -353,7 +352,6 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
     bool ready=false;
     if(finished.streamed) {
         for(std::size_t n=finished.handed;n<finished.used;++n) {
-            sink_.hud_frame=finished.events[n].fight_step;
             finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
         }
         mirror_.submit();
@@ -392,7 +390,6 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         if(!replay_only)++(finished.fight?unpaired:not_fights);
         if(!replay_only && finished.fight) {++unpaired_by[std::size_t(Unpaired::NotStreamed)];logUnpaired(job.field,Unpaired::NotStreamed);}
         for(std::size_t n=0;n<finished.used;++n) {
-            sink_.hud_frame=finished.events[n].fight_step;
             finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
         }
         mirror_.submit();

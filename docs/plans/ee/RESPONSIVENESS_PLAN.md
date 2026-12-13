@@ -240,6 +240,40 @@ field after its actual flip, 0.1 to 0.6 ms late each time), the presenter keeps 
 ready early had replaced the next in-between picture), and the usual moments fall slowly (`host/usual_moment.h`).
 The display side is in the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md).
 
+**Early fight frames at 30 fps (2026-12-13), replacing predicted frames.** The follow-up above: at the end of the
+field a fight frame's list was sent in (the pattern of `host/list_prediction.h`), the main renderer's picture is
+scanned out with the registers of the flip after next by its own GS thread and presented at the usual moment
+(Low input lag's `show_early_picture`); the flips that follow present nothing (Low input lag's rule). No second
+renderer, no list read. On with Low input lag outside 60 fps fights (the story map with 60 fps on, too);
+`BT2_EARLY_FRAMES=0` turns it off. `gs/gpu/predicted_frames.*`, `BT2_PREDICTED_FRAMES`, `BT2_PREDICTED_CHECK` and the
+DMA walk's `end_at` were removed.
+
+| Release, windowed, the user's settings without 60 fps unless named | Result |
+| --- | --- |
+| Early pictures equal to the picture at their flip (`BT2_EARLY_CHECK`), CPU fight, 2,000 flips, 16x, HD, widescreen | 1,991 of 1,991 |
+| The same, story map and its fight with 60 fps, 3,000 flips (the map at 30 fps early, the fight at 60) | 679 of 679; the fight's 2,159 early in-between pictures unchanged |
+| Press to screen (`press_to_screen.py`, 30 presses, demo fight, 1x, Low input lag) | **76.7 ms** (p10 62.8, p90 90.3) against 104.3 with `BT2_EARLY_FRAMES=0` (PCSX2 108) |
+
+**The fight intro was slow, then caught up (2026-12-14, the user).** The GPU presenter waits for a picture's GPU
+work up to its usual completion (`UsualMoment`: the 99th percentile of the last 120 plus a margin; it rose at once
+and fell 0.25 ms a picture). A run's first picture took 95 ms on the GPU (its pipelines), so for about 12 s every
+picture was held near 100 ms: the intro, the first 60 fps fight frames, showed 30 presents a second, 20 to 30 a
+second of its in-between pictures replaced by the frame after them, each 100 to 128 ms after its time
+(`BT2_FLIGHT_RECORD`, `BT2_LATENCY_LOG`; the same at 4x, so not the GPU's load). Now the single slowest of the
+window is left out from the second picture on, and a moment more than 4 ms above its target falls an eighth of
+the gap a picture (`host/usual_moment.h`; `usual_moment_tests.cpp`: a 95 ms first picture is forgotten within 60
+pictures). The intro: 0 replaced, 30 frames and 30 in-between pictures a second from its third second, presents
+13 to 32 ms after their time.
+
+**The GS thread's work in a 60 fps fight (2026-12-14).** Profiled at the user's settings (16x, HD, widescreen, light
+depth of field, edge smoothing, Low input lag; CPU fight, 3,000 flips, `BT2_SAMPLE_PROFILE`): the GS thread worked
+10.36 ms a frame before this pass. The native HUD placement (no GS packets parsed; image quality plan step 12)
+9.43 ms; a constant-colour fast path in the palette painter (about 95% of its pixels were untextured fills: a
+blended clear to the source colour, unblended fills; `texture_names_tests.cpp`) 8.89 ms; the painter's
+already-known check per covered block from a list in visit order instead of a search 8.29 ms. The in-between
+picture's wait for its GS thread 7.87 to 6.42 ms; VIF1 and VU1 per in-between picture 4.75 to 2.27 ms; late fields
+14 to 10. Pictures at flips 600 to 1,700, main and in-between, pixel-equal before and after each step.
+
 ## Verification
 
 Each step: the gate (game state unchanged), step 1's numbers before and after, `BT2_FIELD_LOG` for hitches and loading, and the user's feel in play.

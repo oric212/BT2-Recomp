@@ -1,6 +1,6 @@
 # Native IOP services
 
-Replace the emulated IOP (original modules running in `runtime/iop/`, plus the SPU2, SIO2 and CDVD models) with native host services that answer the game's SIF RPC requests directly. Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step). Evidence: the protocol inventory below, taken from `runtime/iop/ee_bridge/`, `runtime/iop/services/`, the probe reports and the captures; [Tenkaichi3Decomp](../../reference/REFERENCE_ARCHITECTURE.md#tenkaichi3decomp-native-port-reference) took the same approach for BT3.
+Replace the emulated IOP (original modules running in `runtime/iop/`, plus the SPU2, SIO2 and CDVD models) with native host services that answer the game's SIF RPC requests directly. Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next). Evidence: the protocol inventory below, taken from `runtime/iop/ee_bridge/`, `runtime/iop/services/`, the probe reports and the captures; [Tenkaichi3Decomp](../../reference/REFERENCE_ARCHITECTURE.md#tenkaichi3decomp-native-port-reference) took the same approach for BT3.
 
 ## The boundary
 

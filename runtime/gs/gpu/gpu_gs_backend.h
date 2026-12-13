@@ -42,7 +42,7 @@ public:
     // From `source`'s own thread: its last picture shown in this renderer's window `after` the picture before it
     // was presented (GpuWindowPresenter::showPicture; the window's layout as last shown). False without a window.
     bool presentPictureOf(const GpuGsBackend& source,std::chrono::steady_clock::duration after,char kind='B');
-    // The same, presented at `at` (once its copy is done; a predicted fight frame, predicted_frames.h).
+    // The same, presented at `at` (once its copy is done; an early in-between picture, in_between_frames.h).
     bool presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at,char kind);
     // The same with this renderer's held picture in `slot` (holdPicture), from any thread, at `at` (the early
     // pictures of 60 fps fights and Low input lag, in_between_frames.h).

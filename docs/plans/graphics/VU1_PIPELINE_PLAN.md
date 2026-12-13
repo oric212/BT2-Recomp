@@ -1,6 +1,6 @@
 # 3D pipeline: VIF1 display lists and VU1
 
-Run the game's 3D drawing path natively: VIF1 display lists unpack vertex data into VU1 memory and start VU1 microprograms, which transform the geometry and send GS packets (PATH1). Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#current-next-step); rendering itself stays with the GS backends ([GPU rendering plan](GPU_RENDERING_PLAN.md)).
+Run the game's 3D drawing path natively: VIF1 display lists unpack vertex data into VU1 memory and start VU1 microprograms, which transform the geometry and send GS packets (PATH1). Part of the [implementation plan](../../project/IMPLEMENTATION_PLAN.md#next); rendering itself stays with the GS backends ([GPU rendering plan](GPU_RENDERING_PLAN.md)).
 
 ## Evidence (2026-10-12)
 

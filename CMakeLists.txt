@@ -38,6 +38,7 @@ set(BT2_EE_RUNTIME_SOURCES
     runtime/ee/online_lock_on.cpp
     runtime/ee/guest_image.cpp
     runtime/ee/struggle_buttons.cpp
+    runtime/ee/hud_widescreen.cpp
     runtime/services/disc_service.cpp
     runtime/services/fileio_service.cpp
     runtime/services/memory_card_service.cpp
@@ -58,7 +59,6 @@ set(BT2_EE_RUNTIME_SOURCES
 set(BT2_EE_HOT_SOURCES
     runtime/ee/ps2_fpu.cpp
     runtime/gs/cpu/gs_command_sink.cpp
-    runtime/gs/cpu/hud_squeeze.cpp
     runtime/gs/textures/gs_texture_names.cpp
     runtime/gs/textures/palette_painter.cpp
     runtime/gs/textures/texture_colours.cpp
@@ -163,9 +163,6 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-usual-moment-tests runtime/tests/usual_moment_tests.cpp)
     bt2_target_defaults(bt2-usual-moment-tests)
     add_test(NAME usual-moment COMMAND bt2-usual-moment-tests)
-    add_executable(bt2-hud-squeeze-tests runtime/tests/hud_squeeze_tests.cpp runtime/gs/cpu/hud_squeeze.cpp)
-    bt2_target_defaults(bt2-hud-squeeze-tests)
-    add_test(NAME hud-squeeze COMMAND bt2-hud-squeeze-tests)
     add_executable(bt2-refresh-slots-tests runtime/tests/refresh_slots_tests.cpp)
     bt2_target_defaults(bt2-refresh-slots-tests)
     add_test(NAME refresh-slots COMMAND bt2-refresh-slots-tests)
@@ -259,7 +256,7 @@ if(BT2_BUILD_GENERATED_PROBE)
         target_link_libraries(bt2-gpu-gs PRIVATE parallel-gs)
         target_link_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h).
         target_link_libraries(bt2-gpu-gs PRIVATE dwmapi) # The display's refreshes (gs/gpu/gpu_window_presenter.cpp).
-        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/cpu/hud_squeeze.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
+        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
         target_include_directories(bt2-gpu-gs-tests PRIVATE "${BT2_XXHASH_DIR}")
         bt2_ee_target(bt2-gpu-gs-tests)
         target_link_libraries(bt2-gpu-gs-tests PRIVATE bt2-gpu-gs)
@@ -275,6 +272,9 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-struggle-buttons-tests runtime/tests/struggle_buttons_tests.cpp)
     bt2_ee_target(bt2-struggle-buttons-tests)
     add_test(NAME struggle-buttons COMMAND bt2-struggle-buttons-tests)
+    add_executable(bt2-hud-widescreen-tests runtime/tests/hud_widescreen_tests.cpp)
+    bt2_ee_target(bt2-hud-widescreen-tests)
+    add_test(NAME hud-widescreen COMMAND bt2-hud-widescreen-tests)
     add_executable(bt2-online-lock-on-tests runtime/tests/online_lock_on_tests.cpp)
     bt2_ee_target(bt2-online-lock-on-tests)
     add_test(NAME online-lock-on COMMAND bt2-online-lock-on-tests)
@@ -432,7 +432,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     bt2_ee_target(bt2-entry-probe)
     if(BT2_GPU_GS)
         target_link_libraries(bt2-entry-probe PRIVATE bt2-gpu-gs)
-        target_sources(bt2-entry-probe PRIVATE runtime/gs/gpu/in_between_frames.cpp runtime/gs/gpu/predicted_frames.cpp) # Need VIF1/VU1 and the GS sink as well.
+        target_sources(bt2-entry-probe PRIVATE runtime/gs/gpu/in_between_frames.cpp) # Need VIF1/VU1 and the GS sink as well.
         target_compile_definitions(bt2-entry-probe PRIVATE BT2_GPU_GS=1)
     endif()
     target_compile_definitions(bt2-entry-probe PRIVATE PS2X_STRICT_RETURN_DIAGNOSTICS=1)
@@ -453,7 +453,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME disc-sector-bounds COMMAND bt2-disc-sector-tests)
 endif()
 
-foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
+foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-hud-widescreen-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
     if(TARGET ${bt2_ee_runtime_target})
         target_link_libraries(${bt2_ee_runtime_target} PRIVATE bt2-ee-runtime)
     endif()

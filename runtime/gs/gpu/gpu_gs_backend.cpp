@@ -127,9 +127,8 @@ void GpuGsBackend::init(unsigned super_sampling) {
     if(!Vulkan::Context::init_loader(nullptr))throw std::runtime_error("GPU GS: Vulkan loader unavailable");
     auto state=std::make_unique<State>();
     // 0: the game's thread and the GS thread, one at a time; 1: the second renderer's (gpu_gs_mirror.h); 2: the
-    // window presenter's thread (gpu_window_presenter.h); 3: the HD textures' loader (hd_texture_pack.h); 4: the predicted
-    // fight frames' renderer (predicted_frames.h).
-    state->context->set_num_thread_indices(5);
+    // window presenter's thread (gpu_window_presenter.h); 3: the HD textures' loader (hd_texture_pack.h).
+    state->context->set_num_thread_indices(4);
     // The surface extensions let the window presenter make a swapchain on this device.
     const char* instance_extensions[]{"VK_KHR_surface","VK_KHR_win32_surface"};
     const char* device_extensions[]{"VK_KHR_swapchain"};
