@@ -562,6 +562,9 @@ public:
     // a spare buffer and returns where the same words now lie; the transfer runs from there.
     std::function<std::span<const std::uint32_t>(std::vector<std::uint32_t>&)> take_vif1_transfer;
     bool vif1_running=false; // While a VIF1 transfer runs: what reaches the GS sink is VU1's and VIF1's output.
+    // While one of the fight's frame functions runs (0x102F30, 0x102E80, called from the fight loop 0x103000; counted by
+    // the probe's hooks): its 400-line wait makes a fight frame, and its GS data is the fight HUD's (gs/cpu/hud_squeeze.h).
+    unsigned fight_step=0;
     std::function<void()> on_field_end; // At each VBLANK, before anything of the next field runs (state hash); never changes guest state.
     std::function<PadInput()> on_pad_input; // Live controller input, asked once per field; unset for scripted runs.
     std::function<PadInput()> on_pad2_input; // Live input of a controller in port 2, asked before on_pad_input (none: port 2 empty, or BT2_PAD2_SCRIPT).

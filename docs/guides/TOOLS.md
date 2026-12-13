@@ -521,6 +521,8 @@ Each of these is also a player setting in the launcher.
   (`runtime/ee/game_patches.cpp`). There is one so far, `widescreen`. Each patched word's
   original is checked first. An instruction a patch changes must be listed in `config/game_patches.json`, so that
   `prepare_runtime.py` makes the generated code read it from memory; then run `prepare_runtime.py` and build.
+  With `widescreen` the fight HUD is squeezed to 4:3 (`runtime/gs/cpu/hud_squeeze.h`); `BT2_HUD_STRETCHED=1` leaves it
+  stretched with the picture (the setting "Fight HUD at 4:3" off).
 - **Window.** The window shows each picture through a swapchain (`gs/gpu/gpu_window_presenter.cpp`);
   `BT2_VIEWER_GDI=1` reads each picture back and draws it with GDI instead. The window enlarges a picture by less
   than twice with Lanczos-2 (`runtime/gs/gpu/native/shaders/present_scale.comp`); `BT2_SHARP_SCALING=0` uses a

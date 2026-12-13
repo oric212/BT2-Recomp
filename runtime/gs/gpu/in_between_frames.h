@@ -54,9 +54,10 @@ public:
 
     // Recording, from the runtime's hooks: a VIF1 transfer before it runs (its vector taken, a spare buffer given
     // back; the transfer then runs from the recorded words), and each GS input (`from_vif1`: produced by the VIF1
-    // transfer that runs now).
-    std::span<const std::uint32_t> takeVif1Transfer(std::vector<std::uint32_t>& words);
-    void gsInput(std::span<const std::uint8_t> data,bool from_vif1);
+    // transfer that runs now). `fight_step`: sent while a fight frame function runs (its HUD is squeezed here as in
+    // the main renderer, GsCommandSink::hud_frame).
+    std::span<const std::uint32_t> takeVif1Transfer(std::vector<std::uint32_t>& words,bool fight_step);
+    void gsInput(std::span<const std::uint8_t> data,bool from_vif1,bool fight_step);
 
     // After a display flip's own work (the main renderer's flip and picture): the frame recorded since
     // the last flip is complete; `fight` says it was a fight frame (it waited for the fight's 30 fps step).
@@ -116,6 +117,8 @@ public:
     bool scan_replay=false;
     // Online battles: the other player's view left out here as in the main renderer (GsCommandSink::hidden_view).
     void hideView(unsigned mark) {sink_.hidden_view=mark;}
+    // Widescreen: the fight HUD squeezed as in the main renderer (GsCommandSink::hud).
+    void squeezeHud(float scale) {sink_.hud.scale=scale;}
     unsigned drawn=0,unpaired=0,not_fights=0,camera_cuts=0,late=0; // late: counted by the caller.
     // Why a fight frame had no in-between picture: the older frame was not drawn as it came (not a fight, or resting),
     // a list could not be walked, the lists differ by too many unpacks, a camera cut, the frames have different numbers of VIF1 transfers, or the scanout gave no picture. Counted per fight frame.
@@ -140,7 +143,7 @@ public:
 private:
     // An event's GS data: the transfers one after another, `ends` where each ends.
     struct Event {
-        bool vif1=false;std::vector<std::uint32_t> words;std::vector<std::uint8_t> output;std::vector<std::size_t> ends;
+        bool vif1=false,fight_step=false;std::vector<std::uint32_t> words;std::vector<std::uint8_t> output;std::vector<std::size_t> ends;
         // The list's unpacks and DIRECT blocks, walked when first needed (as the newer frame, then kept for its turn
         // as the older).
         mutable bool walked=false;mutable std::optional<Vif1Walk> blocks;

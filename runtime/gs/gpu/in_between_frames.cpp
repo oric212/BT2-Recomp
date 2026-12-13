@@ -206,17 +206,19 @@ InBetweenFrames::Event& InBetweenFrames::Frame::next(bool vif1) {
     return e;
 }
 
-std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words) {
+std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std::uint32_t>& words,bool fight_step) {
     // The event's words are not written again until its frame is recycled (events lie in a deque: they stay put).
-    auto& e=recording_.next(true);
+    auto& e=recording_.next(true);e.fight_step=fight_step;
     e.words.swap(words);
     if(previous_fight_)hand();
     return e.words;
 }
 
-void InBetweenFrames::gsInput(std::span<const std::uint8_t> data,bool from_vif1) {
+void InBetweenFrames::gsInput(std::span<const std::uint8_t> data,bool from_vif1,bool fight_step) {
     auto& f=recording_;
-    auto& e=from_vif1 && f.used && f.events[f.used-1].vif1?f.events[f.used-1]:f.next(false);
+    const bool own=from_vif1 && f.used && f.events[f.used-1].vif1;
+    auto& e=own?f.events[f.used-1]:f.next(false);
+    if(!own)e.fight_step=fight_step;
     e.output.insert(e.output.end(),data.begin(),data.end());e.ends.push_back(e.output.size());
 }
 
@@ -293,6 +295,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     }
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data);};
     for(const auto* e:events) {
+        sink_.hud_frame=e->fight_step;
         if(!e->vif1) {
             const auto at=Clock::now();
             e->eachOutput([this](std::span<const std::uint8_t> data){send(data);});
@@ -349,7 +352,10 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
     if(finished.streamed && job.field>=slow[0] && job.field<slow[1])std::this_thread::sleep_for(std::chrono::milliseconds(slow[2]));
     bool ready=false;
     if(finished.streamed) {
-        for(std::size_t n=finished.handed;n<finished.used;++n)finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
+        for(std::size_t n=finished.handed;n<finished.used;++n) {
+            sink_.hud_frame=finished.events[n].fight_step;
+            finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
+        }
         mirror_.submit();
         if(finished.fight)dumpListedFlip(job.field,finished);
         if(early_drawn_) {
@@ -385,7 +391,10 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
     } else {
         if(!replay_only)++(finished.fight?unpaired:not_fights);
         if(!replay_only && finished.fight) {++unpaired_by[std::size_t(Unpaired::NotStreamed)];logUnpaired(job.field,Unpaired::NotStreamed);}
-        for(std::size_t n=0;n<finished.used;++n)finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
+        for(std::size_t n=0;n<finished.used;++n) {
+            sink_.hud_frame=finished.events[n].fight_step;
+            finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
+        }
         mirror_.submit();
         if(replay_only) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);ready=picture_.first!=0;}
     }

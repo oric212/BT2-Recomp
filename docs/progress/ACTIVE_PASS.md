@@ -1,6 +1,6 @@
 # Resume handoff
 
-Updated: 2026-12-10. Finished work, with numbers: [December history](2026-12.md).
+Updated: 2026-12-13. Finished work, with numbers: [December history](2026-12.md).
 
 ## State
 
@@ -12,7 +12,14 @@ the glitches players reported. The order of work is in the [implementation plan]
 pictures at 60 fps, full super-sampled detail in fights, the fine outline, every button press counted, natively
 decoded films, the record key (F8), clean stops after a driver reset, and the presenting change below.
 
-**Last done (2026-12-10, later): effects per sample, Alt+F4.** The native glow pass shaded per game pixel; it took the
+**Last done (2026-12-13): Codex's work redone.** A reset on 2026-12-11 had dropped three unpushed commits; they are
+back. Codex's widescreen HUD and 60 fps gate were redone from measurements: in widescreen the fight HUD is squeezed
+to 4:3 in the middle as one piece (`gs/cpu/hud_squeeze.*`, setting "Fight HUD at 4:3"; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
+step 12); 60 fps counts only frames of the fight's own frame functions, so the story map gets no in-between
+pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); 2D triangles read drawn buffers per sample,
+so the radar is sharp at 16x (step 13).
+
+**Before (2026-12-10, later): effects per sample, Alt+F4.** The native glow pass shaded per game pixel; it took the
 sky's clouds, a dash's afterimages and the glows, all now per sample ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
 step 11). Closing the window no longer destroys it under the presenter, so Alt+F4 ends a fight in 0.3 s instead of
 the stall watchdog's crash message. Anisotropic filtering assessed (step 10): no effect in paraLLEl-GS; the HD
@@ -41,6 +48,8 @@ Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at nigh
 
 ## Waiting for the user
 
+- **The fight HUD in widescreen:** 4:3 in the middle (pictures in `work/frames/hud/`), the radar's look at 16x;
+  whether the story map, results and menus should stay stretched; that 60 fps no longer runs on the story map.
 - **Beam struggles by buttons:** a press now pushes 5.0 radians of stick turn, up to 2.0 a frame (the strongest CPU
   turns 1.55 a frame; with 1.5 it was unbeatable). Against level 7 about 9 presses a second win. The user wants
   "beatable, not too easy": whether it is right against their opponents

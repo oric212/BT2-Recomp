@@ -540,7 +540,13 @@ int main(int argc, char** argv) {
         static ViewerWindow viewer(scale && std::string_view(scale) == "stretch" ? ViewerWindow::Scaling::Stretch : ViewerWindow::Scaling::Integer);
         {   // The widescreen patch draws 16:9; the window shows it so.
             const char* patches = std::getenv("BT2_GAME_PATCHES");
-            for (const GamePatch* patch : parseGamePatches(patches ? patches : "")) if (patch->name == "widescreen") viewer.setWidescreen(true);
+            for (const GamePatch* patch : parseGamePatches(patches ? patches : "")) if (patch->name == "widescreen") {
+                viewer.setWidescreen(true);
+                // The fight HUD at its own proportions (gs/cpu/hud_squeeze.h); BT2_HUD_STRETCHED=1 (the setting "Fight HUD
+                // at 4:3" off) leaves it stretched with the picture.
+                const char* stretched = std::getenv("BT2_HUD_STRETCHED");
+                if (!stretched || std::string_view(stretched) != "1") runtime.gs_sink.hud.scale = 0.75f;
+            }
         }
         if (std::getenv("BT2_VIEWER_FULLSCREEN")) viewer.setLayout(2, true); // Tool runs: the player's fullscreen layout.
         struct ViewerHold {bool active;~ViewerHold(){if(active && viewer.opened())viewer.waitUntilClosed();}} viewer_hold{viewer_mode && !std::getenv("BT2_VIEWER_CLOSE")}; // BT2_VIEWER_CLOSE: the window closes with the run (automated runs with a window).
@@ -700,8 +706,9 @@ int main(int argc, char** argv) {
                                                                std::string_view(sixty) == "replay");
                 in_between->scan_replay = std::string_view(sixty) == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
-                runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words); };
-                runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
+                in_between->squeezeHud(runtime.gs_sink.hud.scale); // As the main renderer, for the fight frames' data.
+                runtime.take_vif1_transfer = [&runtime](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words, runtime.fight_step > 0); };
+                runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running, runtime.fight_step > 0); };
                 sixty_fps::counting = true;
                 sixty_fps::field_picture = [&runtime, viewer_mode] {
                     if (pacer && pacer->freeRun()) sixty_fps::direct = false; // Fast forward: only the flips' pictures, when due.
@@ -957,6 +964,7 @@ int main(int argc, char** argv) {
                     predicted = std::make_unique<PredictedFrames>(gpu_mirror, super_sampling,
                                                                   std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr);
                     predicted->keep_pictures = std::getenv("BT2_PREDICTED_CHECK") != nullptr;
+                    predicted->squeezeHud(runtime.gs_sink.hud.scale);
                     runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) {predicted->gsInput(data, runtime.vif1_running);};
                     // The field a kick comes in ends with vblank_deliveries one higher (the field's end is counted first).
                     runtime.on_vif1_list = [&runtime](std::uint32_t start, std::uint32_t end_tag, std::span<const std::uint32_t> words) {
@@ -1359,9 +1367,27 @@ int main(int argc, char** argv) {
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));
             original_wait = runtime.replaceFunction(0x28C790, [](std::uint8_t* rdram, R5900Context* context, PS2Runtime* base) {
                 auto* ee = static_cast<EeRuntime*>(base);
-                ++sixty_fps::fight_waits;sixty_fps::last_fight_field = ee->vblank_deliveries;
+                // Only the fight's frame functions' waits (EeRuntime::fight_step): the story map (its loop waits from 0x2ABF30) and
+                // other screens wait the same way for 30 pictures a second and are not fights (2026-12-13).
+                if (ee->fight_step) {++sixty_fps::fight_waits;sixty_fps::last_fight_field = ee->vblank_deliveries;}
                 if (ee->gs_display_flips >= from_flip) ee->timer1.writeCount(0x190);
                 original_wait(rdram, context, base);
+            });
+        }
+        // The fight's frame functions mark EeRuntime::fight_step while they run (fight frames for 60 fps and the drop
+        // log) and the GS data they send as a fight frame's (the HUD squeeze, gs/cpu/hud_squeeze.h).
+        {
+            static PS2Runtime::RecompiledFunction original_steps[2] = {};
+            struct InStep {
+                EeRuntime& ee;
+                explicit InStep(PS2Runtime* base) : ee(*static_cast<EeRuntime*>(base)) {++ee.fight_step;ee.gs_sink.hud_frame = true;}
+                ~InStep() {--ee.fight_step;ee.gs_sink.hud_frame = ee.fight_step > 0;}
+            };
+            original_steps[0] = runtime.replaceFunction(0x102F30, [](std::uint8_t* rdram, R5900Context* context, PS2Runtime* base) {
+                InStep in(base);original_steps[0](rdram, context, base);
+            });
+            original_steps[1] = runtime.replaceFunction(0x102E80, [](std::uint8_t* rdram, R5900Context* context, PS2Runtime* base) {
+                InStep in(base);original_steps[1](rdram, context, base);
             });
         }
         // The interpreter bridge for code no generated function holds (ee_interpreter.cpp). BT2_EE_INTERPRET:

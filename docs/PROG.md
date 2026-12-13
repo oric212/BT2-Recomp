@@ -69,6 +69,11 @@ film decoder's rounding.
 
 ## Latest
 
+- **2026-12-13: the fight HUD in widescreen; 60 fps only in fights; a sharper radar.** In widescreen the fight's bars,
+  portraits, timer, counters and radar keep their original shape, in the middle of the screen (setting "Fight HUD at
+  4:3", on by default). 60 fps battles no longer add pictures on the story map and other screens that run at 30
+  like a fight. The radar, a picture the game draws and pastes back, keeps the full detail at high super-sampling.
+  Checked in tests and pictures of the CPU fight and the story map; not yet looked at by the user in play.
 - **2026-12-10: sharper clouds, afterimages and glows; Alt+F4 closes cleanly.** One of the port's own graphics
   passes drew the sky's clouds, a dashing fighter's speed lines and afterimages, and the glows at the game's own
   resolution even at 16x; they now have full detail (about 0.3 ms more graphics work a frame). Closing the game with

@@ -57,6 +57,8 @@ public:
 
     // Every GS transfer of the game as it arrives (GsCommandSink::on_input); `from_vif1`: VIF1's or VU1's output.
     void gsInput(std::span<const std::uint8_t> data,bool from_vif1);
+    // Widescreen: the predicted fight frames' HUD squeezed as in the main renderer (GsCommandSink::hud).
+    void squeezeHud(float scale) {sink_.hud.scale=scale;}
     // The end of a field in which a list was sent: the GS input from here to the next kick is that kick's prologue.
     void kickFieldEnded();
     // A VIF1 chain about to run: whether it is the one predicted (then neither it nor its prologue is replayed here).

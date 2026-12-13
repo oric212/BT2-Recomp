@@ -58,6 +58,7 @@ set(BT2_EE_RUNTIME_SOURCES
 set(BT2_EE_HOT_SOURCES
     runtime/ee/ps2_fpu.cpp
     runtime/gs/cpu/gs_command_sink.cpp
+    runtime/gs/cpu/hud_squeeze.cpp
     runtime/gs/textures/gs_texture_names.cpp
     runtime/gs/textures/palette_painter.cpp
     runtime/gs/textures/texture_colours.cpp
@@ -162,6 +163,9 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-usual-moment-tests runtime/tests/usual_moment_tests.cpp)
     bt2_target_defaults(bt2-usual-moment-tests)
     add_test(NAME usual-moment COMMAND bt2-usual-moment-tests)
+    add_executable(bt2-hud-squeeze-tests runtime/tests/hud_squeeze_tests.cpp runtime/gs/cpu/hud_squeeze.cpp)
+    bt2_target_defaults(bt2-hud-squeeze-tests)
+    add_test(NAME hud-squeeze COMMAND bt2-hud-squeeze-tests)
     add_executable(bt2-refresh-slots-tests runtime/tests/refresh_slots_tests.cpp)
     bt2_target_defaults(bt2-refresh-slots-tests)
     add_test(NAME refresh-slots COMMAND bt2-refresh-slots-tests)
@@ -255,7 +259,7 @@ if(BT2_BUILD_GENERATED_PROBE)
         target_link_libraries(bt2-gpu-gs PRIVATE parallel-gs)
         target_link_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h).
         target_link_libraries(bt2-gpu-gs PRIVATE dwmapi) # The display's refreshes (gs/gpu/gpu_window_presenter.cpp).
-        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
+        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/cpu/hud_squeeze.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
         target_include_directories(bt2-gpu-gs-tests PRIVATE "${BT2_XXHASH_DIR}")
         bt2_ee_target(bt2-gpu-gs-tests)
         target_link_libraries(bt2-gpu-gs-tests PRIVATE bt2-gpu-gs)

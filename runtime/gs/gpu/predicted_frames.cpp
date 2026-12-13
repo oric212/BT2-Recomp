@@ -104,9 +104,11 @@ bool PredictedFrames::start(std::vector<std::uint32_t>& words,const Vif1& vif1,u
         try {
             const auto begin=Clock::now();
             mirror_.takeState(primary_,slot);
+            sink_.hud_frame=true; // A fight frame's (GsCommandSink::hud).
             send(prologue_);
             const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){sink_.transfer(data);};
             vif1_->run(words_,to_gs,to_gs);
+            sink_.hud_frame=false;
             mirror_.submit();
             const auto [width,height]=mirror_.vsync(display,crt_mode,field);
             const auto drawn=Clock::now();

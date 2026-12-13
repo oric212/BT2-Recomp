@@ -117,7 +117,8 @@ with paraLLEl-GS. There is only this one renderer; the CPU renderer was removed 
 
 **`gs/cpu/`**: `gs_command_sink.*` checks the GIF data, follows the GS registers, data read back to the game and
 FINISH, hands accepted data to the GPU renderer, and feeds the texture names in step with it. It keeps no GS memory
-and draws nothing. Its GS memory layout functions are the reference for the texture names.
+and draws nothing. Its GS memory layout functions are the reference for the texture names. `hud_squeeze.*` squeezes the
+fight HUD to 4:3 in widescreen, in copies of a fight frame's transfers.
 
 **`gs/gpu/`**: the GPU renderer, built with `BT2_GPU_GS`.
 
