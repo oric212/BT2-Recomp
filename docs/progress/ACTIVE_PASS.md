@@ -14,7 +14,7 @@ decoded films, the record key (F8), clean stops after a driver reset, and the pr
 
 **Last done (2026-12-13): Codex's work redone.** A reset on 2026-12-11 had dropped three unpushed commits; they are
 back. Codex's widescreen HUD and 60 fps gate were redone from measurements: in widescreen the fight HUD is squeezed
-to 4:3 in the middle as one piece (`gs/cpu/hud_squeeze.*`, setting "Fight HUD at 4:3"; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
+to 4:3 piece by piece, each at its side of the screen (`gs/cpu/hud_squeeze.*`, setting "Fight HUD at 4:3"; [image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md)
 step 12); 60 fps counts only frames of the fight's own frame functions, so the story map gets no in-between
 pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)); 2D triangles read drawn buffers per sample,
 so the radar is sharp at 16x (step 13).
@@ -48,7 +48,7 @@ Jeice 25; Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stage 13 is Namek at nigh
 
 ## Waiting for the user
 
-- **The fight HUD in widescreen:** 4:3 in the middle (pictures in `work/frames/hud/`), the radar's look at 16x;
+- **The fight HUD in widescreen:** 4:3 pieces at their sides (`work/frames/hud/hud-sides.png`), the radar's look at 16x;
   whether the story map, results and menus should stay stretched; that 60 fps no longer runs on the story map.
 - **Beam struggles by buttons:** a press now pushes 5.0 radians of stick turn, up to 2.0 a frame (the strongest CPU
   turns 1.55 a frame; with 1.5 it was unbeatable). Against level 7 about 9 presses a second win. The user wants

@@ -23,7 +23,7 @@ struct Settings {
     bool hd_textures=false;         // The texture pack in data/textures (host/game_folders.h), from the next start.
     unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16); 4 and more draw at twice the resolution. From the next start.
     bool widescreen=false;          // The game's 16:9 patch (ee/game_patches.h), from the next start.
-    bool hud_4_3=true;              // Widescreen: the fight HUD at its own 4:3 proportions, in the middle (gs/cpu/hud_squeeze.h), from the next start.
+    bool hud_4_3=true;              // Widescreen: each piece of the fight HUD at its own 4:3 proportions, at its side (gs/cpu/hud_squeeze.h), from the next start.
     bool hd_outline=true;           // Super-sampled: the ink outline per sample (the native pass ink-edges, gs/gpu/native/), from the next start.
     bool light_depth_of_field=false; // The fights' distance blur at a quarter (the native pass dof-weight, gs/gpu/native/), from the next start.
     bool edge_smoothing=false;      // The window's edge filter on the finished picture (gs/gpu/gpu_window_presenter.cpp), from the next start.

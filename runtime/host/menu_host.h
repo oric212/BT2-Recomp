@@ -231,7 +231,7 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     outline.available=[&s]{return s.super_sampling>1;};
     screen.entries.push_back(outline);
     screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
-    MenuEntry hud=toggle("Fight HUD at 4:3",s.hud_4_3,changed,"Widescreen: the fight's bars, radar and counters keep their original shape, in the middle of the screen. Off: stretched with the picture. From the next start.");
+    MenuEntry hud=toggle("Fight HUD at 4:3",s.hud_4_3,changed,"Widescreen: the fight's bars, radar and counters keep their original shape, each at its own side of the screen. Off: stretched with the picture. From the next start.");
     hud.available=[&s]{return s.widescreen;};
     screen.entries.push_back(hud);
     screen.entries.push_back(toggle("Edge smoothing",s.edge_smoothing,changed,"Smooths stepped edges on the finished picture (the outlines, 2D screens, any edge super-sampling leaves). A little softer overall. From the next start."));

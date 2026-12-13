@@ -70,7 +70,7 @@ film decoder's rounding.
 ## Latest
 
 - **2026-12-13: the fight HUD in widescreen; 60 fps only in fights; a sharper radar.** In widescreen the fight's bars,
-  portraits, timer, counters and radar keep their original shape, in the middle of the screen (setting "Fight HUD at
+  portraits, timer, counters and radar keep their original shape, each at its own side of the screen (setting "Fight HUD at
   4:3", on by default). 60 fps battles no longer add pictures on the story map and other screens that run at 30
   like a fight. The radar, a picture the game draws and pastes back, keeps the full detail at high super-sampling.
   Checked in tests and pictures of the CPU fight and the story map; not yet looked at by the user in play.

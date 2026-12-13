@@ -35,12 +35,14 @@ public:
         v.x-=int(offset&0xFFFF);v.y-=int(offset>>16&0xFFFF);
         if(uv_at_!=none) {v.u=half(uv_at_)&0x3FFF;v.v=half(uv_at_+(uv_packed_?4:2))&0x3FFF;}
         const bool hud=!(depth_test && !always) && fbp==squeeze_.scene_fbp && width;
+        const bool alpha_only=((frame>>32)&0xFFFFFF)==0xFFFFFF; // FBMSK keeps the colour: a mask.
         // A read-back: textured in texels (UV) from the scene's frame, drawn into another buffer.
         const bool reads_scene=((prim>>4)&1) && ((prim>>8)&1) && uv_at_!=none
                                && unsigned(tex0&0x3FFF)==squeeze_.scene_fbp*32 && fbp!=squeeze_.scene_fbp;
-        if(run_.empty()) {hud_=hud;reads_=reads_scene;width_=width;offset_=std::uint16_t(offset&0xFFFF);tex_width_=unsigned((tex0>>14)&0x3F)*64;}
+        if(run_.empty()) {hud_=hud;mask_=alpha_only;reads_=reads_scene;width_=width;offset_=std::uint16_t(offset&0xFFFF);tex_width_=unsigned((tex0>>14)&0x3F)*64;}
         else {
             hud_=hud_ && hud && width==width_ && std::uint16_t(offset&0xFFFF)==offset_;
+            mask_=mask_ && alpha_only;
             reads_=reads_ && reads_scene && unsigned((tex0>>14)&0x3F)*64==tex_width_;
         }
         run_.push_back(v);
@@ -53,6 +55,12 @@ private:
         if(!changed_) {copy_.assign(data_.begin(),data_.end());changed_=true;}
         const auto bits=std::uint16_t(value);std::memcpy(copy_.data()+at,&bits,2);
     }
+    // 0 for a piece in the frame's left half, 2 in its right half, 1 across the middle (in 1/16 pixels).
+    static int side(int left,int right,int width) {return right<=width/2?0:left>=width/2?2:1;}
+    // The point a side's pieces are squeezed about, in 1/16 pixels: the middle of the left half, of the frame, of the
+    // right half (the user, 2026-12-13: spaced out, but not to the edges). A panel at the frame's edge ends up an eighth
+    // of the squeezed width in from it, halfway between the edge and the centred 4:3 place.
+    static double anchorOf(int side,unsigned width) {return (1+side)*4.0*width;}
     void endRun() {
         if(!run_.empty()) {
             int left=run_[0].x,right=left,top=run_[0].y,bottom=top,u0=run_[0].u,u1=u0,v0=run_[0].v,v1=v0;
@@ -61,9 +69,12 @@ private:
                 u0=std::min(u0,v.u);u1=std::max(u1,v.u);v0=std::min(v0,v.v);v1=std::max(v1,v.v);
             }
             // A HUD run narrower than nine tenths of the frame: draws as wide (passes, fades) are left as drawn.
+            // Each piece is squeezed about the middle of its half of the frame (the middle across it): a mask takes the side of the piece drawn before it (the health
+            // bars' masks reach across the middle, their fills do not).
             if(hud_ && double(right-left)<0.9*16.0*width_) {
-                const double centre=8.0*width_; // Half the frame's width, in 1/16 pixels.
-                for(const auto& v:run_)put(v.at,std::clamp(std::lround(centre+(v.x-centre)*squeeze_.scale)+long(offset_),0L,65535L));
+                if(!mask_)squeeze_.side=side(left,right,16*int(width_));
+                const double anchor=anchorOf(squeeze_.side,width_);
+                for(const auto& v:run_)put(v.at,std::clamp(std::lround(anchor+(v.x-anchor)*squeeze_.scale)+long(offset_),0L,65535L));
             }
             // A HUD read-back (measured: the fight radar copies the screen behind it into a 128 x 128 buffer, draws
             // on it and pastes it back as a HUD quad): a copy in step with the pixels (texture and position spans
@@ -71,8 +82,8 @@ private:
             // copy the frame copy it scaled (the heat shimmer, at half size) or whole, and are left as they are.
             else if(reads_ && tex_width_ && std::abs((u1-u0)-(right-left))<=16 && std::abs((v1-v0)-(bottom-top))<=16
                     && double(u1-u0)<0.5*16.0*tex_width_) {
-                const double centre=8.0*tex_width_;
-                for(const auto& v:run_)put(v.uv_at,std::clamp(std::lround(centre+(v.u-centre)*squeeze_.scale),0L,0x3FFFL));
+                const double anchor=anchorOf(side(u0,u1,16*int(tex_width_)),tex_width_);
+                for(const auto& v:run_)put(v.uv_at,std::clamp(std::lround(anchor+(v.u-anchor)*squeeze_.scale),0L,0x3FFFL));
             }
         }
         run_.clear();uv_at_=none;
@@ -80,7 +91,7 @@ private:
     std::span<const std::uint8_t> data_;std::array<std::uint64_t,0x64>& regs_;HudSqueeze& squeeze_;std::vector<std::uint8_t>& copy_;
     std::vector<Vertex> run_;
     std::size_t uv_at_=none;bool uv_packed_=false;
-    unsigned width_=0,tex_width_=0;std::uint16_t offset_=0;bool hud_=false,reads_=false,changed_=false;
+    unsigned width_=0,tex_width_=0;std::uint16_t offset_=0;bool hud_=false,mask_=false,reads_=false,changed_=false;
 };
 }
 

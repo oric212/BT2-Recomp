@@ -5,9 +5,9 @@
 #include <vector>
 
 // The fight HUD squeeze (gs/cpu/hud_squeeze.h) on GIF data built here: a depth-tested scene draw names the HUD's
-// frame; a HUD quad over it is squeezed by 3/4 about the frame's centre; draws as wide as the frame, depth-tested
-// draws and draws into other buffers are left; a HUD read-back (a 1:1 copy of part of the scene's frame into another
-// buffer) reads where the squeezed HUD goes, and a scaled copy is left; the registers and IMAGE data left over
+// frame; HUD pieces over it are squeezed by 3/4 about the middle of their half (the frame's middle across it), and an alpha-only mask with the piece before it; draws as wide as the frame, depth-tested draws and draws into
+// other buffers are left; a HUD read-back (a 1:1 copy of part of the scene's frame into another buffer) reads where
+// the squeezed HUD goes, and a scaled copy is left; the registers and IMAGE data left over
 // carry to the next transfer.
 namespace {
 void check(bool value,const char* what) {if(!value){std::cerr<<"HUD squeeze check failed: "<<what<<'\n';std::exit(1);}}
@@ -50,13 +50,30 @@ constexpr unsigned sprite=6|(1u<<4)|(1u<<8); // A textured sprite, UV.
 
 int main() {
     HudSqueeze squeeze;squeeze.scale=0.75f;
-    {   // A HUD quad at 384..512 goes to 352..448; a full-width pass stays.
+    {   // The pieces of the fight HUD: a panel in the left half to the left edge, one in the right half to the right
+        // edge, the timer across the middle about it; a health bar's mask reaching across the middle (alpha only) with
+        // the fill before it.
+        Gif g;g.scene(0x70);const auto left=g.bytes.size();g.draw(sprite,{{{0,8,0,0}},{{256,72,256,64}}});
+        const auto right=g.bytes.size();g.draw(sprite,{{{256,8,0,0}},{{512,72,256,64}}});
+        const auto timer=g.bytes.size();g.draw(sprite,{{{224,8,0,0}},{{288,72,64,64}}});
+        const auto fill=g.bytes.size();g.draw(sprite,{{{294,18,0,0}},{{448,30,154,12}}});
+        g.ad(0x4C,0x70|(8u<<16)|(std::uint64_t(0xFFFFFF)<<32));const auto mask=g.bytes.size();g.draw(sprite,{{{151,18,0,0}},{{305,30,154,12}}});
+        auto regs=start();unsigned image=0;std::vector<std::uint8_t> copy;
+        check(squeezeHud(g.bytes,regs,image,squeeze,copy),"the HUD pieces are squeezed");
+        check(xOf(copy,left,0)==32 && xOf(copy,left,1)==224,"a left-half piece about the left half's middle");
+        check(xOf(copy,right,0)==288 && xOf(copy,right,1)==480,"a right-half piece about the right half's middle");
+        check(xOf(copy,timer,0)==232 && xOf(copy,timer,1)==280,"a piece across the middle stays in the middle");
+        check(xOf(copy,fill,0)==316 && xOf(copy,fill,1)==432,"the right bar's fill");
+        // 384+(151-384)*3/4=209.25, 384+(305-384)*3/4=324.75: the mask's end stays at the same place in the fill.
+        check(std::abs(xOf(copy,mask,0)-209)<=1 && std::abs(xOf(copy,mask,1)-324)<=1,"the mask goes with its fill, across the middle");
+    }
+    {   // A HUD quad at 384..512 (the radar) goes to 384..480; a full-width pass stays.
         Gif g;g.scene(0x70);const auto hud=g.bytes.size();g.draw(sprite,{{{384,332,0,0}},{{512,460,128,128}}});
         const auto pass=g.bytes.size();g.draw(sprite,{{{0,0,0,0}},{{512,448,512,448}}});
         auto regs=start();unsigned image=0;std::vector<std::uint8_t> copy;
         check(squeezeHud(g.bytes,regs,image,squeeze,copy),"a HUD quad is squeezed");
         check(squeeze.scene_fbp==0x70,"the depth-tested draw names the scene's frame");
-        check(xOf(copy,hud,0)==352 && xOf(copy,hud,1)==448,"the HUD quad keeps its place in the 4:3 middle");
+        check(xOf(copy,hud,0)==384 && xOf(copy,hud,1)==480,"the radar about the right half's middle");
         check(uOf(copy,hud,1)==128,"the HUD quad's texture is read whole");
         check(xOf(copy,pass,0)==0 && xOf(copy,pass,1)==512,"a pass as wide as the frame stays");
         check(regs[0x4C]==(0x70|(8u<<16)),"the frame register carries to the next transfer");
@@ -67,14 +84,14 @@ int main() {
         auto regs=start();unsigned image=0;std::vector<std::uint8_t> copy;
         check(!squeezeHud(g.bytes,regs,image,squeeze,copy),"depth-tested draws and other buffers are left");
     }
-    {   // A read-back: the screen at 384..512 copied 1:1 into a 128-pixel buffer reads at 352..448 instead; a copy at
+    {   // A read-back: the screen at 384..512 copied 1:1 into a 128-pixel buffer reads at 384..480 instead; a copy at
         // half size is left.
         Gif g;g.scene(0x70);g.ad(0x4C,0xE0|(2u<<16));g.ad(0x06,(0x70u*32)|(8u<<14)); // TEX0_1: the scene's frame, 512 wide.
         const auto copy_at=g.bytes.size();g.draw(sprite,{{{0,0,384,332}},{{128,128,512,460}}});
         const auto half_at=g.bytes.size();g.draw(sprite,{{{0,0,0,0}},{{128,224,256,448}}});
         auto regs=start();unsigned image=0;std::vector<std::uint8_t> copy;
         check(squeezeHud(g.bytes,regs,image,squeeze,copy),"a HUD read-back is changed");
-        check(uOf(copy,copy_at,0)==352 && uOf(copy,copy_at,1)==448,"the read-back reads where the squeezed HUD goes");
+        check(uOf(copy,copy_at,0)==384 && uOf(copy,copy_at,1)==480,"the read-back reads where the squeezed HUD goes");
         check(xOf(copy,copy_at,1)==128,"the read-back's own position stays");
         check(uOf(copy,half_at,1)==256 && xOf(copy,half_at,1)==128,"a scaled copy of the frame stays");
     }
@@ -86,7 +103,7 @@ int main() {
         check(image==3,"the IMAGE quadwords left carry to the next transfer");
         Gif next;for(int i=0;i<3;++i)next.qword(0xFFFFFFFFFFFFFFFFull,0xFFFFFFFFFFFFFFFFull);
         next.scene(0x70);const auto hud=next.bytes.size();next.draw(sprite,{{{384,332,0,0}},{{512,460,128,128}}});
-        check(squeezeHud(next.bytes,regs,image,squeeze,copy) && image==0 && xOf(copy,hud,0)==352,"after the IMAGE data the tags are read");
+        check(squeezeHud(next.bytes,regs,image,squeeze,copy) && image==0 && xOf(copy,hud,0)==384,"after the IMAGE data the tags are read");
     }
     {   // Scale 1 (the HUD stretched with the picture): nothing changes.
         HudSqueeze off;Gif g;g.scene(0x70);g.draw(sprite,{{{384,332,0,0}},{{512,460,128,128}}});
