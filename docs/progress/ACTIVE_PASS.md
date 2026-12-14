@@ -7,19 +7,24 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.6 (2026-12-14, `dist/BT2-Recomp-v0.6.zip`) is the last release;
   everything since is unreleased.
-- **Gate:** passed 2026-12-14 08:41 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 17:28 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
-- **Decided, not started: 120 fps at 4x** (the user, 2026-12-14). Build it without measuring first, as an
-  experimental launcher option that turns super-sampling down to 4x automatically while it is on: three in-between
-  pictures a fight frame (blend weights 1/4, 1/2, 3/4; the 0.5 is fixed today in `in_between_frames.cpp`), the
-  presenter pacing quarter frames, the camera-cut repeats and rests per picture. Menus and films stay at 60. The
-  assessment and its numbers: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "120 fps". Not started
-  2026-12-14 because the usage allowance was nearly spent.
 
-## The last pass (2026-12-14, latest): run-ahead planned, step 1 measured
+## The last pass (2026-12-14, latest): 120 fps fights, experimental
+
+The user: "start with the 120fps". Built: the setting "Battle frame rate" (30, 60, 120 (experimental); at 120 at
+most 4x), `BT2_IN_BETWEEN_PICTURES=3` for the probe. Three in-between pictures a fight frame (1/4 as the list comes,
+1/2 and 3/4 redrawn from the frame's start, `InBetweenFrames::drawAgain`), a quarter frame apart; the frame's own
+picture 8.3 ms later than at 60. Check mode: the redrawn picture pixel-equal to the main one. CPU fight at the user's
+settings at 4x: 118.8 pictures a second, 92% a quarter frame apart within 1 ms; numbers in the
+[60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "120 fps". **Waiting for the user:** 120 in play on their
+screen (pictures in `work/frames/120fps-present/`); Windows composed the fullscreen window in the PresentMon run (AMD
+Software open), so the directly flipped display side is unmeasured. Not done: above 4x.
+
+## The pass before: run-ahead planned, step 1 measured
 
 The user: "do input lag". [Run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md) written; step 1 measured (`BT2_RUN_AHEAD_MEASURE`):
 a fight frame writes about 1 MiB of guest memory, the fight's wait (0x28C790) is reached by the same native call
@@ -36,7 +41,7 @@ were declined as compromises; the user asked for another approach. Not yet done:
 PCSX2 (`--log @3140a8` for the pad, `@320148` reads, a stop site at the decoder call `@24bf18`; do not put a `--site`
 on 0x28BDA0 with `--pad-script`: the two stubs share that entry and the game hangs).
 
-## The pass before: cuts repeat, earlier rests, fewer copies
+## Earlier: cuts repeat, earlier rests, fewer copies
 
 The user's "do 3 4 and 6 7 and 8". Done: camera cuts repeat their picture at the in-between moment (7); the
 in-between pictures rest from the first sign of falling behind, D8 step 3 (3); the in-between thread copies only the

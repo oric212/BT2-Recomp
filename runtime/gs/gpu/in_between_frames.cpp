@@ -111,6 +111,10 @@ InBetweenFrames::~InBetweenFrames() {
     std::cerr<<"; the pieces' bones left at the newer pose: "<<refusals.bones_turned<<" turned too far, "<<refusals.bones_moved<<" moved too far, "
         <<refusals.bones_unpaired<<" without one in the older frame, of "<<refusals.bones<<" in changed pairs, in "<<frames_with_bones_left<<" in-between pictures; fighters held whole at the newer pose for it: "<<refusals.fighters_held;
     if(early_shown+early_late+early_unpaired)std::cerr<<"; early (at their list's field's end): "<<early_shown<<" shown, "<<early_late<<" too late, "<<early_unpaired<<" unpaired";
+    if(pictures>1) {
+        std::cerr<<"; 120 fps, the later pictures: "<<later_drawn<<" drawn ("<<(later_drawn?later_seconds*1000/later_drawn:0)<<" ms each), early "
+            <<later_shown<<" shown and "<<later_late<<" too late; "<<later_unpaired<<" frames without them";
+    }
     if(names_.shared_hits+names_.shared_misses)std::cerr<<"; texture hashes taken from the main renderer's: "<<names_.shared_hits<<" of "<<names_.shared_hits+names_.shared_misses;
     if(drawn) {
         const double per=1000.0/drawn;
@@ -251,11 +255,11 @@ void InBetweenFrames::hand() {
 }
 
 bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,
-                                  Clock::duration limit,std::function<void(bool shown,Clock::time_point at)> then) {
+                                  Clock::duration period,std::function<void(bool shown,Clock::time_point at,unsigned later)> then) {
     if(!recording_.streamed || recording_.early)return false;
     hand(); // What came after the list in this field.
     recording_.early=true;
-    thread_.pushTask([this,display,crt_mode,field,field_end,limit,then=std::move(then)] {
+    thread_.pushTask([this,display,crt_mode,field,field_end,period,then=std::move(then)] {
         {std::lock_guard<std::mutex> hold(lock_);if(failure_)return;}
         try {
             early_drawn_=true;
@@ -265,15 +269,24 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
             else {
                 picture_=mirror_.vsync(display,crt_mode,field);
                 const auto after=Clock::now()-field_end;
-                if(!picture_.first || after>limit)++early_late;
+                if(!picture_.first || after>period)++early_late;
                 else {
                     at=field_end+std::max(after,early_moment_.note(after));
                     shown_now=primary_.presentPictureAt(mirror_,at,'E');
                     if(shown_now)++early_shown;
                 }
             }
+            // 120 fps: the later pictures, each a quarter frame after the one before; one drawn too late is left out.
+            const auto gap=period*2/(pictures+1);
+            unsigned later=0;
+            for(unsigned k=2;k<=pictures && shown_now;++k) {
+                if(!drawAgain(k,display,crt_mode,field)) {++later_unpaired;break;}
+                const auto due=at+gap*(k-1);
+                if(Clock::now()>due+gap/2) {++later_late;continue;}
+                if(primary_.presentPictureAt(mirror_,due,'Q')) {++later_shown;++later;}
+            }
             if(!shown_now)at=field_end+early_moment_.now();
-            then(shown_now,at);
+            then(shown_now,at,later);
         } catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
     });
     return true;
@@ -303,6 +316,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         stream_=Stream{};early_drawn_=false;
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
+        if(pictures>1) {stream_.start.emplace(*stream_.vif1);stream_.slot=slot;}
         mirror_.takeState(primary_,slot);
         stream_.split.take+=since(begin);
     }
@@ -311,6 +325,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         if(!e->vif1) {
             const auto at=Clock::now();
             e->eachOutput([this](std::span<const std::uint8_t> data){send(data);});
+            if(pictures>1 && stream_.paired)stream_.ran.push_back(Ran{e});
             stream_.split.run+=since(at);
             continue;
         }
@@ -318,11 +333,12 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         const Event* older=stream_.next<stream_.older.size()?stream_.older[stream_.next]:nullptr;
         ++stream_.next;
         bool mid=false; // The list blended into blended_.
+        std::optional<Vif1Pairing> pairing;
         if(stream_.paired && older) {
             const auto* x=older->walk();const auto* y=e->walk();
             // A cut is found from the scene's camera first: pairing a cut's lists took up to 41 ms (vu/vif1_blend.h).
             const float first_turn=x && y?firstCameraTurn(*x,older->words,*y,e->words):1.0f;
-            auto pairing=x && y && first_turn>=vif1_camera_cut?pairVif1(*x,*y):std::nullopt;
+            if(x && y && first_turn>=vif1_camera_cut)pairing=pairVif1(*x,*y);
             if(x && y && first_turn<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
             else if(!pairing) {stream_.paired=false;stream_.why=x && y?Unpaired::TooManyEdits:Unpaired::Unwalkable;}
             else if(cameraTurn(*pairing,older->words,e->words)<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
@@ -330,7 +346,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
                 std::size_t refused=0,words=0;
                 Vif1Refusals kinds;
                 blended_.reset(e->words);
-                blendVif1(blended_,*pairing,older->words,e->words,scan_replay?1.0f:0.5f,&words,nullptr,&refused,&kinds);mid=true;
+                blendVif1(blended_,*pairing,older->words,e->words,weight(1),&words,nullptr,&refused,&kinds);mid=true;
                 refused_pairs+=refused;blended_words+=words;
                 const auto pairs=pairing->pairs.size();
                 ++refused_share[std::min<std::size_t>(pairs?refused*100/pairs:0,refused_share.size()-1)];
@@ -341,6 +357,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             if(stream_.paired)stream_.why=Unpaired::Transfers; // More transfers in the newer frame.
             stream_.paired=false;
         } // Else a small transfer past the older frame's last: run as it is.
+        if(pictures>1 && stream_.paired)stream_.ran.push_back(Ran{e,mid?older:nullptr,mid?std::move(pairing):std::nullopt});
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
         if(mid)blended_.each([&](std::span<const std::uint32_t> words){stream_.vif1->run(words,to_gs,to_gs);}); // In pieces (vu/vif1_blend.h).
@@ -352,6 +369,39 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     stream_.split.finish+=since(submit_begin);
     stream_.seconds+=since(begin);
     stream_.split.processor+=threadProcessorSeconds()-begin_processor;
+}
+
+void InBetweenFrames::sendRest(const Frame& frame) {
+    for(std::size_t n=frame.handed;n<frame.used;++n) {
+        frame.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
+        if(pictures>1 && stream_.paired)stream_.ran.push_back(Ran{&frame.events[n]});
+    }
+}
+
+// The same frame again from its start (the main renderer's state then, the VIF1/VU1 copy), its lists blended at the
+// later weight with the pairings found for the first picture. The second renderer's GS registers are not taken from the
+// main renderer: they stay as the first picture left them (the frame's end), which the game's lists set again before
+// they draw (checked with BT2_SIXTY_FPS=check: the last picture, drawn this way, equals the main renderer's).
+bool InBetweenFrames::drawAgain(unsigned k,const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field) {
+    if(!stream_.start || !pairedToEnd())return false;
+    using Clock=std::chrono::steady_clock;
+    const auto begin=Clock::now();
+    mirror_.takeState(primary_,stream_.slot);
+    Vif1 vif1=*stream_.start;
+    const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data){send(data);};
+    for(const auto& ran:stream_.ran) {
+        const Event& e=*ran.event;
+        if(!e.vif1) {e.eachOutput([this](std::span<const std::uint8_t> data){send(data);});continue;}
+        if(!ran.pairing) {vif1.run(e.words,to_gs,to_gs);continue;}
+        blended_.reset(e.words);
+        blendVif1(blended_,*ran.pairing,ran.older->words,e.words,weight(k));
+        blended_.each([&](std::span<const std::uint32_t> words){vif1.run(words,to_gs,to_gs);});
+    }
+    mirror_.submit();
+    picture_=mirror_.vsync(display,crt_mode,field);
+    later_seconds+=std::chrono::duration<double>(Clock::now()-begin).count();
+    later_drawn+=picture_.first!=0;
+    return picture_.first!=0;
 }
 
 bool InBetweenFrames::pairedToEnd() const {
@@ -375,9 +425,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
     if(finished.streamed && job.field>=slow[0] && job.field<slow[1])std::this_thread::sleep_for(std::chrono::milliseconds(slow[2]));
     bool ready=false;
     if(finished.streamed) {
-        for(std::size_t n=finished.handed;n<finished.used;++n) {
-            finished.events[n].eachOutput([this](std::span<const std::uint8_t> data){send(data);});
-        }
+        sendRest(finished);
         mirror_.submit();
         if(finished.fight)dumpListedFlip(job.field,finished);
         if(early_drawn_) {
@@ -387,7 +435,12 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
             picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
             ready=picture_.first!=0;
             if(ready)mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
-            if(ready && on_picture)on_picture(job.id);
+            if(ready && on_picture)on_picture(job.id,1);
+            // 120 fps: the later pictures, each shown from here as it is drawn.
+            for(unsigned k=2;ready && k<=pictures;++k) {
+                if(!drawAgain(k,job.privileged,job.crt_mode,job.field)) {++later_unpaired;break;}
+                if(on_picture)on_picture(job.id,k);
+            }
         }
         if(finished.fight && !ready) {
             auto why=stream_.why;

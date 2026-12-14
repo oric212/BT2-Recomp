@@ -602,6 +602,9 @@ Variants and checks:
 - **`BT2_SIXTY_FPS=replay`** only replays the frames on the second renderer.
 - **`BT2_SIXTY_FPS_SNAPSHOT="<flip>:<path>;..."`** saves the second renderer's picture of the frame started at that
   flip.
+- **`BT2_IN_BETWEEN_PICTURES=3`** (the setting "Battle frame rate" at 120): three in-between pictures a fight frame,
+  a quarter frame apart; the 60 fps line then adds the later pictures drawn, shown and late. With `check` the
+  snapshot is the third picture, redrawn from the frame's start. Not with `replay` or `BT2_SIXTY_FPS_DELAY=1`.
 - **`BT2_SIXTY_FPS_DISPLAY=<n>`** scans the in-between pictures out with the display registers of n flips back
   (default 1, checked).
 - **`BT2_IN_BETWEEN_GRAPHICS_QUEUE=1`** puts the second renderer back on the graphics queue, for comparisons.

@@ -241,7 +241,7 @@ inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> 
     buttons.note="With HD textures: the pack's PlayStation buttons, or its Xbox ones. From the next start.";
     buttons.available=[&s]{return s.hd_textures;};
     screen.entries.push_back(buttons);
-    screen.entries.push_back(toggle("Frame rate display",s.show_frame_rate,changed,"Pictures per second in the corner: 60 in menus, 30 in fights (60 with 60 fps battles)."));
+    screen.entries.push_back(toggle("Frame rate display",s.show_frame_rate,changed,"Pictures per second in the corner: 60 in menus, 30 in fights (60 or 120 with the battle frame rate)."));
     return screen;
 }
 // `pack`: the launcher's look in data/textures, the pack's folder name or empty when there is none; not given (the
@@ -260,14 +260,22 @@ inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> chan
     }
     screen.entries.push_back(hd);
     MenuEntry samples;samples.label="Super-sampling";
-    samples.value=[&s]{return superSamplingName(s.super_sampling);};
+    samples.value=[&s]{return superSamplingName(s.super_sampling)+(s.gameSuperSampling()!=s.super_sampling?" (4x at 120 fps)":"");};
     samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, round.
         s.super_sampling=direction<0?(s.super_sampling==1?16:s.super_sampling/2):(s.super_sampling==16?1:s.super_sampling*2);changed();
     };
     samples.note="The resolution the game is drawn at (its own is 640 x 448). 2x and 8x smooth edges at the size before them; 16x is the sharpest. From the next start.";
     screen.entries.push_back(samples);
     screen.entries.push_back(toggle("Widescreen",s.widescreen,changed,"16:9: the game draws a wider view. Menus are stretched; the fight HUD keeps its shape (More: Fight HUD at 4:3). From the next start."));
-    screen.entries.push_back(toggle("60 fps battles",s.sixty_fps,changed,"A picture between each two of the fight's 30 frames per second; the fight itself is unchanged. From the next start."));
+    // 30, 60 or 120 (experimental) pictures a second in fights, round.
+    MenuEntry battle;battle.label="Battle frame rate";
+    battle.value=[&s]{return std::string(!s.sixty_fps?"30":!s.fights_120_fps?"60":"120 (experimental)");};
+    battle.adjust=[&s,changed](int direction) {
+        const unsigned now=!s.sixty_fps?0:!s.fights_120_fps?1:2,next=(now+(direction<0?2:1))%3;
+        s.sixty_fps=next>0;s.fights_120_fps=next==2;changed();
+    };
+    battle.note="Pictures a second in fights, drawn between the fight's own 30; the fight itself is unchanged. 120 is experimental, for 120 Hz or VRR displays, and draws at most 4x super-sampling. From the next start.";
+    screen.entries.push_back(battle);
     screen.entries.push_back(menuAction("More",[&host,&s,changed]{host.menu.open(graphicsMore(host,s,changed));},
         "Window size, integer scaling, variable refresh, low input lag, HD outline, depth of field, fight HUD, button art, frame rate display."));
     return screen;
@@ -346,7 +354,7 @@ inline MenuScreen settingsHub(MenuHost& host,Settings& s,std::function<void()> c
         if(cards) {e.card=true;e.card_text=text;}
         screen.entries.push_back(std::move(e));
     };
-    group("Graphics","Picture, HD\n60 fps",[&host,&s,changed,pack]{host.menu.open(graphics(host,s,changed,pack));},"Fullscreen, HD textures, super-sampling, widescreen, 60 fps battles, and more.");
+    group("Graphics","Picture, HD\n60 fps",[&host,&s,changed,pack]{host.menu.open(graphics(host,s,changed,pack));},"Fullscreen, HD textures, super-sampling, widescreen, battle frame rate, and more.");
     group("Controls","Buttons, pads\nFast forward",[&host,&s,changed]{host.menu.open(controls(host,s,changed));},"Button mapping, sticks, fast forward, the in-game menu, a second controller.");
     group("Sound","Volumes",[&host,&s,changed]{host.menu.open(sound(s,changed));},"Master, music and effects volume.");
     group("Game files","Disc, memory card\nLoading",[&host,&s,changed,files]{host.menu.open(gameFiles(s,changed,files?files():std::vector<MenuEntry>{}));},

@@ -44,7 +44,7 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.widescreen=true;s.hud_4_3=false;s.sixty_fps=true;s.hd_outline=false;s.light_depth_of_field=true;s.edge_smoothing=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.widescreen=true;s.hud_4_3=false;s.sixty_fps=true;s.fights_120_fps=true;s.hd_outline=false;s.light_depth_of_field=true;s.edge_smoothing=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.hd_outline && Settings::parse("disc =\n").hd_outline,"the HD outline is on by default, also in older files");
@@ -58,6 +58,14 @@ int main() {
         check(Settings{}.struggle_buttons && Settings::parse("disc =\n").struggle_buttons,"beam struggles by buttons on by default, also in older files");
         check(!Settings{}.variable_refresh && !Settings::parse("disc =\n").variable_refresh,"variable refresh off by default (other displays would tear)");
         check(Settings{}.low_input_lag && Settings::parse("disc =\n").low_input_lag,"low input lag on by default, also in older files");
+        {
+            Settings b;b.super_sampling=16;
+            check(!Settings::parse("disc =\n").fights_120_fps && b.gameSuperSampling()==16,"120 fps battles off by default, also in older files");
+            b.sixty_fps=b.fights_120_fps=true;
+            check(b.gameSuperSampling()==4,"120 fps battles draw at most 4x");
+            b.super_sampling=2;check(b.gameSuperSampling()==2,"below 4x, 120 fps keeps the choice");
+            b.sixty_fps=false;b.super_sampling=16;check(b.gameSuperSampling()==16,"120 needs 60 fps battles on");
+        }
         // The settings' groups (the launcher's Settings and the in-game menu): Graphics with its five main choices and More,
         // Controls, Sound, Game files. One window and input for the screens that need them.
         ViewerWindow group_window;HostInput group_input;MenuHost group_host(group_window,group_input);
@@ -66,7 +74,7 @@ int main() {
             const auto hub=menu_screens::settingsHub(group_host,e,[]{},true);
             check(labels(hub)==std::vector<std::string>{"Graphics","Controls","Sound","Game files"} && hub.first_look && hub.entries[0].card,"the settings as four cards");
             check(!menu_screens::settingsHub(group_host,e,[]{},false).entries[0].card,"in the in-game menu, a list");
-            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Super-sampling","Widescreen","60 fps battles","More"},"graphics: the main choices");
+            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Super-sampling","Widescreen","Battle frame rate","More"},"graphics: the main choices");
             check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","Variable refresh rate","Low input lag","HD outline",
                   "Light depth of field","Fight HUD at 4:3","Edge smoothing","Button art","Frame rate display"},"the rest under More");
             // Fast loading is with the game's files, not fast forward; beam struggles by buttons with the controls.

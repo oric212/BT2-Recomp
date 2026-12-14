@@ -311,7 +311,10 @@ void GpuWindowPresenter::show(void* window,const DisplayFrame* frame,Rect at,uns
 // picture (45 times in a 3,000-frame fight at 16x, 2026-12-10).
 void GpuWindowPresenter::queue(Request request) {
     const bool scheduled=request.after_last || request.present_at!=std::chrono::steady_clock::time_point{};
-    if(pending_.size()>=(scheduled?3u:2u)) {
+    // Scheduled pictures: three waiting at most; with 120 fps fights (BT2_IN_BETWEEN_PICTURES=3) five, a frame's three
+    // in-between pictures and its own after the one before (gs/gpu/in_between_frames.h).
+    static const unsigned most_scheduled=std::getenv("BT2_IN_BETWEEN_PICTURES") && std::string_view(std::getenv("BT2_IN_BETWEEN_PICTURES"))=="3"?5u:3u;
+    if(pending_.size()>=(scheduled?most_scheduled:2u)) {
         static std::ofstream log=[] {const char* p=std::getenv("BT2_LATENCY_LOG");return p?std::ofstream(std::string(p)+".replaced"):std::ofstream();}();
         if(log.is_open())log<<"replaced,"<<pending_.back().kind<<','<<request.kind<<','<<request.queued_us<<'\n';
         pending_.back()=std::move(request);

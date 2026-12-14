@@ -199,6 +199,29 @@ Asked for again the same day: still not started, for the same numbers. It needs 
 super-sampling for 120 fps (at 4x the GS work is about a quarter), or first the BT3 port's cheaper in-between pictures
 (the main renderer's processed draws replayed with blended vertices: native fight rendering plan).
 
+**Built (2026-12-14, the user's decision: experimental, at 4x).** The setting "Battle frame rate" (30, 60 or
+120 (experimental); `fights_120_fps` with `sixty_fps`) sets `BT2_IN_BETWEEN_PICTURES=3` and starts the game at
+4x when more is chosen (`Settings::gameSuperSampling`). The in-between thread draws the first picture (weight 1/4)
+as the list comes, as at 60; once the frame is complete it draws it twice again from its start (`drawAgain`: the
+main renderer's kept state taken again, the VIF1/VU1 copy of the frame's start, the pairings found for the first
+picture) at 1/2 and 3/4. Early path (Low input lag): the three go out a quarter frame apart from the first's moment,
+a later one drawn more than half a quarter frame after its time left out, then the frame's own picture three quarters
+of a frame after the first (camera cuts: repeated at each quarter). Direct path: each a quarter frame after the one
+before. The presenter holds up to five scheduled pictures (three before). The second renderer's GS registers are
+not taken again: they stay as the first picture left them (the frame's end).
+- **Checked:** `BT2_SIXTY_FPS=check` with three pictures (each drawn all the way): the third, redrawn from the start,
+  pixel-equal to the main picture at flips 900, 1200 and 1500 of the CPU fight (4x); 3,828 later pictures drawn.
+- **Measured** (CPU fight, fullscreen, the user's settings at 4x: HD, widescreen, light depth of field, edge
+  smoothing, Low input lag, VRR; `BT2_LATENCY_LOG`, two runs): 118.8 pictures a second over 64 s of fight, 60 of
+  63 seconds at 115 or more; 92.1% of intervals within 1 ms of a quarter frame (8.34 ms), 95.1% within 2 ms; the
+  later pictures 9.8 ms each on the in-between thread (5.2 headless), 3,661 of 3,734 on time (3,636 of 3,726 in the
+  second run), the first 1,867 shown and 46 late; the game waited 0.5 ms in all. The second renderer's GS thread
+  works 23.7 ms a frame. PresentMon in the second run: Windows composed the fullscreen window (AMD Software was
+  open), 6.3% of presents dropped, display latency 17.1 ms median: on the display's side not yet seen directly
+  flipped.
+- **Left:** the user's look on their screen; a directly flipped capture; above 4x (the GPU and the GS thread's time
+  at 8x and 16x not measured).
+
 ## Compared with v0.5 (2026-12-14)
 
 The user's question: is 60 fps held more often than in v0.5? The same CPU fight at the user's settings (16x, HD,

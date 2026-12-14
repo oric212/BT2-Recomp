@@ -21,6 +21,10 @@
 // checks and snapshots); otherwise the thread may run up to a frame behind (keepPace): a picture it
 // finishes after its field is left out, and the game's thread waits only when the thread is more than a
 // frame behind, so a slower processor costs in-between pictures, not the game's pace.
+// 120 fps fights (experimental, `pictures` 3; docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md, "120 fps"): the first
+// in-between picture (a quarter of the way) is drawn as the frame comes; once the frame is complete the thread draws it
+// again from its start at a half and at three quarters (drawAgain: the main renderer's state taken again, the VIF1/VU1
+// copy of the frame's start, the same pairings), each shown a quarter frame after the one before.
 #pragma once
 #include "host/usual_moment.h"
 #include "gs/cpu/gs_command_sink.h"
@@ -71,13 +75,24 @@ public:
     // flips later), and so is the in-between picture streamed as the list came. The thread finishes that picture now,
     // scanned out with `display` (the registers that will show the newer frame), and presents it in the main
     // renderer's window at the moment such pictures are usually drawn after `field_end` (unless later than `limit`
-    // after it); then calls `then(shown,at)` with whether it was presented and when, for the newer frame's picture to
-    // follow a field later. False, starting nothing, when the recording was not drawn as it came. The flip's job then
-    // draws no picture of its own.
+    // after it, `period` a field); with 120 fps the later in-between pictures follow it a quarter frame apart (`period` /
+    // 2 each; one not drawn by its time plus half of that is left out); then calls `then(shown,at)` with whether the
+    // first was presented and when, for the newer frame's picture to follow (mainAfter()), and how many later ones were.
+    // False, starting nothing, when the recording was not drawn as it came. The flip's job then draws no picture of its own.
     using Clock=std::chrono::steady_clock;
-    bool finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,Clock::duration limit,
-                     std::function<void(bool shown,Clock::time_point at)> then);
+    bool finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,Clock::duration period,
+                     std::function<void(bool shown,Clock::time_point at,unsigned later)> then);
     unsigned early_shown=0,early_late=0,early_unpaired=0; // On the thread: early in-between pictures presented, too late, not paired.
+    // In-between pictures per fight frame: 1 (60 fps) or 3 (120 fps). Set before the first frame.
+    unsigned pictures=1;
+    // The blend's weight of in-between picture `k` (1 to pictures): k / (pictures + 1).
+    float weight(unsigned k) const {return scan_replay?1.0f:float(k)/float(pictures+1);}
+    // How long after the first in-between picture the newer frame's own picture goes, in fields (`period`): 1 at 60 fps,
+    // 1.5 at 120 (three quarter frames).
+    Clock::duration mainAfter(Clock::duration period) const {return period*2*pictures/(pictures+1);}
+    // 120 fps: the second and third pictures drawn, and of the early ones presented and too late; the frames whose later
+    // pictures could not be drawn; the thread's time drawing them.
+    unsigned later_drawn=0,later_shown=0,later_late=0,later_unpaired=0;double later_seconds=0;
     // Waits for the frame (rethrowing its failure); returns whether an in-between picture is
     // ready. Called before the main renderer's flip, before showing or reading the second renderer's
     // picture, and harmless when nothing is running.
@@ -127,8 +142,9 @@ public:
     Vif1Refusals refusals; // The refused pairs of the lists blended, by kind.
     std::array<unsigned,12> refused_share{}; // Lists blended, by their changed pairs refused in percent of the pairs (11: 11% or more).
     std::atomic<unsigned> shown{0}; // Counted by whoever shows them (the caller, or on_picture on the thread).
-    // Called on the thread as soon as a fight's in-between picture is drawn (its job id), to show it from there.
-    std::function<void(std::uint64_t job)> on_picture;
+    // Called on the thread as soon as a fight's in-between picture is drawn (its job id and which, 1 to pictures), to show
+    // it from there.
+    std::function<void(std::uint64_t job,unsigned picture)> on_picture;
     std::uint64_t refused_pairs=0,blended_words=0; // Changed unpack pairs left as they are, words blended (vu/vif1_blend.h).
     double waited_seconds=0; // The game's thread waiting for the frame.
     unsigned paced_waits=0; // Flips at which keepPace waited (more than 2 ms).
@@ -172,8 +188,16 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;}; // bones: the pieces' bones left at the newer pose.
+    // With 120 fps also what the later pictures run again: the VIF1/VU1 state and the keepState slot at the frame's start,
+    // and the newer frame's events in order, each VIF1 one with its partner and pairing (none: run as it is).
+    struct Ran {const Event* event=nullptr;const Event* older=nullptr;std::optional<Vif1Pairing> pairing;};
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split; // bones: the pieces' bones left at the newer pose.
+                   std::optional<Vif1> start;unsigned slot=0;std::vector<Ran> ran;};
     Stream stream_;
+    void sendRest(const Frame& frame); // The thread: the events not handed (drawn at the flip), noted for the later pictures.
+    // The thread, 120 fps: in-between picture `k` (2 or 3) of the frame drawn as it came, scanned out with `display`;
+    // whether there is a picture.
+    bool drawAgain(unsigned k,const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field);
     // Whether the newer frame's transfers all paired with the older frame's, but for spare ones past the other's last
     // (vif1SpareTransfer: run as they are, or left out).
     bool pairedToEnd() const;

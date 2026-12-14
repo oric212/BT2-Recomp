@@ -121,6 +121,10 @@ The overlay and the launcher hold the "HD textures" entry since 2026-10-20, with
 
 An optional entry under Display, off by default ([60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md)); shown as unavailable until it works.
 
+Since 2026-12-14 the Graphics entry "Battle frame rate": 30, 60 or 120 (experimental), round (`sixty_fps` and
+`fights_120_fps` in the settings file). 120 draws at most 4x super-sampling while it is on; the Super-sampling entry then
+says "(4x at 120 fps)".
+
 ## Order of work
 
 1. **Host input and controller support — done 2026-10-13:** the keyboard, the first XInput pad and a DualSense read directly over HID (USB and Bluetooth) feed the native controller service (`runtime/host/host_input.h`, `input_mapping.h`, `playstation_report.h`). Not checked: an XInput pad and a DualSense on real hardware (the user tries them).
