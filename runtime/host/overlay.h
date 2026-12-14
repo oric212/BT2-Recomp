@@ -47,8 +47,8 @@ inline OverlayResult runOverlay(Settings& settings,const std::string& settings_p
     };
     MenuScreen main;main.title="Paused";
     main.entries.push_back(menuAction("Resume",[&]{host.finished=true;}));
-    // The settings as in the launcher (menu_screens::settingsHub), listed over the game.
-    main.entries.push_back(menuAction("Settings",[&]{host.menu.open(menu_screens::settingsHub(host,settings,changed,false));},"Graphics, controls, sound, fast loading."));
+    // The settings as in the launcher (menu_screens::settingsTabs), over the game.
+    main.entries.push_back(menuAction("Settings",[&]{host.menu.open(menu_screens::settingsTabs(host,settings,changed));},"Display, picture, controls, sound, loading."));
     main.entries.push_back(menuAction("Return to the title screen",[&]{confirmed("Return to the title screen?",OverlayResult::Title);},"Starts the game again; the logos and films pass in fast forward."));
     main.entries.push_back(menuAction("Quit to the launcher",[&]{confirmed("Quit to the launcher?",OverlayResult::Launcher);}));
     main.entries.push_back(menuAction("Quit game",[&]{confirmed("Quit the game?",OverlayResult::Quit);}));

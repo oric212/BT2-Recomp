@@ -164,8 +164,29 @@ private:
         const std::string& note=!prompt.empty()?prompt:screen.entries[screen.highlighted].note;
         if(!note.empty())noteLines(note,!prompt.empty()?RGB(255,225,120):RGB(150,150,164));
         const int by=h-unit*3;
-        hint(Symbol::Cross,"Enter",w*34/100,by,unit);
-        if(back)hint(Symbol::Circle,"Back",w*58/100,by,unit);
+        const bool tabs=!screen.tabs.empty();
+        hint(Symbol::Cross,"Enter",w*(tabs?24:34)/100,by,unit);
+        if(back)hint(Symbol::Circle,"Back",w*(tabs?44:58)/100,by,unit);
+        if(tabs)text("Q / E   LB / RB   Tabs",w*62/100,by-unit/12,hint_,RGB(226,226,232));
+    }
+    // A screen's tabs (MenuScreen::tabs) across the page at `y`: the chosen one lit, with a bar under it; returns the row's
+    // bottom.
+    int tabBar(const MenuScreen& screen,int y,double seconds) {
+        const int w=int(width_),h=int(height_),unit=h/24,t=std::max(unit/12,2);
+        const double pulse=0.5+0.5*std::sin(seconds*3.0);
+        HFONT font=listFont(unit*4/5);
+        const int gap=unit*3/2;
+        int total=-gap;
+        for(const auto& name:screen.tabs)total+=extent(name,font)+gap;
+        int x=w/2-total/2;
+        for(unsigned n=0;n<screen.tabs.size();++n) {
+            const bool on=n==screen.tab;const int tw=extent(screen.tabs[n],font);
+            text(screen.tabs[n],x,y,font,on?RGB(BYTE(120+30*pulse),BYTE(210+20*pulse),255):RGB(150,150,162));
+            if(on)cutFill(x,y+unit*6/5,x+tw,y+unit*6/5+t,0,0x0060C8FFu,0.9);
+            x+=tw+gap;
+        }
+        cutFill(w*20/100,y+unit*6/5+t,w*80/100,y+unit*6/5+t*3/2+1,0,0x00FFFFFFu,0.08); // A faint line under the row.
+        return y+unit*2;
     }
     // A first-look screen with a row of cards (MenuEntry::card; the online page and the settings): black, the logo and
     // the heading, the cards side by side (cut corners, a light top; the chosen one lit, edged in pulsing light blue with a
@@ -218,7 +239,7 @@ private:
         if(entries.empty())return;
         const double pulse=0.5+0.5*std::sin(seconds*3.0);
         const int row=std::min(unit*3/2,(h-unit*6-y)/std::max(int(entries.size()),1)),pad=unit/2,t=std::max(unit/12,2);
-        HFONT font=row<unit*3/2?listFont(row*2/3):listFont(unit*4/5);
+        HFONT font=listFont(std::min(row*2/3,unit*4/5)); // Never larger than a full row's: one size from page to page.
         for(const unsigned n:entries) {
             const auto& entry=screen.entries[n];
             const bool on=n==screen.highlighted,usable=entry.usable();
@@ -248,10 +269,12 @@ private:
         std::copy(haze_[0].begin(),haze_[0].end(),bits_);
         SetBkMode(dc_,TRANSPARENT);
         const int w=int(width_);
-        const int y=darkHeader(heading,with_logo);
+        int y=darkHeader(heading,with_logo);
+        if(!screen.tabs.empty())y=tabBar(screen,y-int(height_)/48,seconds);
         std::vector<unsigned> all(screen.entries.size());
         for(unsigned n=0;n<all.size();++n)all[n]=n;
-        rowList(screen,all,y,seconds,w*27/100,w*73/100);
+        const bool tabs=!screen.tabs.empty(); // The settings' tabs: wider, for their labels and values.
+        rowList(screen,all,y,seconds,w*(tabs?20:27)/100,w*(tabs?80:73)/100);
         darkFooter(screen,prompt);
         DisplayFrame frame;frame.width=width_;frame.height=height_;frame.bgra.assign(bits_,bits_+std::size_t(width_)*height_);
         return frame;

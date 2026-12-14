@@ -88,7 +88,7 @@ private:
         MenuScreen main;main.title="BT2 Recomp";
         MenuEntry play=menuAction("Play",[this] {
             if(discReady()) {result=LauncherResult::Start;host_.finished=true;}
-        },"Starts the game. The disc and the memory card: Settings, Game files.");
+        },"Starts the game. The disc and the memory card: Settings, Game.");
         play.value=[this] {
             if(!discReady())return std::string("No game disc in the data folder");
             const auto c=folders_.card(settings_);
@@ -99,11 +99,11 @@ private:
         main.entries.back().available=[this]{return discReady();};
         const std::function<void()> apply=[this]{changed();};
         main.entries.push_back(menuAction("Settings",[this,apply] {
-            host_.menu.open(menu_screens::settingsHub(host_,settings_,apply,true,[this]()->std::optional<std::string> {
+            host_.menu.open(menu_screens::settingsTabs(host_,settings_,apply,0,[this]()->std::optional<std::string> {
                 const auto pack=folders_.texturePack();
                 return pack.empty()?std::string():utf8(std::filesystem::relative(pack,folders_.textures));
             },[this]{return fileEntries();},[this]{return helpEntries();}));
-        },"Graphics, controls, sound, the game disc and the memory card."));
+        },"Display, picture, controls, sound, the disc and the memory card."));
         main.entries.push_back(menuAction("Quit",[this]{result=LauncherResult::Quit;host_.finished=true;}));
         return main;
     }

@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-enum class MenuKey {Up,Down,Left,Right,Confirm,Back};
+enum class MenuKey {Up,Down,Left,Right,Confirm,Back,PreviousTab,NextTab};
 // What an entry of a browser screen is drawn as.
 enum class MenuIcon {None,Disc,NoDisc,Card,CardImage,NewCard};
 
@@ -42,6 +42,10 @@ struct MenuScreen {
     // Drawn in the first screen's look (black, the ring, the logo, the list beside it) though not the first screen, with
     // Back (the user, 2026-11-12: the online pages as the launcher's first screen, not a panel of another style).
     bool first_look=false;
+    // Tabs across the top (the settings; the user, 2026-12-14: less clutter): their names, which this screen is, and what
+    // opens tab n in its place (PreviousTab and NextTab, around the ends).
+    std::vector<std::string> tabs;unsigned tab=0;
+    std::function<void(unsigned)> open_tab;
 };
 
 class Menu {
@@ -64,6 +68,8 @@ public:
         auto& s=stack_.back();
         if(at<s.entries.size() && s.entries[at].usable())s.highlighted=at;
     }
+    // The top screen swapped for another (another tab), its first enabled entry highlighted.
+    void swap(MenuScreen screen) {if(!stack_.empty())stack_.pop_back();open(std::move(screen));}
     bool empty() const {return stack_.empty();}
     std::size_t depth() const {return stack_.size();}
     const MenuScreen& screen() const {return stack_.back();}
@@ -97,6 +103,14 @@ public:
             break;
         }
         case MenuKey::Back: close();break;
+        case MenuKey::PreviousTab: case MenuKey::NextTab: {
+            if(s.tabs.empty() || !s.open_tab)break;
+            const auto count=unsigned(s.tabs.size());
+            const unsigned next=(s.tab+(key==MenuKey::NextTab?1:count-1))%count;
+            const auto open_tab=s.open_tab; // A copy: it replaces this screen.
+            open_tab(next);
+            break;
+        }
         }
     }
 

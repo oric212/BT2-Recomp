@@ -60,7 +60,7 @@ VkOffset3D extent(int width,int height) {return {width,height,1};}
 // BT2_PRESENT_PREPARED=0: a DXGI present's GPU part queued at the picture's time as before (for comparisons; run).
 bool prepareEarly() {static const bool on=!(std::getenv("BT2_PRESENT_PREPARED") && std::string_view(std::getenv("BT2_PRESENT_PREPARED"))=="0");return on;}
 
-// BT2_VARIABLE_REFRESH=1 (the setting "Variable refresh rate"): presented at once, tearing allowed (present).
+// BT2_VARIABLE_REFRESH=1 (the setting "Variable refresh"): presented at once, tearing allowed (present).
 bool variableRefresh() {static const bool on=std::getenv("BT2_VARIABLE_REFRESH") && std::string_view(std::getenv("BT2_VARIABLE_REFRESH"))=="1";return on;}
 
 // BT2_PRESENT_WAIT=1: presents wait for the display's refresh (sync interval 1), as before 2026-12-10 (present).
@@ -503,7 +503,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         // refresh (sync interval 1) was composed by Windows in most fullscreen runs on a 144 Hz display and a quarter
         // of the pictures were never shown; without the wait the same runs were flipped directly, nothing dropped,
         // and the user saw it smoother (2026-12-10, docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md). With the setting
-        // "Variable refresh rate" (BT2_VARIABLE_REFRESH=1) tearing is allowed too: a VRR display then refreshes when
+        // "Variable refresh" (BT2_VARIABLE_REFRESH=1) tearing is allowed too: a VRR display then refreshes when
         // the picture comes. BT2_PRESENT_WAIT=1: the wait for the refresh as before (for comparisons).
         if(s.wsi->uses_dxgi())
             s.wsi->set_present_mode(variableRefresh()?Vulkan::PresentMode::UnlockedMaybeTear

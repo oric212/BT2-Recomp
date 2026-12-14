@@ -1328,7 +1328,7 @@ int main(int argc, char** argv) {
             }} hud_summary;
             std::cerr << (hud_widescreen::install(runtime, 0.75f) ? "Fight HUD at 4:3: on." : "Fight HUD at 4:3: the game's code differs; stretched.") << std::endl;
         }
-        // BT2_STRUGGLE_BUTTONS=1 (the setting "Beam struggles by buttons"): Square and Cross push in a beam struggle.
+        // BT2_STRUGGLE_BUTTONS=1 (the setting "Struggle buttons"): Square and Cross push in a beam struggle.
         if (const char* buttons = std::getenv("BT2_STRUGGLE_BUTTONS"); buttons && std::string_view(buttons) == "1")
             std::cerr << (struggle_buttons::install(runtime) ? "Beam struggles by buttons: on." : "Beam struggles by buttons: the game's code differs; off.") << std::endl;
         // BT2_START_BATTLE / BT2_START_SCREEN / BT2_START_EPISODE: a CPU-against-CPU battle, a screen or a

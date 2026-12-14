@@ -84,7 +84,7 @@ cores off. A single core's speed matters most; on a weaker graphics card, lower 
 **Updating:** unzip the new version and copy your `saves` folder (and `user\settings` to keep your settings) into it.
 
 **HD textures:** put [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/)
-in its own folder inside `data\textures`, then turn on HD textures in Settings > Graphics.
+in its own folder inside `data\textures`, then turn on HD textures in Settings > Picture.
 
 **Online:** one player hosts, the other joins with the host's code ([online setup](docs/guides/release/ONLINE_SETUP.md)).
 
@@ -119,7 +119,7 @@ clicks) opens the in-game menu; hold **Tab** to fast-forward. Every button can b
 
 - **The game stopped?** It says why in plain words (a missing driver, Smart App Control, a wrong disc, a folder it
   cannot write in) and what to try.
-- **Report a bug:** in the launcher, **Settings > Help > Make a report** writes one text file with your PC's details,
+- **Report a bug:** in the launcher, **Settings > Game > Make a report** writes one text file with your PC's details,
   your settings and the last run (no name, no address). Attach it to an [issue](https://github.com/oric212/BT2-Recomp/issues).
   Pressing **F8** in the game right after a glitch saves a record of the last 20 seconds to attach too. Never attach
   disc images or anything from `data`.

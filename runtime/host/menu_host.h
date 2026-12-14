@@ -140,6 +140,7 @@ private:
         set(MenuKey::Left,HostInput::keyDown(VK_LEFT));set(MenuKey::Right,HostInput::keyDown(VK_RIGHT));
         set(MenuKey::Confirm,HostInput::keyDown(VK_RETURN) || HostInput::keyDown(VK_SPACE));
         set(MenuKey::Back,HostInput::keyDown(VK_BACK) || HostInput::keyDown(VK_ESCAPE));
+        set(MenuKey::PreviousTab,HostInput::keyDown('Q') || HostInput::keyDown(VK_PRIOR));set(MenuKey::NextTab,HostInput::keyDown('E') || HostInput::keyDown(VK_NEXT));
         return mask;
     }
     void snapshot() {
@@ -212,90 +213,6 @@ inline std::string superSamplingName(unsigned samples) {
     default:return std::to_string(samples)+"x";
     }
 }
-// The settings, grouped (the user, 2026-11-12: the launcher felt bloated; their choice of Play / Online / Settings):
-// Graphics (the five main choices, the rest under More), Controls, Sound and Game files, from the launcher's Settings
-// and the in-game menu alike. What the game takes at its start says "From the next start" in its note.
-inline MenuScreen graphicsMore(MenuHost& host,Settings& s,std::function<void()> changed) {
-    MenuScreen screen;screen.title="More graphics settings";
-    const unsigned largest=std::min(host.window().largestScale(),Settings::max_window_scale);
-    if(s.window_scale>largest)s.window_scale=largest;
-    // Integer scaling and the window's size apply to a window; the whole screen is always filled.
-    const auto windowed=[&s]{return !s.fullscreen;};
-    screen.entries.push_back(number("Window size",s.window_scale,1,largest,1,"x",changed,"In a window: a multiple of 640 x 448. "+std::to_string(largest)+"x is the nearest to this screen."));
-    screen.entries.back().available=windowed;
-    screen.entries.push_back(toggle("Integer scaling",s.integer_scaling,changed,"In a window. On: whole multiples of the picture, sharp. Off: stretched to the window."));
-    screen.entries.back().available=windowed;
-    screen.entries.push_back(toggle("Variable refresh rate",s.variable_refresh,changed,"For FreeSync, G-Sync or VRR displays: each picture shown the moment it is ready. Leave off on other displays (they would tear). From the next start."));
-    screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Each picture shown as soon as the game has drawn it, a frame sooner after a button. From the next start."));
-    MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"With super-sampling: the fighters' ink outline drawn at the full resolution, smooth instead of in the game's pixel steps. From the next start.");
-    outline.available=[&s]{return s.super_sampling>1;};
-    screen.entries.push_back(outline);
-    screen.entries.push_back(toggle("Light depth of field",s.light_depth_of_field,changed,"The fights' distance blurred at a quarter of the game's strength, so distant detail shows. Off: the game's own blur. From the next start."));
-    MenuEntry hud=toggle("Fight HUD at 4:3",s.hud_4_3,changed,"Widescreen: the fight's bars, radar and counters keep their original shape, each at its own side of the screen. Off: stretched with the picture. From the next start.");
-    hud.available=[&s]{return s.widescreen;};
-    screen.entries.push_back(hud);
-    screen.entries.push_back(toggle("Edge smoothing",s.edge_smoothing,changed,"Smooths stepped edges on the finished picture (the outlines, 2D screens, any edge super-sampling leaves). A little softer overall. From the next start."));
-    MenuEntry buttons;buttons.label="Button art";
-    buttons.value=[&s]{return std::string(s.playstation_buttons?"PlayStation":"Xbox");};
-    buttons.adjust=[&s,changed](int){s.playstation_buttons=!s.playstation_buttons;changed();};
-    buttons.note="With HD textures: the pack's PlayStation buttons, or its Xbox ones. From the next start.";
-    buttons.available=[&s]{return s.hd_textures;};
-    screen.entries.push_back(buttons);
-    screen.entries.push_back(toggle("Frame rate display",s.show_frame_rate,changed,"Pictures per second in the corner: 60 in menus, 30 in fights (60 or 120 with the battle frame rate)."));
-    return screen;
-}
-// `pack`: the launcher's look in data/textures, the pack's folder name or empty when there is none; not given (the
-// in-game menu), the entry does not say.
-inline MenuScreen graphics(MenuHost& host,Settings& s,std::function<void()> changed,std::function<std::optional<std::string>()> pack={}) {
-    MenuScreen screen;screen.title="Graphics";
-    screen.entries.push_back(toggle("Fullscreen",s.fullscreen,changed,"Fills the screen at the picture's shape. Off: a window (its size under More)."));
-    MenuEntry hd=toggle("HD textures",s.hd_textures,changed,"A PCSX2 texture pack in data/textures (its folder holds \"replacements\"). From the next start.");
-    if(pack) {
-        // A pack that is not found says so where the setting is, not by a game without HD textures.
-        const auto found=pack(); // Looked for once, when the screen opens.
-        const bool there=found && !found->empty();
-        hd.value=[&s,there]{return std::string(!s.hd_textures?"Off":there?"On":"On, no pack found");};
-        if(there)hd.note="The pack \""+*found+"\" in data/textures. From the next start.";
-        else hd.note="No pack in data/textures: put the pack's folder there (the folder that holds \"replacements\").";
-    }
-    screen.entries.push_back(hd);
-    MenuEntry samples;samples.label="Super-sampling";
-    samples.value=[&s]{return superSamplingName(s.super_sampling)+(s.gameSuperSampling()!=s.super_sampling?" (4x at 120 fps)":"");};
-    samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, round.
-        s.super_sampling=direction<0?(s.super_sampling==1?16:s.super_sampling/2):(s.super_sampling==16?1:s.super_sampling*2);changed();
-    };
-    samples.note="The resolution the game is drawn at (its own is 640 x 448). 2x and 8x smooth edges at the size before them; 16x is the sharpest. From the next start.";
-    screen.entries.push_back(samples);
-    screen.entries.push_back(toggle("Widescreen",s.widescreen,changed,"16:9: the game draws a wider view. Menus are stretched; the fight HUD keeps its shape (More: Fight HUD at 4:3). From the next start."));
-    // 30, 60 or 120 (experimental) pictures a second in fights, round.
-    MenuEntry battle;battle.label="Battle frame rate";
-    battle.value=[&s]{return std::string(!s.sixty_fps?"30":!s.fights_120_fps?"60":"120 (experimental)");};
-    battle.adjust=[&s,changed](int direction) {
-        const unsigned now=!s.sixty_fps?0:!s.fights_120_fps?1:2,next=(now+(direction<0?2:1))%3;
-        s.sixty_fps=next>0;s.fights_120_fps=next==2;changed();
-    };
-    battle.note="Pictures a second in fights, drawn between the fight's own 30; the fight itself is unchanged. 120 is experimental, for 120 Hz or VRR displays, and draws at most 4x super-sampling. From the next start.";
-    screen.entries.push_back(battle);
-    screen.entries.push_back(menuAction("More",[&host,&s,changed]{host.menu.open(graphicsMore(host,s,changed));},
-        "Window size, integer scaling, variable refresh, low input lag, HD outline, depth of field, fight HUD, button art, frame rate display."));
-    return screen;
-}
-// `files`: the launcher's disc and card entries, put first (the in-game menu has none).
-inline MenuScreen gameFiles(Settings& s,std::function<void()> changed,std::vector<MenuEntry> files={}) {
-    MenuScreen screen;screen.title="Game files";
-    screen.entries=std::move(files);
-    screen.entries.push_back(toggle("Fast loading",s.fast_loading,changed,"Silent loading waits (black screens while the game reads the disc) pass as fast as the machine allows. From the next start."));
-    screen.entries.push_back(toggle("Quick start",s.quick_start,changed,"The game starts at its main menu with your save loaded; the logos, the opening film and the title pass unseen. Without a save it stops at the title. From the next start."));
-    return screen;
-}
-inline MenuScreen sound(Settings& s,std::function<void()> changed) {
-    MenuScreen screen;screen.title="Sound";
-    screen.entries.push_back(number("Master volume",s.master_volume,0,100,5,"%",changed));
-    screen.entries.push_back(number("Music",s.music_volume,0,100,5,"%",changed,"Music and the films' sound."));
-    screen.entries.push_back(number("Voices",s.voice_volume,0,100,5,"%",changed,"Spoken lines: the announcer and the characters' dialogue."));
-    screen.entries.push_back(number("Effects",s.effects_volume,0,100,5,"%",changed,"Sound effects."));
-    return screen;
-}
 inline MenuScreen fastForward(MenuHost& host,Settings& s,std::function<void()> changed) {
     MenuScreen screen;screen.title="Fast forward";
     MenuEntry key;key.label="Key";key.value=[&s]{return MenuHost::keyName(s.fast_forward_key);};
@@ -331,37 +248,130 @@ inline MenuScreen buttonMapping(MenuHost& host,Settings& s,std::function<void()>
     },"The keys and gamepad buttons as the program came."));
     return screen;
 }
-inline MenuScreen controls(MenuHost& host,Settings& s,std::function<void()> changed) {
-    MenuScreen screen;screen.title="Controls";
-    screen.entries.push_back(menuAction("Button mapping",[&host,&s,changed]{host.menu.open(buttonMapping(host,s,changed));},"The key and the gamepad button of each PS2 button."));
-    screen.entries.push_back(number("Stick sensitivity",s.mapping.stick_sensitivity,50,200,10,"%",changed,"How far the game sees the sticks pushed. 100%: as they are."));
-    screen.entries.push_back(menuAction("Fast forward",[&host,&s,changed]{host.menu.open(fastForward(host,s,changed));}));
-    screen.entries.push_back(toggle("Menu on Start + Select",s.overlay_start_select,changed,"Opens the in-game menu. Off: both stick buttons. The PS button and Escape always do."));
-    screen.entries.push_back(toggle("Player 2 controller",s.second_controller,changed,"A second controller for 1P vs 2P: the second gamepad, or the keyboard when only one gamepad is connected. From the next start."));
-    screen.entries.push_back(toggle("Beam struggles by buttons",s.struggle_buttons,changed,"Mash Square (X on an Xbox pad) to push in a beam struggle; turning the sticks still works. From the next start."));
+// The settings as tabs on one screen (the user, 2026-12-14: "too much clutter", then "condense the settings text and
+// amount"): Display, Picture, Controls, Sound and Game, each a short list with a line of note, no pages under pages.
+// Before: cards for four groups, Graphics' main choices and a "More" page of ten. Q and E (the shoulder buttons) change
+// the tab. `changed` runs after every change (apply it, save it). Notes say "Next start." for what the game takes at its
+// start. The settings file keeps its keys.
+inline MenuScreen displayTab(MenuHost& host,Settings& s,std::function<void()> changed) {
+    MenuScreen screen;
+    const unsigned largest=std::min(host.window().largestScale(),Settings::max_window_scale);
+    if(s.window_scale>largest)s.window_scale=largest;
+    const auto windowed=[&s]{return !s.fullscreen;};
+    screen.entries.push_back(toggle("Fullscreen",s.fullscreen,changed,"Off: a window."));
+    screen.entries.push_back(number("Window size",s.window_scale,1,largest,1,"x",changed,"Multiples of 640 x 448; "+std::to_string(largest)+"x fits this screen."));
+    screen.entries.back().available=windowed;
+    screen.entries.push_back(toggle("Integer scaling",s.integer_scaling,changed,"Sharp whole multiples. Off: stretched to the window."));
+    screen.entries.back().available=windowed;
+    // 30, 60 or 120 (experimental) pictures a second in fights, round.
+    MenuEntry battle;battle.label="Battle frame rate";
+    battle.value=[&s]{return std::string(!s.sixty_fps?"30":!s.fights_120_fps?"60":"120 (experimental)");};
+    battle.adjust=[&s,changed](int direction) {
+        const unsigned now=!s.sixty_fps?0:!s.fights_120_fps?1:2,next=(now+(direction<0?2:1))%3;
+        s.sixty_fps=next>0;s.fights_120_fps=next==2;changed();
+    };
+    battle.note="Pictures drawn between the fight's 30. 120 uses at most 4x. Next start.";
+    screen.entries.push_back(battle);
+    screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Pictures shown as soon as they are drawn. Next start."));
+    screen.entries.push_back(toggle("Variable refresh",s.variable_refresh,changed,"For FreeSync or G-Sync displays only. Next start."));
+    screen.entries.push_back(toggle("FPS counter",s.show_frame_rate,changed,"Pictures per second in the corner."));
     return screen;
 }
-// The settings' groups. `cards`: drawn as a row of cards in the first screen's look (the launcher); the in-game menu
-// lists them over the game. `files`: the launcher's disc and card entries for Game files. `help`: the launcher's Help
-// entries (Make a report); without them there is no Help card.
-inline MenuScreen settingsHub(MenuHost& host,Settings& s,std::function<void()> changed,bool cards,
-                              std::function<std::optional<std::string>()> pack={},std::function<std::vector<MenuEntry>()> files={},
-                              std::function<std::vector<MenuEntry>()> help={}) {
-    MenuScreen screen;screen.title="Settings";
-    if(cards) {screen.first_look=true;screen.status=[]{return std::string("Settings");};}
-    const auto group=[&](const char* label,const char* text,std::function<void()> open,const char* note) {
-        MenuEntry e=menuAction(label,std::move(open),note);
-        if(cards) {e.card=true;e.card_text=text;}
-        screen.entries.push_back(std::move(e));
+// `pack`: the pack's folder name found in data/textures, empty when there is none; not given (the in-game menu), the
+// entry does not say.
+inline MenuScreen pictureTab(Settings& s,std::function<void()> changed,std::function<std::optional<std::string>()> pack={}) {
+    MenuScreen screen;
+    MenuEntry samples;samples.label="Super-sampling";
+    samples.value=[&s]{return superSamplingName(s.super_sampling)+(s.gameSuperSampling()!=s.super_sampling?" (4x at 120 fps)":"");};
+    samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, round.
+        s.super_sampling=direction<0?(s.super_sampling==1?16:s.super_sampling/2):(s.super_sampling==16?1:s.super_sampling*2);changed();
     };
-    group("Graphics","Picture, HD\n60 fps",[&host,&s,changed,pack]{host.menu.open(graphics(host,s,changed,pack));},"Fullscreen, HD textures, super-sampling, widescreen, battle frame rate, and more.");
-    group("Controls","Buttons, pads\nFast forward",[&host,&s,changed]{host.menu.open(controls(host,s,changed));},"Button mapping, sticks, fast forward, the in-game menu, a second controller.");
-    group("Sound","Volumes",[&host,&s,changed]{host.menu.open(sound(s,changed));},"Master, music and effects volume.");
-    group("Game files","Disc, memory card\nLoading",[&host,&s,changed,files]{host.menu.open(gameFiles(s,changed,files?files():std::vector<MenuEntry>{}));},
-          "The game disc, the memory card in slot 1, fast loading.");
-    if(help)group("Help","Make a report",[&host,help] {
-        MenuScreen page;page.title="Help";page.entries=help();host.menu.open(std::move(page));
-    },"A report on this PC and the last run, to attach when you ask for help.");
+    samples.note="The resolution the game is drawn at. Next start.";
+    screen.entries.push_back(samples);
+    MenuEntry hd=toggle("HD textures",s.hd_textures,changed,"A PCSX2 texture pack in data/textures. Next start.");
+    if(pack) {
+        // A pack that is not found says so where the setting is, not by a game without HD textures.
+        const auto found=pack(); // Looked for once, when the screen opens.
+        const bool there=found && !found->empty();
+        hd.value=[&s,there]{return std::string(!s.hd_textures?"Off":there?"On":"On, no pack found");};
+        if(there)hd.note="The pack \""+*found+"\". Next start.";
+        else hd.note="No pack in data/textures: put the pack's folder there.";
+    }
+    screen.entries.push_back(hd);
+    // Off, on, or on with the fight HUD stretched (it keeps its 4:3 shape by default), round.
+    MenuEntry wide;wide.label="Widescreen";
+    wide.value=[&s]{return std::string(!s.widescreen?"Off":s.hud_4_3?"On":"On, HUD stretched");};
+    wide.adjust=[&s,changed](int direction) {
+        const unsigned now=!s.widescreen?0:s.hud_4_3?1:2,next=(now+(direction<0?2:1))%3;
+        s.widescreen=next>0;s.hud_4_3=next!=2;changed();
+    };
+    wide.note="16:9. The fight HUD keeps its shape unless stretched. Next start.";
+    screen.entries.push_back(wide);
+    MenuEntry outline=toggle("HD outline",s.hd_outline,changed,"With super-sampling: smooth ink outlines. Next start.");
+    outline.available=[&s]{return s.super_sampling>1;};
+    screen.entries.push_back(outline);
+    screen.entries.push_back(toggle("Edge smoothing",s.edge_smoothing,changed,"Softens stepped edges a little. Next start."));
+    MenuEntry depth;depth.label="Depth of field";
+    depth.value=[&s]{return std::string(s.light_depth_of_field?"Light":"The game's");};
+    depth.adjust=[&s,changed](int){s.light_depth_of_field=!s.light_depth_of_field;changed();};
+    depth.note="Light: the fights' distance blur at a quarter. Next start.";
+    screen.entries.push_back(depth);
+    return screen;
+}
+inline MenuScreen controlsTab(MenuHost& host,Settings& s,std::function<void()> changed) {
+    MenuScreen screen;
+    screen.entries.push_back(menuAction("Button mapping",[&host,&s,changed]{host.menu.open(buttonMapping(host,s,changed));},"Keys and gamepad buttons."));
+    screen.entries.push_back(number("Stick sensitivity",s.mapping.stick_sensitivity,50,200,10,"%",changed,"100%: the sticks as they are."));
+    screen.entries.push_back(menuAction("Fast forward",[&host,&s,changed]{host.menu.open(fastForward(host,s,changed));},"Its key and button."));
+    MenuEntry menu_button;menu_button.label="Menu button";
+    menu_button.value=[&s]{return std::string(s.overlay_start_select?"Start + Select":"Both sticks");};
+    menu_button.adjust=[&s,changed](int){s.overlay_start_select=!s.overlay_start_select;changed();};
+    menu_button.note="Opens the in-game menu; so do the PS button and Escape.";
+    screen.entries.push_back(menu_button);
+    screen.entries.push_back(toggle("Player 2 controller",s.second_controller,changed,"A second gamepad, or the keyboard with one gamepad. Next start."));
+    screen.entries.push_back(toggle("Struggle buttons",s.struggle_buttons,changed,"Beam struggles: mash Square as well as turning the sticks. Next start."));
+    MenuEntry buttons;buttons.label="Button art";
+    buttons.value=[&s]{return std::string(s.playstation_buttons?"PlayStation":"Xbox");};
+    buttons.adjust=[&s,changed](int){s.playstation_buttons=!s.playstation_buttons;changed();};
+    buttons.note="The buttons shown with HD textures and beam struggles. Next start.";
+    screen.entries.push_back(buttons);
+    return screen;
+}
+inline MenuScreen soundTab(Settings& s,std::function<void()> changed) {
+    MenuScreen screen;
+    screen.entries.push_back(number("Master volume",s.master_volume,0,100,5,"%",changed));
+    screen.entries.push_back(number("Music",s.music_volume,0,100,5,"%",changed,"Music and the films' sound."));
+    screen.entries.push_back(number("Voices",s.voice_volume,0,100,5,"%",changed,"The announcer and the characters."));
+    screen.entries.push_back(number("Effects",s.effects_volume,0,100,5,"%",changed));
+    return screen;
+}
+// `files`: the launcher's disc and card entries, first; `help`: its Make a report, last (the in-game menu has neither).
+inline MenuScreen gameTab(Settings& s,std::function<void()> changed,std::vector<MenuEntry> files={},std::vector<MenuEntry> help={}) {
+    MenuScreen screen;
+    screen.entries=std::move(files);
+    screen.entries.push_back(toggle("Fast loading",s.fast_loading,changed,"Black loading screens pass quickly. Next start."));
+    screen.entries.push_back(toggle("Quick start",s.quick_start,changed,"Straight to the main menu with your save. Next start."));
+    for(auto& e:help)screen.entries.push_back(std::move(e));
+    return screen;
+}
+// The settings at tab `tab` (0 to 4). The launcher gives `pack`, `files` and `help`; the in-game menu shows the same
+// tabs over the game.
+inline MenuScreen settingsTabs(MenuHost& host,Settings& s,std::function<void()> changed,unsigned tab=0,
+                               std::function<std::optional<std::string>()> pack={},std::function<std::vector<MenuEntry>()> files={},
+                               std::function<std::vector<MenuEntry>()> help={}) {
+    MenuScreen screen;
+    switch(tab) {
+    case 0:screen=displayTab(host,s,changed);break;
+    case 1:screen=pictureTab(s,changed,pack);break;
+    case 2:screen=controlsTab(host,s,changed);break;
+    case 3:screen=soundTab(s,changed);break;
+    default:screen=gameTab(s,changed,files?files():std::vector<MenuEntry>{},help?help():std::vector<MenuEntry>{});tab=4;break;
+    }
+    screen.title="Settings";
+    screen.tabs={"Display","Picture","Controls","Sound","Game"};screen.tab=tab;
+    screen.open_tab=[&host,&s,changed,pack,files,help](unsigned next) {
+        host.later([&host,&s,changed,pack,files,help,next]{host.menu.swap(settingsTabs(host,s,changed,next,pack,files,help));});
+    };
     return screen;
 }
 }

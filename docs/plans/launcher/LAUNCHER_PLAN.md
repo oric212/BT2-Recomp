@@ -125,6 +125,18 @@ Since 2026-12-14 the Graphics entry "Battle frame rate": 30, 60 or 120 (experime
 `fights_120_fps` in the settings file). 120 draws at most 4x super-sampling while it is on; the Super-sampling entry then
 says "(4x at 120 fps)".
 
+### Settings as tabs (2026-12-14)
+
+The user: "too much clutter", then "condense the settings text and amount"; two proposals declined ("think of
+something"), so the choice was ours. Settings is one screen with five tabs, Display, Picture, Controls, Sound and Game
+(`menu_screens::settingsTabs`), changed with Q and E (Page Up and Page Down; the shoulder buttons on a pad); each tab a
+short list, no cards and no "More" page; the in-game menu shows the same tabs over the game. Folded into values:
+Widescreen (Off, On, On with the HUD stretched: `widescreen` and `hud_4_3`), Menu button (Both sticks or Start +
+Select), Depth of field (The game's or Light). Button art moved to Controls; Battle frame rate, Low input lag and
+Variable refresh to Display; Make a report to Game. Every note one line (the test checks 75 characters at most);
+"Next start." where the game takes the setting at its start. The settings file is unchanged. Pictures:
+`work/frames/launcher-tabs/`.
+
 ## Order of work
 
 1. **Host input and controller support — done 2026-10-13:** the keyboard, the first XInput pad and a DualSense read directly over HID (USB and Bluetooth) feed the native controller service (`runtime/host/host_input.h`, `input_mapping.h`, `playstation_report.h`). Not checked: an XInput pad and a DualSense on real hardware (the user tries them).

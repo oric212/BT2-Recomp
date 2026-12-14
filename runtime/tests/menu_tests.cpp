@@ -66,37 +66,60 @@ int main() {
             b.super_sampling=2;check(b.gameSuperSampling()==2,"below 4x, 120 fps keeps the choice");
             b.sixty_fps=false;b.super_sampling=16;check(b.gameSuperSampling()==16,"120 needs 60 fps battles on");
         }
-        // The settings' groups (the launcher's Settings and the in-game menu): Graphics with its five main choices and More,
-        // Controls, Sound, Game files. One window and input for the screens that need them.
+        // The settings as five tabs (the launcher's Settings and the in-game menu), each a short list; Q and E (the
+        // shoulder buttons) change the tab, around the ends. One window and input for the screens that need them.
         ViewerWindow group_window;HostInput group_input;MenuHost group_host(group_window,group_input);
+        const auto tab=[&](Settings& e,unsigned n){return menu_screens::settingsTabs(group_host,e,[]{},n);};
+        const auto entry=[](const MenuScreen& s,const char* label){return *std::find_if(s.entries.begin(),s.entries.end(),[&](const MenuEntry& m){return m.label==label;});};
         {
             Settings e;
-            const auto hub=menu_screens::settingsHub(group_host,e,[]{},true);
-            check(labels(hub)==std::vector<std::string>{"Graphics","Controls","Sound","Game files"} && hub.first_look && hub.entries[0].card,"the settings as four cards");
-            check(!menu_screens::settingsHub(group_host,e,[]{},false).entries[0].card,"in the in-game menu, a list");
-            check(labels(menu_screens::graphics(group_host,e,[]{}))==std::vector<std::string>{"Fullscreen","HD textures","Super-sampling","Widescreen","Battle frame rate","More"},"graphics: the main choices");
-            check(labels(menu_screens::graphicsMore(group_host,e,[]{}))==std::vector<std::string>{"Window size","Integer scaling","Variable refresh rate","Low input lag","HD outline",
-                  "Light depth of field","Fight HUD at 4:3","Edge smoothing","Button art","Frame rate display"},"the rest under More");
-            // Fast loading is with the game's files, not fast forward; beam struggles by buttons with the controls.
-            check(labels(menu_screens::gameFiles(e,[]{}))==std::vector<std::string>{"Fast loading","Quick start"},"game files in the in-game menu: fast loading and quick start");
-            const auto controls=labels(menu_screens::controls(group_host,e,[]{}));
-            check(std::find(controls.begin(),controls.end(),"Beam struggles by buttons")!=controls.end(),"beam struggles by buttons among the controls");
+            const auto first=tab(e,0);
+            check(first.tabs==std::vector<std::string>{"Display","Picture","Controls","Sound","Game"} && first.tab==0,"the settings as five tabs");
+            check(labels(first)==std::vector<std::string>{"Fullscreen","Window size","Integer scaling","Battle frame rate","Low input lag","Variable refresh","FPS counter"},"display");
+            check(labels(tab(e,1))==std::vector<std::string>{"Super-sampling","HD textures","Widescreen","HD outline","Edge smoothing","Depth of field"},"picture");
+            check(labels(tab(e,2))==std::vector<std::string>{"Button mapping","Stick sensitivity","Fast forward","Menu button","Player 2 controller","Struggle buttons","Button art"},"controls");
+            check(labels(tab(e,4))==std::vector<std::string>{"Fast loading","Quick start"},"game in the in-game menu: fast loading and quick start");
+            for(unsigned n=0;n<5;++n)for(const auto& m:tab(e,n).entries)check(m.note.size()<=75,("every note one short line: "+m.label).c_str());
+            // Switching tabs: Q and E around the ends, the first entry highlighted.
+            group_host.menu.open(tab(e,0));
+            group_host.menu.press(MenuKey::Down);group_host.menu.press(MenuKey::NextTab);group_host.settle();
+            check(group_host.menu.screen().tab==1 && group_host.menu.screen().highlighted==0 && group_host.menu.depth()==1,"E: the next tab, from its first entry");
+            group_host.menu.press(MenuKey::PreviousTab);group_host.settle();group_host.menu.press(MenuKey::PreviousTab);group_host.settle();
+            check(group_host.menu.screen().tab==4,"Q from the first tab: the last");
+            group_host.menu.close();
+        }
+        {
+            // Values folded into one entry: battle frame rate 30, 60, 120; widescreen off, on, on with the HUD stretched; the
+            // menu button; the depth of field.
+            Settings e;
+            auto display=tab(e,0);auto battle=entry(display,"Battle frame rate");
+            check(battle.value()=="30","30 by default");
+            battle.adjust(1);check(e.sixty_fps && !e.fights_120_fps && battle.value()=="60","then 60");
+            battle.adjust(1);check(e.sixty_fps && e.fights_120_fps && battle.value()=="120 (experimental)","then 120");
+            battle.adjust(1);check(!e.sixty_fps && !e.fights_120_fps,"round to 30");
+            auto picture=tab(e,1);auto wide=entry(picture,"Widescreen");
+            wide.adjust(1);check(e.widescreen && e.hud_4_3 && wide.value()=="On","widescreen with the 4:3 HUD");
+            wide.adjust(1);check(e.widescreen && !e.hud_4_3 && wide.value()=="On, HUD stretched","then the HUD stretched");
+            wide.adjust(1);check(!e.widescreen && e.hud_4_3,"round to off");
+            auto depth=entry(picture,"Depth of field");depth.adjust(1);check(e.light_depth_of_field && depth.value()=="Light","the light depth of field");
+            auto menu_button=entry(tab(e,2),"Menu button");menu_button.adjust(1);check(e.overlay_start_select && menu_button.value()=="Start + Select","the menu on Start + Select");
+            e.super_sampling=16;e.sixty_fps=e.fights_120_fps=true;
+            check(entry(tab(e,1),"Super-sampling").value()=="16x, 2560 x 1792 (4x at 120 fps)","super-sampling says 4x at 120 fps");
         }
         {
             // The HD outline can be chosen only with super-sampling (it changes nothing without).
             Settings e;e.super_sampling=1;
-            auto screen=menu_screens::graphicsMore(group_host,e,[]{});
-            const auto entry=std::find_if(screen.entries.begin(),screen.entries.end(),[](const MenuEntry& m){return m.label=="HD outline";});
-            check(entry!=screen.entries.end() && !entry->available(),"the HD outline greyed out without super-sampling");
-            e.super_sampling=16;check(entry->available(),"the HD outline with super-sampling");
+            auto screen=tab(e,1);
+            const auto outline=entry(screen,"HD outline");
+            check(!outline.available(),"the HD outline greyed out without super-sampling");
+            e.super_sampling=16;check(outline.available(),"the HD outline with super-sampling");
         }
         {
             // The launcher says when HD textures are on but no pack is in data/textures, and names the pack it found.
             Settings e;e.hd_textures=true;
-            const auto hd=[](const MenuScreen& s){return *std::find_if(s.entries.begin(),s.entries.end(),[](const MenuEntry& m){return m.label=="HD textures";});};
-            const auto none=hd(menu_screens::graphics(group_host,e,[]{},[]{return std::optional<std::string>(std::string());}));
+            const auto none=entry(menu_screens::pictureTab(e,[]{},[]{return std::optional<std::string>(std::string());}),"HD textures");
             check(none.value()=="On, no pack found" && none.note.find("No pack")==0,"HD textures on without a pack says so");
-            const auto found=hd(menu_screens::graphics(group_host,e,[]{},[]{return std::optional<std::string>("Pack 2");}));
+            const auto found=entry(menu_screens::pictureTab(e,[]{},[]{return std::optional<std::string>("Pack 2");}),"HD textures");
             check(found.value()=="On" && found.note.find("\"Pack 2\"")!=std::string::npos,"the pack found is named");
             e.hd_textures=false;check(none.value()=="Off","off is off");
         }
@@ -269,15 +292,14 @@ int main() {
         check(discArea(host)<60,"no disc: no disc mark");
         host.menu.press(MenuKey::Confirm);host.settle();
         check(!host.finished && launcher.result==LauncherResult::Quit,"no game without a disc");
-        // Settings: four cards; Game files holds the disc and the card.
+        // Settings: five tabs; Game holds the disc and the card, and Make a report.
         host.menu.press(MenuKey::Down);check(host.menu.screen().highlighted==2,"Online battle is passed over without a disc");
         host.menu.press(MenuKey::Confirm);host.settle();
-        check(host.menu.screen().title=="Settings" && host.menu.screen().entries[0].card,"the settings' cards");
+        check(host.menu.screen().title=="Settings" && host.menu.screen().tab==0 && host.menu.screen().tabs.size()==5,"the settings' tabs");
         picture(host,"6-settings");
-        for(int n=0;n<3;++n)host.menu.press(MenuKey::Right);
-        check(host.menu.screen().highlighted==3,"Right along the cards to Game files");
-        host.menu.press(MenuKey::Confirm);host.settle();
-        check(labels(host.menu.screen())==std::vector<std::string>{"Game disc","Memory card","Fast loading","Quick start"},"game files: the disc, the card, fast loading, quick start");
+        host.menu.press(MenuKey::PreviousTab);host.settle();
+        check(host.menu.screen().tab==4,"Q to the last tab, Game");
+        check(labels(host.menu.screen())==std::vector<std::string>{"Game disc","Memory card","Fast loading","Quick start","Make a report"},"game: the disc, the card, fast loading, quick start, a report");
         host.menu.press(MenuKey::Confirm);host.settle();
         check(host.menu.screen().title=="Game disc" && labels(host.menu.screen())==std::vector<std::string>{"No disc image yet"},"an empty data folder");
         picture(host,"2-no-disc");
@@ -305,8 +327,8 @@ int main() {
         host.menu.press(MenuKey::Back);
         // A list screen that is not open is not rebuilt over another screen.
         touch(program/"saves"/"Late card"/"x");launcher.refresh();host.settle();
-        check(host.menu.screen().title=="Game files","refresh leaves the other screens alone");
-        host.menu.press(MenuKey::Back);host.menu.press(MenuKey::Back);
+        check(host.menu.screen().title=="Settings","refresh leaves the other screens alone");
+        host.menu.press(MenuKey::Back);
         check(host.menu.depth()==1 && host.menu.screen().title=="BT2 Recomp","back on the first screen");
         check(host.menu.screen().entries[0].value()=="Memory card: Card 1","Play says the card it starts with");
         host.menu.press(MenuKey::Up);host.menu.press(MenuKey::Up);picture(host,"5-ready");
@@ -316,8 +338,8 @@ int main() {
         check(host.finished && launcher.result==LauncherResult::Start,"Play with a disc");
         host.finished=false;
         host.menu.press(MenuKey::Down);host.menu.press(MenuKey::Down);host.menu.press(MenuKey::Confirm);host.settle();
-        host.menu.press(MenuKey::Confirm);host.settle();picture(host,"6-graphics");
-        host.menu.press(MenuKey::Back);host.menu.press(MenuKey::Back);
+        for(const char* name:{"6-picture","6-controls","6-sound","6-game"}) {host.menu.press(MenuKey::NextTab);host.settle();picture(host,name);}
+        host.menu.press(MenuKey::Back);
         // Online battles: two cards (Host, Join; Left and Right between them), the host's code (entered, cleared), the
         // connection on its own page. Joining without a code asks for it; an empty code joins nothing; a kept code joins at once.
         host.menu.press(MenuKey::Up);
