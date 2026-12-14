@@ -7,13 +7,30 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.5 (2026-12-10, tag on `7897d5b`, `dist/BT2-Recomp-v0.5.zip`) is the last
   release; everything since is unreleased.
-- **Gate:** passed 2026-12-14 08:09 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 08:41 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
 
-## The last pass (2026-12-14, latest): cuts repeat, earlier rests, fewer copies
+## The last pass (2026-12-14, latest): run-ahead planned, step 1 measured
+
+The user: "do input lag". [Run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md) written; step 1 measured (`BT2_RUN_AHEAD_MEASURE`):
+a fight frame writes about 1 MiB of guest memory, the fight's wait (0x28C790) is reached by the same native call
+chain every frame and every worker is parked at the same site there. **Next: step 2**, the save and restore of guest
+memory (a shadow copy updated from the written pages) and of the runtime's records, with the rerun check
+(`BT2_RERUN_CHECK`): the inventory of `EeRuntime`'s about 600 members, its services and the sound sampler, which of
+them a fight frame changes.
+
+**Menu pauses (open).** The user sees the frame rate drop when scrolling menus and stopping. Measured in the main
+menu: the game itself does not flip for 9 fields while its loader reads and decodes a new entry (one step a field,
+mostly idle); details in the [responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), "Menu pauses when an entry
+changes". The two fixes offered (those fields run free with their sound queued ahead; fewer fields for the loader)
+were declined as compromises; the user asked for another approach. Not yet done: the original's pause measured in
+PCSX2 (`--log @3140a8` for the pad, `@320148` reads, a stop site at the decoder call `@24bf18`; do not put a `--site`
+on 0x28BDA0 with `--pad-script`: the two stubs share that entry and the game hangs).
+
+## The pass before: cuts repeat, earlier rests, fewer copies
 
 The user's "do 3 4 and 6 7 and 8". Done: camera cuts repeat their picture at the in-between moment (7); the
 in-between pictures rest from the first sign of falling behind, D8 step 3 (3); the in-between thread copies only the
@@ -22,7 +39,7 @@ pictures of GPU time); it needs the user's choice of a lower super-sampling for 
 in-between pictures first. Input lag (8): Low input lag was already on by default; what is left is run-ahead, a
 subsystem that needs its own plan. D8 step 2 (no wait at all) not built. Numbers in the [history](2026-12.md).
 
-## The pass before: cheaper in-between pictures measured
+## Earlier (2026-12-14): cheaper in-between pictures measured
 
 D8 skipped at the user's word. Item 3's "redraw only what moves" measured and dropped: the camera moves every fight
 frame, only 5% of the drawing data repeats, the changed drawing covers the whole screen in 98% of frames

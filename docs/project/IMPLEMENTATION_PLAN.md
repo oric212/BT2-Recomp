@@ -73,8 +73,9 @@ then the glitches players reported. In order:
    would be the BT3 port's way, replaying the main renderer's processed draws with blended vertices (not planned).
    Also the condition for 120 fps.
 4. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): early pictures at 60 fps (69 ms
-   from press to screen) and at 30 fps with Low input lag (77 ms; PCSX2 108), on by default. The user's play left;
-   beyond it only run-ahead (step 8), which needs a plan of its own.
+   from press to screen) and at 30 fps with Low input lag (77 ms; PCSX2 108), on by default. Now: run-ahead
+   ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Step 1 measured: a save
+   copies about 1 MiB a frame and the fight's wait is a clean boundary. Next: the rerun check (step 2).
 5. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
    display without VRR"): each in-between picture blended for the refresh it is shown on; 72 pictures a second at
    144 Hz.

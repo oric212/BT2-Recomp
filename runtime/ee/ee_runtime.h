@@ -21,6 +21,7 @@
 #include "ps2_runtime.h"
 #include "ee_interpreter_handlers.h"
 #include "retained_ee_stack.h"
+#include "watched_memory.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "logical_timer2.h"
 #include "logical_timer1.h"
@@ -972,7 +973,8 @@ private:
     void runInterpretedInstruction(std::uint8_t* rdram, R5900Context* context, std::uint32_t pc, std::uint32_t word, bool& vu_flags_reported);
     bool interpretControl(std::uint8_t* rdram, R5900Context* context, std::uint32_t pc, std::uint32_t word,
                           std::uint32_t start, std::uint32_t end, bool& vu_flags_reported);
-    std::vector<std::uint8_t> memory_, startup_kernel_payload_;
+    std::vector<std::uint8_t,WatchedAllocator<std::uint8_t>> memory_; // Watched for writes with BT2_RUN_AHEAD_MEASURE (ee/watched_memory.h).
+    std::vector<std::uint8_t> startup_kernel_payload_;
     std::vector<std::uint8_t> scratchpad_ = std::vector<std::uint8_t>(scratchpad_size);
     std::unordered_map<std::uint32_t, std::uint32_t> kernel_patch_words_;
     std::uint32_t kernel_patch_start_ = 0, kernel_patch_end_ = 0;

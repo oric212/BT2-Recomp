@@ -14,6 +14,7 @@
 #include "host/crash_handler.h"
 #include "host/stall_watchdog.h"
 #include "host/drop_log.h"
+#include "probe/run_ahead_measure.h"
 #include "host/flight_recorder.h"
 #include "host/early_picture.h"
 #include "host/usual_moment.h"
@@ -1359,7 +1360,7 @@ int main(int argc, char** argv) {
         // The 60 fps pictures count the same wait: a frame that waited is a fight frame.
         const char* uncapped = std::getenv("BT2_FIGHT_UNCAPPED");
         // Paced runs count it too: the drop log tells fight fields from others (the wait itself is unchanged).
-        if (uncapped || sixty_fps::counting || pacer) {
+        if (uncapped || sixty_fps::counting || pacer || run_ahead_measure::on()) {
             if (uncapped && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_FIGHT_UNCAPPED is for tool runs, not a player's session");
             static PS2Runtime::RecompiledFunction original_wait = nullptr;
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));
@@ -1368,6 +1369,7 @@ int main(int argc, char** argv) {
                 // Only the fight's frame functions' waits (EeRuntime::fight_step): the story map (its loop waits from 0x2ABF30) and
                 // other screens wait the same way for 30 pictures a second and are not fights (2026-12-13).
                 if (ee->fight_step) {++sixty_fps::fight_waits;sixty_fps::last_fight_field = ee->vblank_deliveries;}
+                if (ee->fight_step && run_ahead_measure::on()) run_ahead_measure::fightWait(*ee); // probe/run_ahead_measure.h
                 if (ee->gs_display_flips >= from_flip) ee->timer1.writeCount(0x190);
                 original_wait(rdram, context, base);
             });

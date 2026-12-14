@@ -615,6 +615,10 @@ Variants and checks:
   and one per in-between picture drawn with some of the fighters' bones left at the newer pose (flip, `bones left`,
   turned too far, moved too far, without one in the older frame, bones in changed pairs, fighters held whole). The 60
   fps line totals them.
+- **`BT2_RUN_AHEAD_MEASURE=1`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), step 1) watches guest memory for
+  writes and, at each fight frame's wait, notes the pages written since the last, the main thread's native call
+  chain and where the other guest threads are parked; the run ends with "Run-ahead measure:". Headless runs give the
+  game's thread's time without the pacer's spinning wait.
 - **`BT2_SAME_OUTPUT_LOG=<path>`** (60 fps fights) writes one line per pair of fight frames: the flip, the newer
   frame's GS transfers and how many equal one of the older frame's (matched by content), its bytes and the unchanged
   bytes, its IMAGE bytes and the unchanged ones, and the box around the changed transfers' vertices as a share of the

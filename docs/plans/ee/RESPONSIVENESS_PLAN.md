@@ -42,7 +42,7 @@ The pad is read at a field's deadline and the flipped picture is handed over at 
 5. **Native code where it pays:** only where step 3's profiles show recompiled game code doing the work of a hitch (for example a decompression or a large copy as a native function).
 6. **Each picture shown when the game has drawn it ("Low input lag"; done 2026-11-11, below).** The game draws the next picture right after a flip and displays it at the following flip; it goes out when drawn instead, and the field's deadline is waited for at its end (the BT3 decompilation port's "Low input lag" moves its waits the same way).
 7. **A frame's lists drawn when the game has built them (built 2026-12-09 at 30 fps, opt-in; below).** The game builds a frame's display lists in one game frame and kicks them to the GS after the next flip; the picture could be drawn from the finished lists a frame sooner (about 30 ms), as the in-between renderer already replays lists. First check that a list never changes between its last write and its kick.
-8. **Run-ahead (a plan of its own when it starts).** Save states of the whole game (guest memory, every guest thread's stack, every native service) at a frame boundary, the next frame run with the current input and its picture shown, then the state put back: a game frame (33 ms) less per frame run ahead, the game's own start-up frames included. The BT3 recompilation's rollback (guest threads on stacks of its own, saved with the memory and the kernel records) and the BT3 decompilation port's write-tracked save (0.08 ms) show the way; online rollback would use the same saves.
+8. **Run-ahead ([its plan](RUN_AHEAD_PLAN.md), started 2026-12-14).** Save states of the whole game (guest memory, every guest thread's stack, every native service) at a frame boundary, the next frame run with the current input and its picture shown, then the state put back: a game frame (33 ms) less per frame run ahead, the game's own start-up frames included. The BT3 recompilation's rollback (guest threads on stacks of its own, saved with the memory and the kernel records) and the BT3 decompilation port's write-tracked save (0.08 ms) show the way; online rollback would use the same saves.
 
 ## Results
 
@@ -273,6 +273,21 @@ blended clear to the source colour, unblended fills; `texture_names_tests.cpp`) 
 already-known check per covered block from a list in visit order instead of a search 8.29 ms. The in-between
 picture's wait for its GS thread 7.87 to 6.42 ms; VIF1 and VU1 per in-between picture 4.75 to 2.27 ms; late fields
 14 to 10. Pictures at flips 600 to 1,700, main and in-between, pixel-equal before and after each step.
+
+**Menu pauses when an entry changes (2026-12-14, the user: "scrolling down constantly and stopping causes the fps to
+drop", in the main menu and other screens).** Reproduced: quick start to the main menu, down held from field 1500,
+windowed at the user's settings (`BT2_LATENCY_LOG`, `BT2_RPC_LOG`, `BT2_FLIGHT_RECORD`, `BT2_EE_CALL_SUMS`). Every
+field kept its deadline and the presents were even (p1 to p99 15.8 to 17.5 ms) except one: the game did not flip for
+9 fields (1627 to 1635; the same in every run). In those fields it frees two IOP heap blocks, asks SOUNDS (function
+0x30), reads the disc twice (25 and 161 sectors at fields 1628 and 1630, call 0x320148), decodes with its byte-pair
+decoder (0x2B24C8, from 0x24BF18) at field 1634 in well under a field, and flips again at 1635; the pad is not read
+(0x3140A8). The game's calls a field drop from about 3,000 to 750 to 1,900: its loader is idle, stepping once a field.
+The port answers the reads at once and runs the decoder in a fraction of a field, so the 9 fields are the game's own
+loader steps; a console's drive only adds to them (the original's length in PCSX2 not yet measured: logging sites
+on the pad call ran, but the record's ring wrapped). The user's own last run: 0 late fields in 1,772 menu fields.
+The ways around it each change something: running those fields free (the same game, shorter wall time) queues their
+sound ahead (up to about 150 ms of lag after each pause), and fewer fields for the loader's steps is a change of the
+game's timing. The user asked for an approach without such a compromise; open.
 
 ## Verification
 

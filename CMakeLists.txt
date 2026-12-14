@@ -48,6 +48,7 @@ set(BT2_EE_RUNTIME_SOURCES
     runtime/services/sound_service.cpp
     runtime/services/cri_service.cpp
     runtime/ee/retained_ee_stack.cpp
+    runtime/ee/watched_memory.cpp
     runtime/ee/dma_chain.cpp
     runtime/ee/ps2_runtime_services.cpp
     runtime/ee/ps2_runtime_syscalls.cpp
@@ -312,7 +313,7 @@ if(BT2_BUILD_GENERATED_PROBE)
         runtime/probe/probe_inputs.cpp runtime/probe/startup_bindings.cpp
         runtime/probe/selected_bindings.cpp runtime/probe/overlay_bindings.cpp
         runtime/probe/checkpoint_checks.cpp runtime/probe/probe_reports.cpp runtime/probe/game_starter.cpp runtime/probe/quick_start.cpp runtime/probe/call_replay.cpp runtime/probe/call_sums.cpp runtime/probe/call_ram.cpp runtime/probe/ipu_trace.cpp runtime/probe/sofdec_diff.cpp runtime/probe/native_check.cpp runtime/probe/call_set.cpp runtime/probe/rpc_log.cpp
-        runtime/probe/online_session.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
+        runtime/probe/online_session.cpp runtime/probe/run_ahead_measure.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
         runtime/game/bt2_game.rc # The game window's icon.
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00100008_0x100008.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00338520_0x338520.cpp"

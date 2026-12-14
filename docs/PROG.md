@@ -43,7 +43,8 @@ runs interpret nothing.
    at the first sign of falling behind instead of after three late frames. Redrawing only what moves was measured and
    dropped (the camera moves the whole scene every frame).
 2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
-   108 ms). What is left is run-ahead, a subsystem of its own (whole-game save states each frame), not planned yet.
+   108 ms). Next: run-ahead, which shows each fight frame one game frame sooner (about 33 ms less); planned and
+   measured (a save costs about 1 MiB of copying a frame), not built.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
    planned, not built.
 4. **120 fps:** assessed, not started; the user's decision
