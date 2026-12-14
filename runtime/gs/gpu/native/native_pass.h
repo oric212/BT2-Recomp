@@ -16,6 +16,10 @@ struct NativeContext {
     Vulkan::Device& device;
     Vulkan::BufferHandle scratch_buffer;
     const Vulkan::Buffer& scratch(VkDeviceSize bytes);
+    // The settings, read once as the renderer's passes start (the passes run per render pass: reading the environment
+    // there cost each GS thread about 2% of its time): the passes on (nativePassEnabled) and dofStrength.
+    bool ink_edges_on=false,ink_band_on=false;
+    std::uint32_t dof_strength=256;
 };
 
 struct NativePass {

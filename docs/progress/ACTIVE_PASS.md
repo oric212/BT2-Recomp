@@ -7,13 +7,24 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.5 (2026-12-10, tag on `7897d5b`, `dist/BT2-Recomp-v0.5.zip`) is the last
   release; everything since is unreleased.
-- **Gate:** passed 2026-12-14 07:23 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 07:48 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
 
-## The last pass (2026-12-14, latest): camera cuts in the user's super-attack fight
+## The last pass (2026-12-14, latest): cheaper in-between pictures measured
+
+D8 skipped at the user's word. Item 3's "redraw only what moves" measured and dropped: the camera moves every fight
+frame, only 5% of the drawing data repeats, the changed drawing covers the whole screen in 98% of frames
+(`BT2_SAME_OUTPUT_LOG`, [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md), "Redraw only
+what moves"). Two native passes no longer read the environment per render pass (about 2% of each GS thread). Left in
+item 3: the 1.95 MB of texture uploads each frame repeats (texture names already shared by page content), the
+in-between thread's copies (off the picture's path). Fighters blurry far away: the game draws the same model and
+textures at every distance without mip levels; only more samples help (the user's decision on image quality step 8).
+Items 4 to 6 and 9 wait for the user (play, a screen without VRR, decisions).
+
+## The pass before (2026-12-14): camera cuts in the user's super-attack fight
 
 The user played one fight with super attacks (`work/perf/play-20261214-070929/`, their settings): no late fight
 fields, no in-between picture late; the hitches were camera cuts held 50 to 75 ms, the in-between thread pairing a
@@ -21,7 +32,7 @@ cut's lists (up to 41 ms) before its camera check. Now the scene's first camera 
 (`firstCameraTurn` in `vu/vif1_blend.*`, called in `InBetweenFrames::drawEvents`): CPU fight, every gap after the
 intro 25 to 34 ms. **Waiting for the user:** a second super-attack fight to confirm the hitches are gone.
 
-## The pass before (2026-12-14, later): the 55 to 58 seconds per picture
+## Earlier (2026-12-14): the 55 to 58 seconds per picture
 
 The CPU fight at the user's settings, each gap on the panel joined to its flips: the dips were fight frames without
 an in-between picture. Small spare transfers after a list (28, 4, 28, 4 words; 9 a fight) no longer refuse the pair

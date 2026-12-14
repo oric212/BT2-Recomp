@@ -39,7 +39,8 @@ runs interpret nothing.
 1. **Frame times at 60 fps.** Done this week: the widescreen HUD is placed where the game builds it instead of
    reading every graphics packet, solid fills skip per-pixel work, and the window no longer holds pictures through a
    fight's intro; the dips to 55 to 58 pictures a second early in a fight are gone except at the game's camera
-   cuts. Next: fewer late frames in heavy moments, and cheaper in-between pictures.
+   cuts. Next: fewer late frames in heavy moments, and cheaper in-between pictures (redrawing only what moves was
+   measured and dropped: the camera moves the whole scene every frame).
 2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag (PCSX2: 108 ms). Waiting
    for the user's play.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
@@ -53,6 +54,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-14 | Each GS thread about 2% less busy (two effect passes no longer read settings on every pass). Redrawing only what moves in in-between pictures measured and dropped. |
 | 2026-12-14 | Camera cuts in super attacks hold one frame, not two to four. |
 | 2026-12-14 | No more dips to 55 to 58 pictures a second early in fights: frames with a small image upload after their graphics list now get their in-between picture. |
 | 2026-12-14 | 60 fps from a fight's start (v0.5 began fights at 15 to 30 pictures a second for up to half a minute); graphics work 10.4 to 8.2 ms a frame; the health bar no longer warps on hits; the radar no longer flashes blue as a fight starts. |
@@ -67,7 +69,8 @@ Everything else: [December](progress/2026-12.md), [November](progress/2026-11.md
 
 Reported by players and not fixed:
 
-- **Fighters look blurry from far away.** Not yet known which textures or models the game draws there.
+- **Fighters look blurry from far away.** The game draws them with the same model and textures as near, without
+  mip levels: they are only small. More samples than 16x would help (the user's decision).
 - **The destroyed Namek** stage flickers at 60 fps.
 - **Super attacks** hitched at 60 fps: in the user's fight of 2026-12-14 at the game's camera cuts, each held 50 to
   75 ms instead of one frame. Fixed the same day (cuts found from the camera first); waiting for the user's next

@@ -91,7 +91,7 @@ set(BT2_XXHASH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/work/dependencies/xxhash-e626a72
 if(NOT EXISTS "${BT2_XXHASH_DIR}/xxhash.h")
     message(FATAL_ERROR "Run tools/graphics/textures/fetch_xxhash.py first.")
 endif()
-set_source_files_properties(runtime/gs/textures/gs_texture_names.cpp PROPERTIES INCLUDE_DIRECTORIES "${BT2_XXHASH_DIR}")
+set_source_files_properties(runtime/gs/textures/gs_texture_names.cpp runtime/gs/gpu/same_output.cpp PROPERTIES INCLUDE_DIRECTORIES "${BT2_XXHASH_DIR}")
 
 # Native translations of VU1 microprograms, when tools/vu1/translate_programs.py has generated them
 # (local, ignored); otherwise every program is interpreted. Tests always interpret.
@@ -432,7 +432,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     bt2_ee_target(bt2-entry-probe)
     if(BT2_GPU_GS)
         target_link_libraries(bt2-entry-probe PRIVATE bt2-gpu-gs)
-        target_sources(bt2-entry-probe PRIVATE runtime/gs/gpu/in_between_frames.cpp) # Need VIF1/VU1 and the GS sink as well.
+        target_sources(bt2-entry-probe PRIVATE runtime/gs/gpu/in_between_frames.cpp runtime/gs/gpu/same_output.cpp) # Need VIF1/VU1 and the GS sink as well.
         target_compile_definitions(bt2-entry-probe PRIVATE BT2_GPU_GS=1)
     endif()
     target_compile_definitions(bt2-entry-probe PRIVATE PS2X_STRICT_RETURN_DIAGNOSTICS=1)

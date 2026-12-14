@@ -351,7 +351,8 @@ void nativeInkBand(GpuGsBackend& gpu) {
         setenv("BT2_NATIVE_PASSES",value,1);
 #endif
     };
-    passes("ink-band");GpuGsBackend native;native.initShared(gpu,16);GpuGsBackend single;single.initShared(gpu,1);
+    // With ink-edges, as in a run (the band follows the outline "Fine" only with it); the passes read once at the start.
+    passes("ink-band,ink-edges");GpuGsBackend native;native.initShared(gpu,16);GpuGsBackend single;single.initShared(gpu,1);
     passes("");
     const auto xy=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
     const std::uint64_t frame=1ull<<16,alpha_only=frame|(0x00FFFFFFull<<32),edges=12|(1ull<<16)|(2ull<<24);

@@ -1,4 +1,5 @@
 #include "gs/gpu/in_between_frames.h"
+#include "gs/gpu/same_output.h"
 #include "host/sample_profiler.h"
 #include "host/thread_priority.h"
 #include "host/thread_time.h"
@@ -55,6 +56,21 @@ void InBetweenFrames::logUnpaired(unsigned flip,Unpaired why,const Vif1Refusals*
 // pose).
 void InBetweenFrames::logBonesLeft(unsigned flip,const Vif1Refusals& b) {
     logUnpaired(flip,Unpaired::None,&b);
+}
+
+// BT2_SAME_OUTPUT_LOG=<path>: for each pair of fight frames, how much of the newer frame's GS output is the older one's
+// (gs/gpu/same_output.h): flip, transfers, unchanged transfers, bytes, unchanged bytes, IMAGE bytes, unchanged IMAGE bytes, the changed share of
+// the screen box. A measurement for cheaper in-between pictures; off, it costs nothing.
+void InBetweenFrames::logSameOutput(unsigned flip,const Frame& older,const Frame& newer) {
+    static std::ofstream log=[] {const char* p=std::getenv("BT2_SAME_OUTPUT_LOG");return p?std::ofstream(p):std::ofstream();}();
+    if(!log.is_open() || !older.fight || !newer.fight)return;
+    const auto transfers=[](const Frame& f) {
+        std::vector<std::span<const std::uint8_t>> out;
+        for(std::size_t n=0;n<f.used;++n)f.events[n].eachOutput([&](std::span<const std::uint8_t> data){out.push_back(data);});
+        return out;
+    };
+    const auto same=compareOutput(transfers(older),transfers(newer));
+    log<<flip<<','<<same.transfers<<','<<same.same_transfers<<','<<same.bytes<<','<<same.same_bytes<<','<<same.image_bytes<<','<<same.same_image_bytes<<','<<same.changed_area<<'\n'<<std::flush;
 }
 
 // BT2_LIST_DUMP=<folder> with BT2_LIST_DUMP_FLIPS=<flip>,<flip>,...: the lists of those fight frames, blended or not,
@@ -404,6 +420,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         mirror_.submit();
         if(replay_only) {picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);ready=picture_.first!=0;}
     }
+    logSameOutput(job.field,previous_,finished);
     dumpFrame(job.field);
     {std::lock_guard<std::mutex> hold(lock_);free_.push_back(std::move(previous_));}
     previous_=std::move(finished);

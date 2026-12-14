@@ -96,6 +96,8 @@ struct NativePasses::State {
 
 NativePasses::NativePasses(ParallelGS::GSInterface& gs,Vulkan::Device& device):state_(std::make_unique<State>(gs,device)) {
     state_->on=enabledPasses();
+    const auto on=[this](std::string_view name) {for(std::size_t n=0;n<passes.size();++n)if(name==passes[n].name)return state_->on[n];return false;};
+    state_->context.ink_edges_on=on("ink-edges");state_->context.ink_band_on=on("ink-band");state_->context.dof_strength=dofStrength();
     bool any=false;for(const bool on:state_->on)any=any || on;
     if(!any)return;
     gs.native_render_pass=[state=state_.get()](const NativeRenderPass& pass) {

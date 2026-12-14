@@ -615,6 +615,10 @@ Variants and checks:
   and one per in-between picture drawn with some of the fighters' bones left at the newer pose (flip, `bones left`,
   turned too far, moved too far, without one in the older frame, bones in changed pairs, fighters held whole). The 60
   fps line totals them.
+- **`BT2_SAME_OUTPUT_LOG=<path>`** (60 fps fights) writes one line per pair of fight frames: the flip, the newer
+  frame's GS transfers and how many equal one of the older frame's (matched by content), its bytes and the unchanged
+  bytes, its IMAGE bytes and the unchanged ones, and the box around the changed transfers' vertices as a share of the
+  box around all (`gs/gpu/same_output.*`). It runs on the in-between thread (a few milliseconds a frame).
 - **`BT2_LIST_DUMP=<folder>`** with **`BT2_LIST_DUMP_FLIPS=<flip>,<flip>,...`** writes the VIF1 lists of those fight
   frames, blended or not, each transfer k as `<flip>-<k>-older.bin` and `<flip>-<k>-newer.bin` (game-derived: they
   stay in `work/`). **`python tools/graphics/gpu/vif1_pieces.py <older> <newer> [--list]`** lists such a pair's mesh pieces

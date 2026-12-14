@@ -198,7 +198,7 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     // game pixel apart, a thin edge that the resolve does not extend down to the game pixel's edge, because ink-band
     // puts it into the frame per sample in place of the game's copies.
     const InkOutline outline=inkOutline();
-    const bool fine=outline==InkOutline::Fine && nativePassEnabled("ink-band");
+    const bool fine=outline==InkOutline::Fine && context.ink_band_on;
     uniforms.memory[3]=(outline!=InkOutline::Game?1u:0u)|(fine?2u:0u);
     const ResolvePush push{{std::uint32_t(area.x0),std::uint32_t(area.y0)},{width,height},frame.FBP*32u,frame.FBW,
                            plane_words*2u,samples,reference,fine?0u:1u};

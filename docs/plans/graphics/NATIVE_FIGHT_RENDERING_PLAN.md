@@ -77,6 +77,35 @@ About 4,570 draws and 324 uploads, in this order:
 
 So the 3D comes in pieces with the game's own passes reading the frame, its depth and alpha in between. The native 3D therefore writes into paraLLEl-GS's GS memory at the place of each piece, through the native-pass hook (`parallel_gs_native_passes.patch`), and everything after it reads what the emulated draws would have left.
 
+## Redraw only what moves (measured 2026-12-14; not viable)
+
+The implementation plan's item 3 proposed drawing an in-between picture as the older frame's picture with only what
+moves redrawn. Measured on the CPU fight (`BT2_START_BATTLE=0,1,0`, 16x, HD, widescreen, 60 fps, headless, flips 600
+to 3,600) with `BT2_SAME_OUTPUT_LOG` (`gs/gpu/same_output.*`: each fight frame's GS transfers matched by content with
+the frame before's; the box around the changed transfers' vertices against the box around all):
+
+| Per fight frame (median) | Bytes | Same as the frame before |
+| --- | --- | --- |
+| All GS data | 4.54 MB | 46% |
+| Texture uploads (IMAGE data) | 1.95 MB | 99.9% |
+| Drawing data | 2.60 MB | 0.13 MB (5%) |
+
+The changed drawing covers the whole box in 2,951 of 3,001 frames (the other 50 are under half of it): the camera
+moves every fight frame, so the stage and everything in view move with it. There is no part of the older frame's
+picture to keep; the idea is dropped. On five dumped list pairs (`work/per-piece/dumps`) about 90% of the VU1 batches
+(the codes from one program start to the next) have unchanged input, 50 to 65% of the list's words, yet their output
+changes, because the camera they draw with lies in VU1 memory set elsewhere: reusing VU1 output for unchanged batches
+(the robustness plan's P2) would save almost nothing either.
+
+What the second renderer's GS thread spends (sampled over flips 1,000 to 3,000, `BT2_SAMPLE_GS_THREADS`): about
+half its time idle; of its work, texture naming (`loadClut`, `textureHash`, `writeBytes`, XXH3) about 6% of its
+time, paraLLEl-GS's intake (`drawing_kick_append`, `packed_STQRGBAXYZ`, `vertex_kick_xyzf`) about 8%, the palette
+painter 2%. Two native passes read the environment on every render pass (`inkBand`, `dofWeight`: about 2% of each GS
+thread); now read once as the passes start (`NativeContext`), and the samples are gone. Left as candidates: the
+repeated texture uploads (each frame uploads the same 1.95 MB; whether GS memory already holds them cannot be told
+without the main renderer's history), and the in-between thread's vector copies (`_Assign_counted_range`, about
+1.6% of it).
+
 ## How it works
 
 - **Samples without MSAA.** paraLLEl-GS's 16x samples lie on a regular 4 x 4 grid in each game pixel (offsets 0, 1/4, 2/4 and 3/4; `compute_sample_points` in `gs_renderer.cpp`), 4x on a 2 x 2 grid. A single-sampled image four (two) times the game's size in each direction, its projection shifted by half a fine pixel, puts every fine pixel exactly on one of paraLLEl-GS's samples. No sample-location extension is needed, and each sample's colour, depth and alpha are copied to and from paraLLEl-GS's sample planes one to one. At 1x the image is the game's size.

@@ -65,8 +65,10 @@ then the glitches players reported. In order:
    measure with, then never waiting for an in-between picture, then resting them from the first slow one.
 3. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):
    10.8 ms each now (2.0 pairing and blending, 2.3 VIF1 and VU1, 6.4 waiting for the second renderer, which draws the
-   whole frame again). The large gain: redraw only what moves over the older frame's picture. Also the condition for
-   120 fps.
+   whole frame again). Redrawing only what moves was measured 2026-12-14 and dropped: the camera moves every fight
+   frame, only 5% of the drawing data repeats, and the changed drawing covers the whole screen in 98% of frames (same
+   plan, "Redraw only what moves"); reusing unchanged VU1 batches (P2) falls with it. Left: the 1.95 MB of texture
+   uploads repeated each frame, the in-between thread's copies. Also the condition for 120 fps.
 4. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): early pictures at 60 fps (69 ms
    from press to screen) and at 30 fps with Low input lag (77 ms; PCSX2 108). The user's play left.
 5. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
@@ -74,7 +76,8 @@ then the glitches players reported. In order:
    144 Hz.
 6. **120 fps** (the user's question; same plan, "120 fps"): three in-between pictures a frame; 8.3 ms more until the
    newer frame's own picture. The user's decision; after item 3.
-7. **Players' reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): fighters blurry far away; the
+7. **Players' reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): fighters blurry far away (measured
+   2026-12-14: the same model and textures at every distance, no mip levels; only more samples help, item 9); the
    destroyed Namek's flicker at 60 fps; base Goku stretched once; the widescreen guard-break glow. Stops in a player's
    play are mapped with `discovery_loop.py --player-stop`.
 8. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed, then R8 on.

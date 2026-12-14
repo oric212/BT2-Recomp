@@ -41,7 +41,7 @@ bool dofWeightDraw(const RegisterState& registers) {
 }
 
 bool dofWeight(const NativeRenderPass& pass,NativeContext& context) {
-    const std::uint32_t strength=dofStrength();
+    const std::uint32_t strength=context.dof_strength;
     if(strength>=256)return false;
     const auto& rp=pass.rp;
     if(pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>2

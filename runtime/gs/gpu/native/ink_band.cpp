@@ -37,7 +37,7 @@ bool inkBandDraw(const RegisterState& registers) {
 }
 
 bool inkBand(const NativeRenderPass& pass,NativeContext& context) {
-    if(inkOutline()!=InkOutline::Fine || !nativePassEnabled("ink-edges") || !pass.sampling_rate_x_log2
+    if(inkOutline()!=InkOutline::Fine || !context.ink_edges_on || !pass.sampling_rate_x_log2
        || pass.sampling_rate_x_log2!=pass.sampling_rate_y_log2 || pass.sampling_rate_x_log2>2 || !pass.super_sample_reference)return false;
     const auto& rp=pass.rp;
     // The copies read the edge buffer as one or two texture entries (the last copy's TEXA differs).

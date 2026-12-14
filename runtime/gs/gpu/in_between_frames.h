@@ -194,6 +194,7 @@ private:
     void logBonesLeft(unsigned flip,const Vif1Refusals& bones);
     unsigned frames_with_bones_left=0;
     void dumpListedFlip(unsigned flip,const Frame& newer); // BT2_LIST_DUMP
+    void logSameOutput(unsigned flip,const Frame& older,const Frame& newer); // BT2_SAME_OUTPUT_LOG
     // BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>: the GS data of the in-between pictures of the frames started
     // at those flips (the flips BT2_SIXTY_FPS_SNAPSHOT counts), in BT2_GIF_DUMP's form (tools/graphics/gpu/gif_dump_draws.py
     // lists the draws), to compare them draw by draw with the main pictures around them. The thread's.

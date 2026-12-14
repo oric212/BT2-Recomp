@@ -265,6 +265,16 @@ fighter, to see whether the game draws other (smaller) textures or other models 
 and LOD) of those draws; then the fix follows from which it is (the pack's names, the LOD computed at the super-sampled
 resolution, or a game patch).
 
+**The same model and textures at every distance (2026-12-14).** The CPU fight's flips 900 and 1,700 (`BT2_GIF_DUMP`,
+`gif_dump_draws.py --registers`), each with Goku near and his Super Saiyan opponent far (about 11 x 12 and 23 x 28
+game pixels): every fighter draw grouped by texture and palette. The far fighter uses the same textures (the same
+blocks, sizes and palettes) with the same number of primitives for each as when nearer (1,128, 1,655, 226, 406, 527
+and so on, at both flips), and the near Goku likewise: the game has no far models and no far textures. Every fighter
+texture has TEX1 0x60 (one level, bilinear): no mip levels, so no LOD choice either. A far fighter is only small;
+the pack's textures are drawn, but a 256-texel texture over 20 game pixels has no room to show its detail. Nothing on
+the texture side can sharpen him: what can is more pixels (the [image quality plan](IMAGE_QUALITY_PLAN.md)'s step 8,
+more samples than 16x, the user's decision) or the game's camera. Closed as a texture matter.
+
 ## Solved: characters under water not in HD (the user, 2026-11-12)
 
 **Solved (the user, 2026-12-08):** characters under water are drawn in HD; the notes below are kept as the record.
