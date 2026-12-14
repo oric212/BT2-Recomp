@@ -55,9 +55,10 @@ then the glitches players reported. In order:
 1. **Frame times at 60 fps.** Done 2026-12-13/14: the widescreen HUD placed at the game's own records, a
    constant-colour path in the palette painter, the presenter forgetting a single slow picture; against v0.5, 60
    pictures a second from a fight's fourth second and a GS thread's work 10.4 to 8.2 ms a frame
-   ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Compared with v0.5"). Next: the seconds still at 55 to
-   58 pictures early in a fight and at heavy moments, measured per frame
-   ([robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md), D2).
+   ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Compared with v0.5"). The seconds at 55 to 58 early in
+   a fight measured per picture (2026-12-14): small spare transfers after a list refused 9 in-between pictures a
+   fight (fixed); the rest are the game's camera cuts (same plan, "The seconds at 55 to 58, per picture"). Heavy
+   moments go with item 2.
 2. **No stutter in super attacks at 60 fps** (the user, 2026-12-09; same plan, D8): a scripted heavy stretch to
    measure with, then never waiting for an in-between picture, then resting them from the first slow one.
 3. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):

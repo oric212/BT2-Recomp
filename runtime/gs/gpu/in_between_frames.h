@@ -174,6 +174,9 @@ private:
     // events in order and how many were used, whether the lists paired so far, the time spent.
     struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;}; // bones: the pieces' bones left at the newer pose.
     Stream stream_;
+    // Whether the newer frame's transfers all paired with the older frame's, but for spare ones past the other's last
+    // (vif1SpareTransfer: run as they are, or left out).
+    bool pairedToEnd() const;
     bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
     UsualMoment early_moment_; // When early pictures were drawn after their field's end.
     std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).

@@ -354,6 +354,10 @@ mode".
 | D7 | **The presenter.** If D2 shows pictures ready but shown a refresh late, compare fullscreen with a window, variable refresh on and off, and the compositor's effect, and fix the present timing. | The presents' intervals (as in the responsiveness plan's evenness count) in the user's mode. |
 | D8 | **No wait for in-between pictures in heavy stretches** (super attacks, energy blasts; the user, 2026-12-09). The game's thread never waits for an in-between picture at a flip, and the pictures rest from the first one over budget. Steps and evidence below ("Super attacks and energy blasts"). | Late fields and the game's waits for in-between pictures on a scripted heavy stretch, before and after. |
 
+**D2 per picture (2026-12-14), the CPU fight at the user's settings:** the seconds at 55 to 58 pictures were fight
+frames without an in-between picture, not late fields: small spare transfers after a list (fixed) and camera cuts
+(kept). Numbers in the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), "The seconds at 55 to 58, per picture".
+
 **D2 read (2026-12-09), the user's run of 2026-12-08 (`user/last-run.log`, fullscreen, 16x, HD, widescreen, 60 fps):**
 33 of 11,135 fields late. 60 fps fights: 4,467 in-between pictures shown, 13 not ready, 0 left out to keep a steady
 30, 29 not made: D3's rule does not cost pictures now and is left as it is. The worst drops were in films: one heavy

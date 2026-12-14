@@ -7,13 +7,22 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.5 (2026-12-10, tag on `7897d5b`, `dist/BT2-Recomp-v0.5.zip`) is the last
   release; everything since is unreleased.
-- **Gate:** passed 2026-12-14 01:02 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 07:07 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
 
-## The last pass (2026-12-13/14): frame time
+## The last pass (2026-12-14, later): the 55 to 58 seconds per picture
+
+The CPU fight at the user's settings, each gap on the panel joined to its flips: the dips were fight frames without
+an in-between picture. Small spare transfers after a list (28, 4, 28, 4 words; 9 a fight) no longer refuse the pair
+(`vif1SpareTransfer` in `vu/vif1_blend.h`, `InBetweenFrames::pairedToEnd`); "lists too different" (6 a fight) found
+to be camera cuts, kept. After the intro 4 seconds under 59 (7 before), all cuts; 2,905 in-between pictures shown
+(2,894), two runs. Details: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The seconds at 55 to 58, per
+picture". The user asked about native VIF1 transfers: the answer is in the history entry's end, not started.
+
+## The pass before (2026-12-13/14): frame time
 
 | Change | Where | Checked |
 | --- | --- | --- |

@@ -219,6 +219,23 @@ to 58 (in both, early in the fight and at heavy moments) remain. Run-to-run vari
 flip-to-screen of v0.5's run 1 is the held pictures. Negative medians: the early pictures reach the screen before
 the game's flip of the same frame (Low input lag).
 
+### The seconds at 55 to 58, per picture (2026-12-14)
+
+The same fight and settings, each gap between two pictures on the panel joined to its flips and to the unpaired log.
+After the intro, every second under 59 pictures was a burst of two or three fight frames without an in-between
+picture; never the game late or a picture not ready.
+
+| Cause | Frames a fight | Now |
+| --- | --- | --- |
+| Transfer counts differ: four small transfers (28, 4, 28, 4 words: an image upload's GIF tags by PATH3, MSKPATH3) after a frame's list, about every 100 flips early in the fight | 9 | 0: a small transfer past the other frame's last needs no partner (`vif1SpareTransfer`) |
+| Lists too different: camera cuts the alignment cannot name (the cameras that pair turn to cosines of -0.47 to -0.99; the stage's strips in view differ by up to 7,900 unpacks) | 6 | kept: no in-between picture across a cut |
+| Camera cuts named | 10 | kept |
+
+Two runs: seconds at 59 to 60 from the third second 92 of 96 (89 before), the 4 others camera cuts; 2,905
+in-between pictures shown (2,894). What is left of the 55 to 58 seconds in this fight is the game's own cuts; heavy
+moments (super attacks) are measured with D8's scripted stretch ([robustness and speed
+plan](../launcher/ROBUSTNESS_AND_SPEED_PLAN.md)).
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

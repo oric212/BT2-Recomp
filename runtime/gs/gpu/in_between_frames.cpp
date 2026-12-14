@@ -248,7 +248,7 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
             early_drawn_=true;
             mirror_.submit();
             bool shown_now=false;Clock::time_point at=field_end;
-            if(!stream_.paired || stream_.older.empty() || stream_.next!=stream_.older.size())++early_unpaired;
+            if(!pairedToEnd())++early_unpaired;
             else {
                 picture_=mirror_.vsync(display,crt_mode,field);
                 const auto after=Clock::now()-field_end;
@@ -320,10 +320,10 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
                 refusals.no_transform+=kinds.no_transform;refusals.older_not_rigid+=kinds.older_not_rigid;refusals.turned+=kinds.turned;refusals.moved+=kinds.moved;
                 stream_.bones.bones+=kinds.bones;stream_.bones.bones_turned+=kinds.bones_turned;stream_.bones.bones_moved+=kinds.bones_moved;stream_.bones.bones_unpaired+=kinds.bones_unpaired;stream_.bones.fighters_held+=kinds.fighters_held;stream_.bones.bones_held+=kinds.bones_held;
             }
-        } else {
+        } else if(older || !vif1SpareTransfer(e->words.size())) {
             if(stream_.paired)stream_.why=Unpaired::Transfers; // More transfers in the newer frame.
             stream_.paired=false;
-        }
+        } // Else a small transfer past the older frame's last: run as it is.
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
         stream_.vif1->run(mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words),to_gs,to_gs);
@@ -334,6 +334,12 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     stream_.split.finish+=since(submit_begin);
     stream_.seconds+=since(begin);
     stream_.split.processor+=threadProcessorSeconds()-begin_processor;
+}
+
+bool InBetweenFrames::pairedToEnd() const {
+    if(!stream_.paired || stream_.older.empty())return false;
+    for(std::size_t n=stream_.next;n<stream_.older.size();++n)if(!vif1SpareTransfer(stream_.older[n]->words.size()))return false;
+    return true;
 }
 
 // On the thread, at the newer frame's flip: the in-between picture drawn as the frame came, or else the
@@ -358,8 +364,8 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         if(finished.fight)dumpListedFlip(job.field,finished);
         if(early_drawn_) {
             // Drawn and shown at its list's field's end (finishEarly): no picture of its own here.
-            ready=finished.fight && stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size() && picture_.first!=0;
-        } else if(finished.fight && stream_.paired && !stream_.older.empty() && stream_.next==stream_.older.size()) {
+            ready=finished.fight && pairedToEnd() && picture_.first!=0;
+        } else if(finished.fight && pairedToEnd()) {
             picture_=mirror_.vsync(job.privileged,job.crt_mode,job.field);
             ready=picture_.first!=0;
             if(ready)mirror_.holdPicture(unsigned(job.id%GpuGsBackend::held_slots)); // Shown a field later in delayed fights.
@@ -367,7 +373,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
         }
         if(finished.fight && !ready) {
             auto why=stream_.why;
-            if(why==Unpaired::None)why=!stream_.paired?Unpaired::Transfers:stream_.next!=stream_.older.size()?Unpaired::Transfers:Unpaired::NoPicture;
+            if(why==Unpaired::None)why=!pairedToEnd()?Unpaired::Transfers:Unpaired::NoPicture;
             ++unpaired_by[std::size_t(why)];
             logUnpaired(job.field,why);
         }

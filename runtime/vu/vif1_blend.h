@@ -54,6 +54,12 @@ std::optional<Vif1Walk> walkVif1(std::span<const std::uint32_t> words);
 // most needing 2,048 to 4,096; at 4,096 7 were left, 12 of the others found to be camera cuts). The search keeps a
 // trace of about edits squared 4-byte entries: up to 67 MB, for a moment, on a frame that does not pair.
 inline constexpr std::size_t vif1_pair_max_edits=4096;
+// Two fight frames' VIF1 transfers pair in order. A small transfer past the other frame's last one has nothing to pair
+// with and needs none: the newer frame's is run as it is, the older frame's left out. In the CPU fight a frame now and
+// then adds four (28, 4, 28 and 4 words: a GS image upload of 512 x 224 by PATH3 after the game's readback, and
+// MSKPATH3) after its list; refused, they cost two in-between pictures each time (2026-12-14).
+inline constexpr std::size_t vif1_spare_transfer_words=256;
+inline bool vif1SpareTransfer(std::size_t words) {return words<=vif1_spare_transfer_words;}
 // Two lists' unpacks and their pairs (index pairs into them, in the newer list's order), found once for cameraTurn
 // and blendVif1; nullopt when the unpacks outside paired pieces differ by more than `max_edits` (not the same scene).
 // Pieces pair by signature, in list order among equal signatures, unpack by unpack: the game may draw the two

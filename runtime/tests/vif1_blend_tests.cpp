@@ -144,6 +144,8 @@ void pieceTests() {
 
 int main() {
     pieceTests();
+    // The CPU fight's spare transfers after a list (an image upload's GIF tags, MSKPATH3) pair with nothing; a list does.
+    check(vif1SpareTransfer(28) && vif1SpareTransfer(4) && !vif1SpareTransfer(694044),"small transfers past the other frame's last are spare");
     const auto older=list(1.0f,10.0f,0x00000005u,0x1111u),newer=list(3.0f,20.0f,0x00000007u,0x2222u);
     const auto unpacks=vif1Unpacks(newer);
     check(unpacks && unpacks->size()==2 && (*unpacks)[0].start==2 && (*unpacks)[0].words==8 && (*unpacks)[1].words==1,"unpacks found and sized");
