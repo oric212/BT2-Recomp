@@ -136,7 +136,7 @@ public:
         if(frame && !picture_source)picture_=*frame;
         ++pictures_;
         const auto now=std::chrono::steady_clock::now();
-        if(now-noted_at_>=std::chrono::milliseconds(500)) {
+        if(now-noted_at_>=FrameRateDisplay::interval) {
             // On the GPU the presents themselves, counted where they happen: the pictures handed over come in bursts (at
             // 120 fps a fight frame's four at once, a field after it). Else the pictures handed over (frame_rate_display.h).
             const auto presents=window_.presents();

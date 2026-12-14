@@ -7,7 +7,7 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.6 (2026-12-14, `dist/BT2-Recomp-v0.6.zip`) is the last release;
   everything since is unreleased.
-- **Gate:** passed 2026-12-14 18:03 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 18:11 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
@@ -20,8 +20,9 @@ of five tabs (Display, Picture, Controls, Sound, Game), one-line notes, a few en
 file unchanged ([launcher plan](../plans/launcher/LAUNCHER_PLAN.md), "Settings as tabs"). **Waiting for the user:** a
 look at it (pictures in `work/frames/launcher-tabs/`). The FPS counter (the user: "still flickers", twice) now
 averages two seconds and holds its number until the rate is 0.75 away (`host/frame_rate_display.h`); on the recorded
-120 fps fight it changes only at real dips. Its black box flickered: its image is now copied in by the presenter's own
-command buffer and kept while it stays (cause inferred from the code). **Waiting for the user:** a look at both.
+120 fps fight it changes only at real dips; since the user's ask it notes every quarter second over the last second.
+Its black box showed the picture through in blocks: the two blits into the swapchain now have a barrier between them;
+the user saw it solid (2026-12-14).
 
 ## 120 fps evened out (2026-12-14)
 

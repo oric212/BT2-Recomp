@@ -603,7 +603,13 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
         }
     }
     if(source)blit(*source,at,smooth?VK_FILTER_LINEAR:VK_FILTER_NEAREST);
-    if(status_image)blit(*status_image,status_at,VK_FILTER_NEAREST);
+    // The status line after the picture is written: two blits into the same pixels without a barrier between them may
+    // land in either order, tile by tile, and the picture showed through the frame rate display's black box in blocks
+    // (the user, 2026-12-14).
+    if(status_image) {
+        if(source)cmd->barrier(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        blit(*status_image,status_at,VK_FILTER_NEAREST);
+    }
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_NONE,0);
     cmd->swapchain_touch_in_stages(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT);
