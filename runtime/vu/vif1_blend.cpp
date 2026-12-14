@@ -377,3 +377,14 @@ float cameraTurn(const Vif1Pairing& pairing,std::span<const std::uint32_t> older
     }
     return smallest;
 }
+
+float firstCameraTurn(const Vif1Walk& older,std::span<const std::uint32_t> older_words,const Vif1Walk& newer,std::span<const std::uint32_t> newer_words) {
+    const auto first=[](const Vif1Walk& w)->const Vif1Unpack* {
+        for(const auto& u:w.unpacks)if(u.format==0xC && u.words==12*4)return &u;
+        return nullptr;
+    };
+    const auto* x=first(older);const auto* y=first(newer);
+    if(!x || !y || !sameCamera(older_words,x->start,newer_words,y->start))return 1;
+    Vif1Pairing one{&older.unpacks,&newer.unpacks,{{std::size_t(x-older.unpacks.data()),std::size_t(y-newer.unpacks.data())}}};
+    return cameraTurn(one,older_words,newer_words);
+}

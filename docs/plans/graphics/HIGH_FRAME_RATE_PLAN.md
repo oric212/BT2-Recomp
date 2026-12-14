@@ -231,6 +231,11 @@ picture; never the game late or a picture not ready.
 | Lists too different: camera cuts the alignment cannot name (the cameras that pair turn to cosines of -0.47 to -0.99; the stage's strips in view differ by up to 7,900 unpacks) | 6 | kept: no in-between picture across a cut |
 | Camera cuts named | 10 | kept |
 
+**Cuts held longer than a frame (the user's super-attack fight, 2026-12-14):** at about ten of its 25 cuts the next
+picture came 50 to 75 ms after the last: pairing a cut's lists before its camera check took 6 to 41 ms on the
+in-between thread. The scene's first camera block is now compared first (`firstCameraTurn`): in the CPU fight every
+gap after the intro is 25 to 34 ms (up to 54 before), and the "lists too different" frames above are named cuts.
+
 Two runs: seconds at 59 to 60 from the third second 92 of 96 (89 before), the 4 others camera cuts; 2,905
 in-between pictures shown (2,894). What is left of the 55 to 58 seconds in this fight is the game's own cuts; heavy
 moments (super attacks) are measured with D8's scripted stretch ([robustness and speed

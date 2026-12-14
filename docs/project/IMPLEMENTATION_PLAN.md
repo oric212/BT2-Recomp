@@ -59,6 +59,8 @@ then the glitches players reported. In order:
    a fight measured per picture (2026-12-14): small spare transfers after a list refused 9 in-between pictures a
    fight (fixed); the rest are the game's camera cuts (same plan, "The seconds at 55 to 58, per picture"). Heavy
    moments go with item 2.
+   The user's super-attack fight (2026-12-14): the hitches were camera cuts held 50 to 75 ms (pairing a cut's lists
+   took up to 41 ms); cuts are now found from the scene's camera first. Waiting for the user's next such fight.
 2. **No stutter in super attacks at 60 fps** (the user, 2026-12-09; same plan, D8): a scripted heavy stretch to
    measure with, then never waiting for an in-between picture, then resting them from the first slow one.
 3. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):

@@ -357,6 +357,10 @@ mode".
 **D2 per picture (2026-12-14), the CPU fight at the user's settings:** the seconds at 55 to 58 pictures were fight
 frames without an in-between picture, not late fields: small spare transfers after a list (fixed) and camera cuts
 (kept). Numbers in the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), "The seconds at 55 to 58, per picture".
+**D8 in the user's super-attack fight (2026-12-14):** no late fields and no waits for in-between pictures; the hitches
+were camera cuts held 50 to 75 ms, the in-between thread pairing a cut's lists before naming the cut (up to 41 ms).
+Cuts are now found from the scene's camera first (same plan, same section). D8's steps 2 and 3 stay as protection
+for slower processors.
 
 **D2 read (2026-12-09), the user's run of 2026-12-08 (`user/last-run.log`, fullscreen, 16x, HD, widescreen, 60 fps):**
 33 of 11,135 fields late. 60 fps fights: 4,467 in-between pictures shown, 13 not ready, 0 left out to keep a steady

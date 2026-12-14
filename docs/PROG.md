@@ -53,6 +53,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-14 | Camera cuts in super attacks hold one frame, not two to four. |
 | 2026-12-14 | No more dips to 55 to 58 pictures a second early in fights: frames with a small image upload after their graphics list now get their in-between picture. |
 | 2026-12-14 | 60 fps from a fight's start (v0.5 began fights at 15 to 30 pictures a second for up to half a minute); graphics work 10.4 to 8.2 ms a frame; the health bar no longer warps on hits; the radar no longer flashes blue as a fight starts. |
 | 2026-12-13 | Early fight frames at 30 fps with Low input lag (77 ms instead of 104); the fight HUD at 4:3 in widescreen; 60 fps only in fights; a sharper radar. |
@@ -68,8 +69,9 @@ Reported by players and not fixed:
 
 - **Fighters look blurry from far away.** Not yet known which textures or models the game draws there.
 - **The destroyed Namek** stage flickers at 60 fps.
-- **Super attacks** stuttered at 60 fps (the user, 2026-12-09); not seen since the game's thread got a core of its
-  own; the fix stays planned.
+- **Super attacks** hitched at 60 fps: in the user's fight of 2026-12-14 at the game's camera cuts, each held 50 to
+  75 ms instead of one frame. Fixed the same day (cuts found from the camera first); waiting for the user's next
+  super-attack fight.
 - **Widescreen:** a guard break's glow is drawn a third too large.
 - **Online:** "Press O to recover" sometimes does not appear; no fault found in the port yet.
 - **Seen once:** base Goku stretched for a moment as he kicked.

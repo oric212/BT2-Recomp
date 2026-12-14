@@ -101,6 +101,11 @@ std::optional<std::vector<std::uint32_t>> blendVif1(std::span<const std::uint32_
 constexpr float vif1_camera_cut=0.906f; // cos 25 degrees: a cameraTurn below it is a cut (no in-between picture).
 float cameraTurn(const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer);
 float cameraTurn(std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,std::size_t max_edits=vif1_pair_max_edits);
+// The same for the first camera block of each list alone (the scene's camera, set before any object; 1 when either has
+// none or their viewports differ): a cut found before pairing. Pairing a cut's lists took 6 to 14 ms, and 41 when they
+// did not pair (the alignment searched to max_edits), against 0.6 ms for a usual frame; the in-between thread fell two
+// fields behind at the cuts of super attacks (the user's fight, 2026-12-14).
+float firstCameraTurn(const Vif1Walk& older,std::span<const std::uint32_t> older_words,const Vif1Walk& newer,std::span<const std::uint32_t> newer_words);
 
 // The aligned pairs of two sequences: index pairs (i, j) with a[i] == b[j], in order, of a shortest
 // edit script (Myers); nullopt when it needs more than `max_edits` insertions and deletions.

@@ -267,6 +267,10 @@ int main() {
     // A camera block (12 quadwords) whose view axis turns by 90 degrees is a cut; a small turn is not.
     // (Its view axes are quadwords 4 to 6: a transform there turned by 90 degrees about z, or by 5.)
     check(cameraTurn(block(12,4,0,0),block(12,4,90,0))<0.01f && cameraTurn(block(12,4,0,0),block(12,4,5,0))>0.99f,"camera cuts found");
+    // The same from the first camera block alone, before any pairing.
+    const auto first_turn=[](const std::vector<std::uint32_t>& a,const std::vector<std::uint32_t>& b){return firstCameraTurn(*walkVif1(a),a,*walkVif1(b),b);};
+    check(first_turn(block(12,4,0,0),block(12,4,90,0))<0.01f && first_turn(block(12,4,0,0),block(12,4,5,0))>0.99f
+          && first_turn(block(20,4,0,0),block(20,4,90,0))==1.0f,"camera cuts found from the first camera block");
     gsPacketTests();
     std::cout<<"VIF1 blend tests passed\n";
     return 0;

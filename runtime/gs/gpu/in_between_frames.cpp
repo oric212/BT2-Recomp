@@ -307,8 +307,11 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         bool mid=false; // The list blended into blended_.
         if(stream_.paired && older) {
             const auto* x=older->walk();const auto* y=e->walk();
-            auto pairing=x && y?pairVif1(*x,*y):std::nullopt;
-            if(!pairing) {stream_.paired=false;stream_.why=x && y?Unpaired::TooManyEdits:Unpaired::Unwalkable;}
+            // A cut is found from the scene's camera first: pairing a cut's lists took up to 41 ms (vu/vif1_blend.h).
+            const float first_turn=x && y?firstCameraTurn(*x,older->words,*y,e->words):1.0f;
+            auto pairing=x && y && first_turn>=vif1_camera_cut?pairVif1(*x,*y):std::nullopt;
+            if(x && y && first_turn<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
+            else if(!pairing) {stream_.paired=false;stream_.why=x && y?Unpaired::TooManyEdits:Unpaired::Unwalkable;}
             else if(cameraTurn(*pairing,older->words,e->words)<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
             else {
                 std::size_t refused=0,words=0;
