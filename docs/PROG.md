@@ -57,7 +57,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
-| 2026-12-14 | The frame rate display holds its number (two seconds averaged; it changes only when the rate really moves). Settings as five tabs. |
+| 2026-12-14 | The frame rate display holds its number (two seconds averaged; it changes only when the rate really moves), and its black box no longer flickers. Settings as five tabs. |
 | 2026-12-14 | Release v0.6. |
 | 2026-12-14 | 120 fps fights, experimental: three pictures between the fight's frames, at most 4x super-sampling while on. |
 | 2026-12-14 | Camera cuts in 60 fps fights repeat their picture at the in-between moment (as the BT3 port does) instead of leaving a two-field gap. In-between pictures pause at the first sign of falling behind (one long wait, or two slow pictures in a row) instead of after three late frames. The in-between thread copies only the parts of a frame's graphics list it changes instead of the whole 2.4 MB. |

@@ -129,6 +129,23 @@ void writeHostCopy(Vulkan::Device& device,const Vulkan::Buffer& buffer,unsigned 
     writePpm(path,frame);
 }
 
+// A picture of the processor's (the status line, a picture shown from memory) as an image, copied in by `cmd` itself and
+// left ready to be copied from. Not by Device::create_image with initial data: that copies on the transfer queue and
+// hands the wait for it to the next submission on the graphics queue, which can be a renderer's, so the presenter's
+// copy could read the image before it was written: the frame rate display's black box flickered (the user,
+// 2026-12-14).
+Vulkan::ImageHandle uploadInCommand(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const DisplayFrame& picture) {
+    auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
+    info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
+    auto image=device.create_image(info);
+    cmd.image_barrier(*image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    std::memcpy(cmd.update_image(*image),picture.bgra.data(),picture.bgra.size()*sizeof picture.bgra[0]);
+    cmd.image_barrier(*image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_READ_BIT);
+    return image;
+}
+
 // The picture copied into `copy` (an image of the presenter's own, so the renderer's picture keeps its layout), left
 // ready to be sampled by a compute pass.
 void copyForSampling(Vulkan::Device& device,Vulkan::CommandBuffer& cmd,const Vulkan::Image& picture,Vulkan::ImageHandle& copy) {
@@ -212,7 +229,8 @@ struct GpuWindowPresenter::State {
     Vulkan::ImageHandle copy,scaled; // scaleSharp: the picture copied to be sampled, and scaled; kept while the sizes stay.
     Vulkan::ImageHandle edge_copy,filtered; // edgeFilter's, the same way.
     unsigned filtered_pictures=0; // BT2_EDGE_FILTER_SAVE's count.
-    ~State() {enlarged.reset();copy.reset();scaled.reset();edge_copy.reset();filtered.reset();wsi.reset();} // The swapchain goes before its platform.
+    Vulkan::ImageHandle status;DisplayFrame status_shown; // The status line's image, kept while its pixels stay.
+    ~State() {status.reset();enlarged.reset();copy.reset();scaled.reset();edge_copy.reset();filtered.reset();wsi.reset();} // The swapchain goes before its platform.
 };
 
 struct GpuWindowPresenter::PresentDump {
@@ -513,20 +531,18 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     auto& device=*device_;
     if(!s.wsi->begin_frame())throw std::runtime_error("GPU presenter: the swapchain was lost");
     // The source: a picture of the processor's uploaded for this frame, or the renderer's scanout.
-    Vulkan::ImageHandle uploaded,status_image;
-    const auto upload=[&](const DisplayFrame& picture) {
-        auto info=Vulkan::ImageCreateInfo::immutable_2d_image(picture.width,picture.height,VK_FORMAT_B8G8R8A8_UNORM);
-        info.usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;info.initial_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        const Vulkan::ImageInitialData data{picture.bgra.data(),0,0};
-        return device.create_image(info,&data);
-    };
+    auto cmd=device.request_command_buffer();
+    Vulkan::ImageHandle uploaded;
     const Vulkan::Image* source=nullptr;
-    if(frame) {if(frame->width)uploaded=upload(*frame);source=uploaded.get();}
+    if(frame) {if(frame->width)uploaded=uploadInCommand(device,*cmd,*frame);source=uploaded.get();}
     else source=request.picture.get();
-    if(status.width)status_image=upload(status);
+    if(!status.width)s.status.reset();
+    else if(!s.status || status.width!=s.status_shown.width || status.height!=s.status_shown.height || status.bgra!=s.status_shown.bgra) {
+        s.status=uploadInCommand(device,*cmd,status);s.status_shown=status;
+    }
+    const Vulkan::Image* status_image=s.status.get();
     auto& target=device.get_swapchain_view().get_image();
     const int width=int(target.get_width()),height=int(target.get_height());
-    auto cmd=device.request_command_buffer();
     if(!frame && source)dump_->capture(device,*cmd,*source);
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
