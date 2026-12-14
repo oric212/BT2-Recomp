@@ -7,7 +7,7 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.6 (2026-12-14, `dist/BT2-Recomp-v0.6.zip`) is the last release;
   everything since is unreleased.
-- **Gate:** passed 2026-12-14 19:09 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 19:27 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
@@ -19,8 +19,9 @@ The user: 60 fps fights "looked uneven". Measured on the CPU fight at their sett
 every 1.5 s drawn 4 to 13 ms late, delaying the frame's picture after it too. Now the frame's picture keeps its moment
 and the in-between threads run at normal priority when the game has its own core (gaps over 2 ms off 38 to 27, the
 worst 29.9 to 26.0 ms; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Late in-between pictures").
-**Next:** the late pictures fall on the same frames every run (after flips 509, 666, 713, 760, 1,008 of that fight):
-time each in-between picture's parts per frame and name what is slow there. **Waiting for the user:** a look at a
+Then the cause: frames with a fighter drawn a second time (an afterimage) took 9 to 19 ms to pair; now 0.3 to 1.8 ms
+with the same result (pictures over 3 ms late 19 to 8; PROG.md, "How even 60 fps is"). **Next:** the in-between
+renderer's submit waiting 14 to 20 ms (flips 920, 1,008), then the one remaining slow pairing (flip 1,209). **Waiting for the user:** a look at a
 fight; a fight of theirs with `BT2_LATENCY_LOG` would show their own cadence.
 
 ## 120 fps removed (2026-12-14)

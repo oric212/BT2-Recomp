@@ -155,6 +155,18 @@ void pieceTests() {
     // A piece whose mesh changed (a hand or face swapped on the same bones) pairs by place among the rest.
     const auto changed=blendVif1(piecesList({{10,1},{100,2}}),piecesList({{12,1},{104,3}}),0.5f);
     check(changed && pieceX(*changed,0)==11.0f && pieceX(*changed,1)==102.0f,"a changed mesh pairs by place among the unpaired");
+    {
+        // A fighter drawn a second time (an afterimage): its pieces have no partner and are aligned as one unit each, not
+        // unpack by unpack; the first drawing still pairs and blends, the second stays the newer frame's.
+        const auto once=piecesList({{10,1},{100,2}}),twice=piecesList({{12,1},{102,2},{50,5,0,0,true},{60,6}});
+        const auto wa=walkVif1(once),wb=walkVif1(twice);
+        const auto pairing=wa && wb?pairVif1(*wa,*wb):std::nullopt;
+        check(pairing && pairing->pieces==2 && pairing->edits==6 && pairing->pairs.size()==wa->unpacks.size(),"a fighter drawn again is left unpaired whole");
+        const auto again=blendVif1(once,twice,0.5f);
+        const auto x=[&](std::size_t n){return value((*again)[wb->unpacks[wb->pieces[n].first].start+12]);};
+        check(again && x(0)==11.0f && x(1)==101.0f && x(2)==50.0f && x(3)==60.0f,
+              "the first drawing blends, the second stays the newer frame's");
+    }
     // A fighter (two pieces) spinning round: one bone turns by 160 degrees. The whole fighter stays the newer frame's
     // (blending the other piece made a body of two poses); the other fighter, a group of its own, is blended.
     auto boneX=[](const std::vector<std::uint32_t>& l,std::size_t n){const auto w=walkVif1(l);return value(l[w->unpacks[w->pieces[n].first].start+12]);};
@@ -243,6 +255,16 @@ int main() {
         const auto paired=alignSequences(older,more,vif1_pair_max_edits);
         check(paired && paired->size()==older.size(),"lists 3,000 unpacks apart pair");
         check(!alignSequences(older,most,vif1_pair_max_edits),"lists 5,000 unpacks apart do not");
+        // Insertions scattered through the list (a second drawing's own unpacks between the stage's): the older list is
+        // contained in the newer one and pairs whole, in order, equal with equal.
+        std::vector<std::uint64_t> scattered;
+        for(std::size_t n=0;n<older.size();++n) {scattered.push_back(older[n]);if(n%4==0)scattered.push_back(2000+n%7);}
+        const auto spread=alignSequences(older,scattered,vif1_pair_max_edits);
+        bool equal_pairs=spread && spread->size()==older.size();
+        for(std::size_t n=0;equal_pairs && n<spread->size();++n)
+            equal_pairs=older[(*spread)[n].first]==scattered[(*spread)[n].second] && (n==0 || ((*spread)[n].first>(*spread)[n-1].first && (*spread)[n].second>(*spread)[n-1].second));
+        check(equal_pairs,"a list contained in the other pairs whole, in order");
+        check(!alignSequences(older,scattered,1000),"a list contained in the other still needs its edits within the limit");
     }
     // Data shifted in its chunk (here by 3 quadwords) is not searched for: it stays the newer frame's (a pairing
     // found by a shift could take another bone).

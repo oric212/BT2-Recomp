@@ -42,7 +42,8 @@ runs interpret nothing.
    picture at the in-between moment, so the screen keeps 60 a second. In heavy moments the in-between pictures pause
    at the first sign of falling behind instead of after three late frames. Redrawing only what moves was measured and
    dropped (the camera moves the whole scene every frame). A late in-between picture no longer delays the frame's
-   picture after it; next, why some frames' in-between pictures are late at all.
+   picture after it, and a fighter drawn a second time (an afterimage) no longer makes its in-between picture late:
+   gaps more than 2 ms late 38 to 23 in a fight (Numbers, below). Next: the in-between renderer's submit stalls.
 2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
    108 ms). Next: run-ahead, which shows each fight frame one game frame sooner (about 33 ms less); planned and
    measured (a save costs about 1 MiB of copying a frame), not built.
@@ -58,6 +59,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-14 | 60 fps fights: lining up two frames' graphics lists takes 1.6 to 4 ms instead of 14 to 20 when a fighter is drawn a second time (an afterimage), with the same result, so those in-between pictures are no longer late. |
 | 2026-12-14 | 60 fps fights: an in-between picture that comes late no longer delays the frame's picture after it, and the in-between pictures' threads no longer give way to other programs when the game has its own core: fewer and shorter hitches. |
 | 2026-12-14 | The frame rate display holds its number (one second averaged, a new number every quarter second; it changes only when the rate really moves), and its black box is solid (seen by the user). Settings as five tabs. |
 | 2026-12-14 | Release v0.6. |
@@ -111,6 +113,31 @@ One PC (Core i9-10900K, Radeon RX 9070 XT, 4K 144 Hz FreeSync), Release build, a
 | Memory (2026-12-09) | 0.7 to 0.85 GB RAM, 0.8 to 1.2 GB video memory | |
 
 Method and the full table: [60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Compared with v0.5".
+
+### How even 60 fps is (2026-12-14)
+
+The same CPU fight and settings, with variable refresh, 3,000 flips (97.5 s of fight, 5,846 pictures), each gap
+between two presents measured (`BT2_LATENCY_LOG`); a field is 16.68 ms. Three runs, each with the change before it:
+
+| What | Before | The frame's picture kept on time, threads at normal priority | Then the faster pairing |
+| --- | --- | --- | --- |
+| Gaps within 1 ms of a field | 98.6% | 98.9% | 98.9% |
+| Gaps within 2 ms of a field | 99.2% | 99.3% | 99.4% |
+| In-between picture more than 2 ms late (gap before it) | 38 | 27 | 23 |
+| Frame's picture more than 2 ms off (gap before it) | 9 | 11 | 13 |
+| The longest gap | 29.9 ms | 26.0 ms | 26.1 ms |
+| Gaps longer than 1.5 fields / shorter than half a field | 7 / 3 | 2 / 0 | 2 / 0 |
+| In-between pictures shown / not ready in time | 2,908 / 15 | 2,908 / 15 | 2,908 / 15 |
+| Fight fields late by over 1 ms (the game) | 7 | 9 | 11 |
+| In-between pictures drawn over 3 ms past their usual moment | not logged | 13 and 19 (two runs) | 8 |
+| Pairing a frame's lists over 3 ms (the slowest) | not logged | 21 (19.1 ms) | 5 (14.1 ms) |
+
+The frame's picture "off" rises by design: after a late in-between picture it keeps its own moment, so the short gap
+falls before it instead of after it. The game's late fields (7 to 11 of about 5,850) are within the variation
+between runs. What is left: one pairing case still slow (a frame that is not one list inside the other), the
+in-between renderer's submit waiting 14 to 20 ms twice a fight, and a few pictures 4 to 7 ms late. Measured in a
+window; the user's fullscreen play is not measured. Details: [60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md),
+"Late in-between pictures".
 
 ## How the port stands in for the PS2
 

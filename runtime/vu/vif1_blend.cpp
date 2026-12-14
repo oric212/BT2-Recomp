@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <tuple>
 
@@ -94,12 +95,33 @@ std::optional<std::vector<std::pair<std::size_t,std::size_t>>> alignSequences(st
     const long n=long(x0.size()),m=long(y0.size());
     std::vector<std::pair<std::size_t,std::size_t>> pairs;
     for(std::size_t i=0;i<head;++i)pairs.emplace_back(i,i);
-    if(n || m) {
+    // At least |n - m| edits: more than allowed, no search pairs them.
+    if(std::size_t(std::abs(n-m))>max_edits)return std::nullopt;
+    // One side wholly in the other (a fighter drawn a second time, or no longer): its elements matched to the first
+    // equal ones in turn, in linear time; Myers' search needs about the edits squared (1,900 edits: 3.5 ms). On the
+    // 21 list pairs dumped around the late in-between pictures of a CPU fight it paired exactly as the search did
+    // (2026-12-14); both are shortest edit scripts.
+    bool contained=false;
+    if(n && m && n!=m) {
+        const auto sa=n<m?x0:y0,sb=n<m?y0:x0;
+        std::vector<std::pair<std::size_t,std::size_t>> g;
+        std::size_t j=0;
+        for(std::size_t i=0;i<sa.size();++i) {while(j<sb.size() && sb[j]!=sa[i])++j;if(j==sb.size())break;g.emplace_back(i,j++);}
+        if(g.size()==sa.size()) {
+            contained=true;
+            for(const auto& [i,jj]:g)pairs.emplace_back(n<m?i+head:jj+head,n<m?jj+head:i+head);
+        }
+    }
+    if((n || m) && !contained) {
         // Forward search: v[k] is the furthest x on diagonal k = x - y after d edits; each step's v is
         // kept (diagonals -d..d) to walk the script back.
         const long limit=std::min<long>(long(max_edits),n+m);
         std::vector<long> v(std::size_t(2*limit+3),0);const long mid=limit+1;
-        std::vector<std::vector<long>> trace;
+        // Each step's v (diagonals -d..d) one after another in one buffer, kept by the thread from call to call: a step
+        // starts at d squared. A vector per step allocated and copied about 14 MB for a list that gained a fighter's
+        // second drawing (1,900 edits; 2026-12-14).
+        thread_local std::vector<std::int32_t> trace;
+        trace.clear();
         long found=-1;
         for(long d=0;d<=limit && found<0;++d) {
             for(long k=-d;k<=d;k+=2) {
@@ -109,14 +131,14 @@ std::optional<std::vector<std::pair<std::size_t,std::size_t>>> alignSequences(st
                 v[mid+k]=x;
                 if(x>=n && y>=m) {found=d;break;}
             }
-            trace.emplace_back(v.begin()+(mid-d),v.begin()+(mid+d+1));
+            trace.insert(trace.end(),v.begin()+(mid-d),v.begin()+(mid+d+1));
         }
         if(found<0)return std::nullopt;
         std::vector<std::pair<std::size_t,std::size_t>> middle;
         long x=n,y=m;
         for(long d=found;d>0;--d) {
-            const auto& p=trace[std::size_t(d-1)];
-            const auto at=[&](long k){return p[std::size_t(k+d-1)];};
+            const std::int32_t* p=trace.data()+std::size_t(d-1)*std::size_t(d-1); // Step d - 1 starts at (d - 1) squared.
+            const auto at=[&](long k){return long(p[std::size_t(k+d-1)]);};
             const long k=x-y;
             const bool down=k==-d || (k!=d && at(k-1)<at(k+1));
             const long pk=down?k+1:k-1,px=at(pk),py=px-pk;
@@ -209,16 +231,59 @@ std::optional<Vif1Pairing> pairVif1(const Vif1Walk& older,const Vif1Walk& newer,
         ++taken[r];++out.pieces;
         for(std::size_t k=0;k<y.count;++k) {out.pairs.emplace_back(x.first+k,y.first+k);in_a[x.first+k]=1;in_b[y.first+k]=1;}
     }
-    const auto rest=[](const std::vector<Vif1Unpack>& u,const std::vector<char>& in,std::vector<std::size_t>& at) {
+    // The rest in units: a piece without a partner is one unit (its codes and sizes), every other unpack a unit of its
+    // own. The units are aligned first, then the unpacks of units that differ between two aligned ones. A fighter's
+    // pieces drawn a second time or no longer (44 to 91 pieces, an afterimage) are then about 44 unit edits; aligned
+    // unpack by unpack they were about 3,000 edits and 14 to 20 ms (Myers' cost grows with the edits squared): the
+    // in-between picture came late, about every 1.5 s of a CPU fight (2026-12-14).
+    struct Unit {std::size_t first,count;}; // The unit's unpacks: first to first + count - 1.
+    const auto key=[](const Vif1Unpack& u){return std::uint64_t(u.code)|std::uint64_t(u.words)<<32;};
+    const auto units=[&key](const std::vector<Vif1Unpack>& u,const std::vector<Vif1Piece>& pieces,const std::vector<char>& in,std::vector<Unit>& out) {
         std::vector<std::uint64_t> k;k.reserve(u.size());
-        for(std::size_t n=0;n<u.size();++n)if(!in[n]) {k.push_back(std::uint64_t(u[n].code)|std::uint64_t(u[n].words)<<32);at.push_back(n);}
+        std::size_t p=0;
+        for(std::size_t n=0;n<u.size();) {
+            if(in[n]) {++n;continue;}
+            while(p<pieces.size() && pieces[p].first<n)++p;
+            if(p<pieces.size() && pieces[p].first==n) {
+                std::uint64_t h=0x554E4954ull; // "UNIT"
+                for(std::size_t c=0;c<pieces[p].count;++c)h=mixHash(h,key(u[n+c]));
+                k.push_back(h);out.push_back({n,pieces[p].count});n+=pieces[p].count;
+            } else {k.push_back(key(u[n]));out.push_back({n,1});++n;}
+        }
         return k;
     };
-    std::vector<std::size_t> at_a,at_b;
-    const auto ka=rest(a,in_a,at_a),kb=rest(b,in_b,at_b);
-    const auto aligned=alignSequences(ka,kb,max_edits);
-    if(!aligned)return std::nullopt;
-    for(const auto& [i,j]:*aligned)out.pairs.emplace_back(at_a[i],at_b[j]);
+    std::vector<Unit> ua,ub;
+    const auto ka=units(a,older.pieces,in_a,ua),kb=units(b,newer.pieces,in_b,ub);
+    const auto matched=alignSequences(ka,kb,max_edits);
+    if(!matched)return std::nullopt;
+    std::size_t rest=0,rest_pairs=0;
+    for(const auto& u:ua)rest+=u.count;
+    for(const auto& u:ub)rest+=u.count;
+    // The unpacks of units [ia, ea) and [ib, eb), aligned one by one.
+    const auto fine=[&](std::size_t ia,std::size_t ea,std::size_t ib,std::size_t eb) {
+        if(ia==ea || ib==eb)return true;
+        std::vector<std::uint64_t> ga,gb;std::vector<std::size_t> at_a,at_b;
+        for(std::size_t n=ia;n<ea;++n)for(std::size_t c=0;c<ua[n].count;++c) {ga.push_back(key(a[ua[n].first+c]));at_a.push_back(ua[n].first+c);}
+        for(std::size_t n=ib;n<eb;++n)for(std::size_t c=0;c<ub[n].count;++c) {gb.push_back(key(b[ub[n].first+c]));at_b.push_back(ub[n].first+c);}
+        const auto aligned=alignSequences(ga,gb,max_edits);
+        if(!aligned)return false;
+        for(const auto& [i,j]:*aligned)out.pairs.emplace_back(at_a[i],at_b[j]);
+        rest_pairs+=aligned->size();
+        return true;
+    };
+    std::size_t ia=0,ib=0;
+    for(const auto& [i,j]:*matched) {
+        if(!fine(ia,i,ib,j))return std::nullopt;
+        const auto& x=ua[i];const auto& y=ub[j];
+        bool same=x.count==y.count;
+        for(std::size_t c=0;same && c<x.count;++c)same=key(a[x.first+c])==key(b[y.first+c]);
+        if(same) {for(std::size_t c=0;c<x.count;++c)out.pairs.emplace_back(x.first+c,y.first+c);rest_pairs+=x.count;}
+        else if(!fine(i,i+1,j,j+1))return std::nullopt; // Equal keys of different units (a hash collision).
+        ia=i+1;ib=j+1;
+    }
+    if(!fine(ia,ua.size(),ib,ub.size()))return std::nullopt;
+    out.aligned=rest;out.edits=rest-2*rest_pairs;
+    if(out.edits>max_edits)return std::nullopt;
     std::sort(out.pairs.begin(),out.pairs.end(),[](const auto& p,const auto& q){return p.second<q.second;});
     return out;
 }

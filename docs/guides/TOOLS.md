@@ -811,6 +811,10 @@ Cache).
 - **`BT2_CUT_REPEAT=0`** turns off the repeat at camera cuts: a 60 fps fight frame without an in-between picture (a
   cut, an unpaired frame) is presented again at the in-between moment (kind `C` in `BT2_LATENCY_LOG`'s presents), as
   the BT3 port does, so the presenter keeps its 60 a second instead of a gap of two fields.
+- **`BT2_EARLY_TIMES_LOG=<file>`** writes a CSV line per early in-between picture of a 60 fps fight: when its task
+  began, its submit and scanout ended, and the usual moment, in ms after its field's end; the frame's streamed parts
+  (state taken, blend, of it the pairing, VIF1/VU1 run, submits) in ms; the alignment's length and edits
+  (`gs/gpu/in_between_frames.cpp`). Late pictures are those scanned out well past the usual moment.
 - **`BT2_LATE_KEEPS_GRID=0`** times a 60 fps fight frame's own picture a field after its early in-between picture as
   presented, as before 2026-12-14; by default a field after the in-between picture's planned moment, at least half a
   field after a late one (`probe/entry_probe.cpp`, show_early_sixty).

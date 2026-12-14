@@ -71,7 +71,7 @@ inline bool vif1SpareTransfer(std::size_t words) {return words<=vif1_spare_trans
 // (alignSequences). `older_directs` and `newer_directs`: the lists' DIRECT blocks.
 struct Vif1Pairing {const std::vector<Vif1Unpack>* older=nullptr;const std::vector<Vif1Unpack>* newer=nullptr;std::vector<std::pair<std::size_t,std::size_t>> pairs;
                     const std::vector<Vif1Unpack>* older_directs=nullptr;const std::vector<Vif1Unpack>* newer_directs=nullptr;std::size_t pieces=0;
-                    const std::vector<Vif1Piece>* newer_pieces=nullptr;}; // pieces: paired by signature
+                    const std::vector<Vif1Piece>* newer_pieces=nullptr;std::size_t aligned=0,edits=0;}; // pieces: paired by signature; aligned, edits: the alignment's length (unpacks outside paired pieces) and insertions plus deletions
 std::optional<Vif1Pairing> pairVif1(const Vif1Walk& older,const Vif1Walk& newer,std::size_t max_edits=vif1_pair_max_edits);
 
 // `newer` with its transforms blended at t (above). `blended` counts the words changed, `unmatched`

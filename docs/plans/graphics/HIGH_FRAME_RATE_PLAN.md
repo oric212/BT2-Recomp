@@ -311,10 +311,23 @@ presents by the kinds around it:
 - **The in-between threads at normal priority** when the game has a core of its own (`giveWayToTheGameIfSharing`,
   `host/thread_priority.h`); below normal still with fewer than 6 cores. In-between pictures not ready 15 in both runs;
   the game's late fight fields 7 and 9 (late fields of the whole run 11 and 15, most at the start).
-- **Left:** the late pictures are the same in both runs (after flips 509, 666, 713, 760, 1,008, 2,563 and others),
-  frames whose game work is ordinary (about 24 ms) and that are not cuts or unpaired: something in those frames makes
-  the in-between picture slow (6 pipelines compiled while drawing, HD textures first drawn, or the frame's content).
-  Next: time each in-between picture's parts per frame and name the cost at those flips.
+- **Why they were late** (`BT2_EARLY_TIMES_LOG`, each early in-between picture's parts): in 15 of 19 the pairing
+  of the two frames' lists took 9 to 19 ms (0.28 ms usually). Those frames are a fighter drawn a second time or no
+  longer (44 pieces become 91 or the reverse: an afterimage): its pieces have no partner, so their unpacks, with the
+  drawing's other unpacks, were aligned one by one, 2,200 to 3,100 edits, and Myers' search costs about the edits
+  squared (1,000 edits 2.4 ms, 2,600 edits 14.7 ms). The other 4: the in-between renderer's submit waiting 14 to 21 ms.
+- **The pairing now** (`vu/vif1_blend.cpp`): (a) a piece without a partner is one unit of the alignment (its codes and
+  sizes), the unpacks of units that differ between two aligned ones are aligned one by one; (b) Myers' trace is one
+  reused buffer of 32-bit entries (a vector a step allocated about 14 MB for 1,900 edits); (c) a list wholly inside
+  the other pairs by a linear pass. On the 21 list pairs dumped around the late pictures (`BT2_LIST_DUMP`) every
+  pairing and every blended list is word for word the old one; the slow ones 20.5, 15.3, 14.3 and 16.3 ms became 0.3,
+  1.5, 0.4 and 1.8 ms. Tests in `vif1_blend_tests`.
+- **The fight again:** in-between pictures over 3 ms past their moment 19 to 8, pairings over 3 ms 21 to 5; present
+  gaps more than 2 ms late 27 to 23 (38 at first), within 2 ms of a field 99.4% (table in [PROG.md](../../PROG.md),
+  "How even 60 fps is").
+- **Left:** one pairing still slow (14.1 ms at flip 1,209, 2,250 edits: not one list inside the other); the in-between
+  renderer's submit waiting 14 to 20 ms (flips 920 and 1,008: its command buffers behind the main renderer's frame
+  change); a few pictures 4 to 7 ms late with ordinary parts (the usual moment's margin).
 
 ## Order of work
 

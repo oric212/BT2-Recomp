@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -259,12 +260,24 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
         {std::lock_guard<std::mutex> hold(lock_);if(failure_)return;}
         try {
             early_drawn_=true;
+            const auto task_begin=Clock::now();
             mirror_.submit();
+            const auto submitted=Clock::now();
             bool shown_now=false;Clock::time_point at=field_end,planned=field_end;
             if(!pairedToEnd())++early_unpaired;
             else {
                 picture_=mirror_.vsync(display,crt_mode,field);
                 const auto after=Clock::now()-field_end;
+                // BT2_EARLY_TIMES_LOG=<file>: each early in-between picture's times in ms after its field's end (the task's
+                // start, its submit, the scanout done, the usual moment before it) and the frame's streamed parts in ms.
+                static std::ofstream times=[] {const char* p=std::getenv("BT2_EARLY_TIMES_LOG");std::ofstream f;if(p) {f.open(p);f<<"field,task,submitted,scanned,usual,take,blend,run,finish,streamed,pairing,aligned,edits\n";}return f;}();
+                if(times.is_open()) {
+                    const auto ms=[&](Clock::time_point t){return std::chrono::duration<double,std::milli>(t-field_end).count();};
+                    const auto& s=stream_.split;
+                    times<<field<<','<<ms(task_begin)<<','<<ms(submitted)<<','<<std::chrono::duration<double,std::milli>(after).count()<<','
+                         <<std::chrono::duration<double,std::milli>(early_moment_.now()).count()<<','<<s.take*1e3<<','<<s.blend*1e3<<','<<s.run*1e3<<','
+                         <<s.finish*1e3<<','<<stream_.seconds*1e3<<','<<stream_.pairing*1e3<<','<<stream_.aligned<<','<<stream_.edits<<'\n';
+                }
                 if(!picture_.first || after>limit)++early_late;
                 else {
                     planned=field_end+early_moment_.note(after);
@@ -323,7 +336,10 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             const auto* x=older->walk();const auto* y=e->walk();
             // A cut is found from the scene's camera first: pairing a cut's lists took up to 41 ms (vu/vif1_blend.h).
             const float first_turn=x && y?firstCameraTurn(*x,older->words,*y,e->words):1.0f;
+            const auto pair_begin=Clock::now();
             auto pairing=x && y && first_turn>=vif1_camera_cut?pairVif1(*x,*y):std::nullopt;
+            stream_.pairing+=since(pair_begin);
+            if(pairing) {stream_.aligned+=pairing->aligned;stream_.edits+=pairing->edits;}
             if(x && y && first_turn<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
             else if(!pairing) {stream_.paired=false;stream_.why=x && y?Unpaired::TooManyEdits:Unpaired::Unwalkable;}
             else if(cameraTurn(*pairing,older->words,e->words)<vif1_camera_cut) {++camera_cuts;stream_.paired=false;stream_.why=Unpaired::CameraCut;}
