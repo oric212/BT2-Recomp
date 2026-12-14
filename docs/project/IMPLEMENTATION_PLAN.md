@@ -71,7 +71,6 @@ then the glitches players reported. In order:
    plan, "Redraw only what moves"); reusing unchanged VU1 batches (P2) falls with it. The in-between thread copies
    only the blocks it changes (2026-12-14). Left: the 1.95 MB of texture uploads repeated each frame; the big step
    would be the BT3 port's way, replaying the main renderer's processed draws with blended vertices (not planned).
-   Also the condition for 120 fps.
 4. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): early pictures at 60 fps (69 ms
    from press to screen) and at 30 fps with Low input lag (77 ms; PCSX2 108), on by default. Now: run-ahead
    ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Step 1 measured: a save
@@ -79,9 +78,8 @@ then the glitches players reported. In order:
 5. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
    display without VRR"): each in-between picture blended for the refresh it is shown on; 72 pictures a second at
    144 Hz.
-6. **120 fps** (same plan, "120 fps"): built 2026-12-14 as an experimental setting at 4x at most; 119 pictures a
-   second in the CPU fight. Left: the user's look on their VRR screen, the display's side directly flipped (the run
-   measured was composed by Windows), the newer frame's own picture 8.3 ms later than at 60.
+6. **120 fps** (same plan, "120 fps"): built 2026-12-14 as an experiment and removed the same day, never released
+   (the user: visual artifacts, motion off). Not planned again.
 7. **Players' reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): fighters blurry far away (measured
    2026-12-14: the same model and textures at every distance, no mip levels; only more samples help, item 9); the
    destroyed Namek's flicker at 60 fps; base Goku stretched once; the widescreen guard-break glow. Stops in a player's

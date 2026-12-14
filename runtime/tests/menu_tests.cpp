@@ -44,7 +44,7 @@ int main() {
         s.disc="a disc = image.iso";s.integer_scaling=false;s.fullscreen=true;s.window_scale=3;s.show_frame_rate=true;
         s.master_volume=80;s.music_volume=0;s.voice_volume=35;s.effects_volume=55;s.fast_forward_key='F';s.fast_forward_button=GamepadState::RightTrigger;
         s.fast_forward_toggle=true;s.fast_loading=false;s.quick_start=true;s.struggle_buttons=false;s.overlay_start_select=true;s.memory_card="Card 1";s.mapping.keys[14]='K';s.mapping.buttons[14]=GamepadState::East;
-        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.widescreen=true;s.hud_4_3=false;s.sixty_fps=true;s.fights_120_fps=true;s.hd_outline=false;s.light_depth_of_field=true;s.edge_smoothing=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
+        s.mapping.stick_sensitivity=150;s.window_scale=9;s.hd_textures=true;s.super_sampling=16;s.widescreen=true;s.hud_4_3=false;s.sixty_fps=true;s.hd_outline=false;s.light_depth_of_field=true;s.edge_smoothing=true;s.variable_refresh=true;s.low_input_lag=false;s.second_controller=true;
         s.online_port=65000;s.online_address="my-host.example.net";s.online_delay=4;s.online_upnp=false;
         check(Settings::parse(s.text())==s,"changed settings read back");
         check(Settings{}.hd_outline && Settings::parse("disc =\n").hd_outline,"the HD outline is on by default, also in older files");
@@ -58,14 +58,6 @@ int main() {
         check(Settings{}.struggle_buttons && Settings::parse("disc =\n").struggle_buttons,"beam struggles by buttons on by default, also in older files");
         check(!Settings{}.variable_refresh && !Settings::parse("disc =\n").variable_refresh,"variable refresh off by default (other displays would tear)");
         check(Settings{}.low_input_lag && Settings::parse("disc =\n").low_input_lag,"low input lag on by default, also in older files");
-        {
-            Settings b;b.super_sampling=16;
-            check(!Settings::parse("disc =\n").fights_120_fps && b.gameSuperSampling()==16,"120 fps battles off by default, also in older files");
-            b.sixty_fps=b.fights_120_fps=true;
-            check(b.gameSuperSampling()==4,"120 fps battles draw at most 4x");
-            b.super_sampling=2;check(b.gameSuperSampling()==2,"below 4x, 120 fps keeps the choice");
-            b.sixty_fps=false;b.super_sampling=16;check(b.gameSuperSampling()==16,"120 needs 60 fps battles on");
-        }
         // The settings as five tabs (the launcher's Settings and the in-game menu), each a short list; Q and E (the
         // shoulder buttons) change the tab, around the ends. One window and input for the screens that need them.
         ViewerWindow group_window;HostInput group_input;MenuHost group_host(group_window,group_input);
@@ -89,22 +81,21 @@ int main() {
             group_host.menu.close();
         }
         {
-            // Values folded into one entry: battle frame rate 30, 60, 120; widescreen off, on, on with the HUD stretched; the
+            // Values folded into one entry: battle frame rate 30 or 60; widescreen off, on, on with the HUD stretched; the
             // menu button; the depth of field.
             Settings e;
             auto display=tab(e,0);auto battle=entry(display,"Battle frame rate");
             check(battle.value()=="30","30 by default");
-            battle.adjust(1);check(e.sixty_fps && !e.fights_120_fps && battle.value()=="60","then 60");
-            battle.adjust(1);check(e.sixty_fps && e.fights_120_fps && battle.value()=="120 (experimental)","then 120");
-            battle.adjust(1);check(!e.sixty_fps && !e.fights_120_fps,"round to 30");
+            battle.adjust(1);check(e.sixty_fps && battle.value()=="60","then 60");
+            battle.adjust(1);check(!e.sixty_fps,"round to 30");
             auto picture=tab(e,1);auto wide=entry(picture,"Widescreen");
             wide.adjust(1);check(e.widescreen && e.hud_4_3 && wide.value()=="On","widescreen with the 4:3 HUD");
             wide.adjust(1);check(e.widescreen && !e.hud_4_3 && wide.value()=="On, HUD stretched","then the HUD stretched");
             wide.adjust(1);check(!e.widescreen && e.hud_4_3,"round to off");
             auto depth=entry(picture,"Depth of field");depth.adjust(1);check(e.light_depth_of_field && depth.value()=="Light","the light depth of field");
             auto menu_button=entry(tab(e,2),"Menu button");menu_button.adjust(1);check(e.overlay_start_select && menu_button.value()=="Start + Select","the menu on Start + Select");
-            e.super_sampling=16;e.sixty_fps=e.fights_120_fps=true;
-            check(entry(tab(e,1),"Super-sampling").value()=="16x, 2560 x 1792 (4x at 120 fps)","super-sampling says 4x at 120 fps");
+            e.super_sampling=16;
+            check(entry(tab(e,1),"Super-sampling").value()=="16x, 2560 x 1792","super-sampling with its resolution");
         }
         {
             // The HD outline can be chosen only with super-sampling (it changes nothing without).

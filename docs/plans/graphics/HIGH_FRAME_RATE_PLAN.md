@@ -233,6 +233,17 @@ pictures a second (118.8), 62 of 63 seconds at 115 or more; flip to screen 1.3 m
 rate display counts the presenter's presents between the first and the last of each half second
 (`WindowPresenter::presents`), not the pictures handed over: at 120 a frame's four came at once, a field after it.
 
+**Removed (2026-12-14, the user's decision: "there are visual artifacting, i think we should scrap this 120 fps
+mode"; never released).** After the pictures were evened out (and, unreleased, the 1/2 and 3/4 pictures moved to a
+renderer of their own: 119.9 pictures a second, no fight field late), the user found "movement feels off", super
+attacks too. Consecutive presents showed why: what the blend does not move (effects, auras, hit sparks, colours and
+texture coordinates of the game's own GS packets, a fighter held whole, the HUD) took the newer frame at the first
+in-between picture, a quarter of the way, and then stood still for three pictures, three quarters of a frame ahead of
+the blended bodies; at 60 the step falls at halfway, where it lines up. A nearer-frame rule (the older frame's data
+before halfway) was written and unit-tested but not seen in play before the removal. Taken out: the setting value
+(`fights_120_fps`), `BT2_IN_BETWEEN_PICTURES`, the redraws (`drawAgain`), the presenter's five scheduled pictures.
+If it is ever tried again: the nearer-frame rule first, and a renderer of its own for the later pictures.
+
 ## Compared with v0.5 (2026-12-14)
 
 The user's question: is 60 fps held more often than in v0.5? The same CPU fight at the user's settings (16x, HD,

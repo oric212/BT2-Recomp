@@ -263,14 +263,11 @@ inline MenuScreen displayTab(MenuHost& host,Settings& s,std::function<void()> ch
     screen.entries.back().available=windowed;
     screen.entries.push_back(toggle("Integer scaling",s.integer_scaling,changed,"Sharp whole multiples. Off: stretched to the window."));
     screen.entries.back().available=windowed;
-    // 30, 60 or 120 (experimental) pictures a second in fights, round.
+    // 30 or 60 pictures a second in fights.
     MenuEntry battle;battle.label="Battle frame rate";
-    battle.value=[&s]{return std::string(!s.sixty_fps?"30":!s.fights_120_fps?"60":"120 (experimental)");};
-    battle.adjust=[&s,changed](int direction) {
-        const unsigned now=!s.sixty_fps?0:!s.fights_120_fps?1:2,next=(now+(direction<0?2:1))%3;
-        s.sixty_fps=next>0;s.fights_120_fps=next==2;changed();
-    };
-    battle.note="Pictures drawn between the fight's 30. 120 uses at most 4x. Next start.";
+    battle.value=[&s]{return std::string(s.sixty_fps?"60":"30");};
+    battle.adjust=[&s,changed](int) {s.sixty_fps=!s.sixty_fps;changed();};
+    battle.note="60: a picture drawn between each two of the fight's 30. Next start.";
     screen.entries.push_back(battle);
     screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Pictures shown as soon as they are drawn. Next start."));
     screen.entries.push_back(toggle("Variable refresh",s.variable_refresh,changed,"For FreeSync or G-Sync displays only. Next start."));
@@ -282,7 +279,7 @@ inline MenuScreen displayTab(MenuHost& host,Settings& s,std::function<void()> ch
 inline MenuScreen pictureTab(Settings& s,std::function<void()> changed,std::function<std::optional<std::string>()> pack={}) {
     MenuScreen screen;
     MenuEntry samples;samples.label="Super-sampling";
-    samples.value=[&s]{return superSamplingName(s.super_sampling)+(s.gameSuperSampling()!=s.super_sampling?" (4x at 120 fps)":"");};
+    samples.value=[&s]{return superSamplingName(s.super_sampling);};
     samples.adjust=[&s,changed](int direction) { // 1, 2, 4, 8, 16, round.
         s.super_sampling=direction<0?(s.super_sampling==1?16:s.super_sampling/2):(s.super_sampling==16?1:s.super_sampling*2);changed();
     };

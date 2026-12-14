@@ -121,9 +121,8 @@ The overlay and the launcher hold the "HD textures" entry since 2026-10-20, with
 
 An optional entry under Display, off by default ([60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md)); shown as unavailable until it works.
 
-Since 2026-12-14 the Graphics entry "Battle frame rate": 30, 60 or 120 (experimental), round (`sixty_fps` and
-`fights_120_fps` in the settings file). 120 draws at most 4x super-sampling while it is on; the Super-sampling entry then
-says "(4x at 120 fps)".
+Since 2026-12-14 the entry "Battle frame rate": 30 or 60 (`sixty_fps` in the settings file). A 120 value was added and
+removed the same day, never released; its line `fights_120_fps` is no longer read (an unknown setting).
 
 ### Settings as tabs (2026-12-14)
 

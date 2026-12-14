@@ -71,11 +71,10 @@ DWORD runGame(const fs::path& root,const fs::path& settings_path,const Settings&
     const fs::path pack=settings.hd_textures?folders.texturePack():fs::path{};
     SetEnvironmentVariableW(L"BT2_HD_TEXTURES",pack.empty()?nullptr:pack.wstring().c_str());
     SetEnvironmentVariableA("BT2_HD_BUTTONS",settings.playstation_buttons?nullptr:"xbox");
-    SetEnvironmentVariableA("BT2_SUPER_SAMPLING",std::to_string(settings.gameSuperSampling()).c_str()); // At most 4x with 120 fps battles.
+    SetEnvironmentVariableA("BT2_SUPER_SAMPLING",std::to_string(settings.super_sampling).c_str());
     SetEnvironmentVariableA("BT2_GAME_PATCHES",settings.widescreen?"widescreen":nullptr); // ee/game_patches.h
     SetEnvironmentVariableA("BT2_HUD_STRETCHED",settings.hud_4_3?nullptr:"1"); // ee/hud_widescreen.h
     SetEnvironmentVariableA("BT2_SIXTY_FPS",settings.sixty_fps?"1":nullptr); // gs/gpu/in_between_frames.h
-    SetEnvironmentVariableA("BT2_IN_BETWEEN_PICTURES",settings.sixty_fps && settings.fights_120_fps?"3":nullptr); // 120 fps battles
     SetEnvironmentVariableA("BT2_NATIVE_PASSES",settings.hd_outline?nullptr:"-ink-edges"); // gs/gpu/native/native_passes.h
     SetEnvironmentVariableA("BT2_DOF_STRENGTH",settings.light_depth_of_field?"25":nullptr); // gs/gpu/native/dof_weight.cpp
     SetEnvironmentVariableA("BT2_EDGE_FILTER",settings.edge_smoothing?"1":nullptr); // gs/gpu/gpu_window_presenter.cpp

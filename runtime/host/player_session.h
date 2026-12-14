@@ -137,8 +137,8 @@ public:
         ++pictures_;
         const auto now=std::chrono::steady_clock::now();
         if(now-noted_at_>=FrameRateDisplay::interval) {
-            // On the GPU the presents themselves, counted where they happen: the pictures handed over come in bursts (at
-            // 120 fps a fight frame's four at once, a field after it). Else the pictures handed over (frame_rate_display.h).
+            // On the GPU the presents themselves, counted where they happen: the pictures handed over come in bursts (a fight
+            // frame's pictures together). Else the pictures handed over (frame_rate_display.h).
             const auto presents=window_.presents();
             const int rate=presents.count?frame_rate_display_.note(presents.count,presents.last):frame_rate_display_.note(pictures_,now);
             noted_at_=now;
