@@ -7,7 +7,7 @@ C++, on a small layer that answers for the PS2. Not an emulator. How and why: th
 **In one line:** the whole game plays and matches the original where it was compared. The work now is how it feels:
 smooth pictures and quick buttons.
 
-- **Release:** [v0.5](https://github.com/oric212/BT2-Recomp/releases/tag/v0.5), 2026-12-10. Work since then is on
+- **Release:** [v0.6](https://github.com/oric212/BT2-Recomp/releases/tag/v0.6), 2026-12-14. Work since then is on
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
@@ -56,6 +56,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-14 | Release v0.6. |
 | 2026-12-14 | Camera cuts in 60 fps fights repeat their picture at the in-between moment (as the BT3 port does) instead of leaving a two-field gap. In-between pictures pause at the first sign of falling behind (one long wait, or two slow pictures in a row) instead of after three late frames. The in-between thread copies only the parts of a frame's graphics list it changes instead of the whole 2.4 MB. |
 | 2026-12-14 | Each GS thread about 2% less busy (two effect passes no longer read settings on every pass). Redrawing only what moves in in-between pictures measured and dropped. |
 | 2026-12-14 | Camera cuts in super attacks hold one frame, not two to four. |

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v0.5/BT2-Recomp-v0.5.zip"><img src="https://img.shields.io/badge/Download-v0.5%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v0.5 for Windows" height="56"></a>
+  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v0.6/BT2-Recomp-v0.6.zip"><img src="https://img.shields.io/badge/Download-v0.6%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v0.6 for Windows" height="56"></a>
   &nbsp;
   <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/downloads/oric212/BT2-Recomp/total?style=for-the-badge&label=downloads&color=444" alt="Total downloads" height="56"></a>
 </p>
@@ -53,9 +53,9 @@ Every mode works: versus battles, story mode, the Dueling menu and the rest.
 None of them changes how the game plays. If your PC can't keep up with one, it steps back instead of slowing the
 game down.
 
-**New in v0.5:** faster buttons and fluid motion at 60 fps, full HD detail on every effect, a clean outline around the
-fighters, no lost button presses, smoother films, and F8 to save a record of the last 20 seconds for bug reports
-([release notes](https://github.com/oric212/BT2-Recomp/releases/tag/v0.5)).
+**New in v0.6:** 60 fps from the first second of a fight with no dips, camera cuts without stalls, quicker buttons at
+30 fps, a widescreen fight HUD that keeps its original shape, and beam struggles you can win by mashing
+([release notes](https://github.com/oric212/BT2-Recomp/releases/tag/v0.6)).
 
 ## What you need
 
