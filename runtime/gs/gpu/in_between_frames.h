@@ -203,6 +203,9 @@ private:
     bool pairedToEnd() const;
     bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
     UsualMoment early_moment_; // When early pictures were drawn after their field's end.
+    // 120 fps: when the later pictures were drawn after their field's end, less their distance from the first; the first
+    // waits for it (a later picture drawn after its moment went out late or not at all: the user's uneven 120, 2026-12-14).
+    UsualMoment later_moment_;
     Vif1Overlay blended_; // The VIF1 list being run, blended: its changed blocks copied (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.

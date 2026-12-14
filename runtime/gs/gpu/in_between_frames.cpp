@@ -271,7 +271,8 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
                 const auto after=Clock::now()-field_end;
                 if(!picture_.first || after>period)++early_late;
                 else {
-                    at=field_end+std::max(after,early_moment_.note(after));
+                    // With 120 fps no sooner than the later pictures usually allow, so each is drawn before its moment.
+                    at=field_end+std::max({after,early_moment_.note(after),pictures>1?later_moment_.now():Clock::duration::zero()});
                     shown_now=primary_.presentPictureAt(mirror_,at,'E');
                     if(shown_now)++early_shown;
                 }
@@ -282,6 +283,7 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
             for(unsigned k=2;k<=pictures && shown_now;++k) {
                 if(!drawAgain(k,display,crt_mode,field)) {++later_unpaired;break;}
                 const auto due=at+gap*(k-1);
+                later_moment_.note(Clock::now()-field_end-gap*(k-1));
                 if(Clock::now()>due+gap/2) {++later_late;continue;}
                 if(primary_.presentPictureAt(mirror_,due,'Q')) {++later_shown;++later;}
             }

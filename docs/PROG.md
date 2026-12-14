@@ -48,8 +48,8 @@ runs interpret nothing.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
    planned, not built.
 4. **120 fps:** built as an experimental setting (Battle frame rate: 30, 60 or 120; 120 draws at most 4x
-   super-sampling). Measured in the CPU fight at the user's other settings: 119 pictures a second, 92% a quarter frame
-   apart; not yet seen by the user ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), "120 fps").
+   super-sampling). Measured in the CPU fight at the user's other settings: 120 pictures a second, 97% a quarter frame
+   apart after the user's first fights (evened out the same day) ([60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md), "120 fps").
 
 The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#next).
 

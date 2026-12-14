@@ -4,6 +4,7 @@
 #pragma once
 #include "host/display_frame.h"
 #include <chrono>
+#include <cstdint>
 
 class WindowPresenter {
 public:
@@ -28,4 +29,9 @@ public:
     // The last picture presented again with another status line (the game stands still and the line says why).
     // False when there is none or a newer picture is on its way.
     virtual bool showAgain(const DisplayFrame& /*status*/) {return false;}
+    // The pictures presented so far (not counting showAgain's) and when the last one was, for the frame rate display:
+    // presents counted where they happen, not in the bursts the callers hand them over in. Zero for presenters that
+    // show at once (the caller's count is the screen's).
+    struct Presents {std::uint64_t count=0;std::chrono::steady_clock::time_point last{};};
+    virtual Presents presents() const {return {};}
 };

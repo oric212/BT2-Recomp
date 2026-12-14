@@ -222,6 +222,17 @@ not taken again: they stay as the first picture left them (the frame's end).
 - **Left:** the user's look on their screen; a directly flipped capture; above 4x (the GPU and the GS thread's time
   at 8x and 16x not measured).
 
+**Even pictures (2026-12-14, later; the user after two fights: "really inconsistent", the frame rate display
+flickering).** Their run: 206 of 5,448 later pictures too late. By kind in our run, the 1/2 and 3/4 pictures came up to
+2.2 ms after their moment (each takes 9.8 ms and is due 8.3 ms after the one before), the frame's own picture then too
+soon. Now the first picture waits until the later ones are usually ready: its moment is no sooner than when the later
+pictures were drawn after their field's end, less their distance from it (`later_moment_`, a `UsualMoment`). The same
+CPU fight, fullscreen at the user's settings at 4x: later pictures too late 3 of 3,720 (73 of 3,734 before), 96.9% of
+intervals within 1 ms of a quarter frame (92.1%), the 1/2 to 3/4 interval's 95th percentile 8.7 ms (10.6), 119.8
+pictures a second (118.8), 62 of 63 seconds at 115 or more; flip to screen 1.3 ms later (median -0.4 ms). The frame
+rate display counts the presenter's presents between the first and the last of each half second
+(`WindowPresenter::presents`), not the pictures handed over: at 120 a frame's four came at once, a field after it.
+
 ## Compared with v0.5 (2026-12-14)
 
 The user's question: is 60 fps held more often than in v0.5? The same CPU fight at the user's settings (16x, HD,

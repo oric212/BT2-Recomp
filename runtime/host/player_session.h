@@ -136,7 +136,16 @@ public:
         const auto now=std::chrono::steady_clock::now();
         const double seconds=std::chrono::duration<double>(now-window_start_).count();
         if(seconds>=0.5) {
-            char text[48];std::snprintf(text,sizeof text,"%.1f fps%s",pictures_/seconds,fast_?"  >>":"");
+            // On the GPU the presents themselves, from the first of the half second to the last: the pictures handed over
+            // come in bursts (at 120 fps a fight frame's four at once, a field after it), which made the number jump.
+            const auto presents=window_.presents();
+            double rate=pictures_/seconds;
+            if(presents.count) {
+                const double span=std::chrono::duration<double>(presents.last-presents_before_.last).count();
+                if(presents_before_.count && presents.count>presents_before_.count && span>0)rate=double(presents.count-presents_before_.count)/span;
+                presents_before_=presents;
+            }
+            char text[48];std::snprintf(text,sizeof text,"%.1f fps%s",rate,fast_?"  >>":"");
             frame_rate_=settings.show_frame_rate || fast_?text:"";
             window_.setStatus(statusLine());
             pictures_=0;window_start_=now;
@@ -184,7 +193,7 @@ private:
         notice_=record.empty()?"Record not saved":"Record saved";notice_until_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
         window_.setStatus(statusLine());
     }
-    DisplayFrame picture_;unsigned pictures_=0;std::chrono::steady_clock::time_point window_start_=std::chrono::steady_clock::now();
+    DisplayFrame picture_;unsigned pictures_=0;WindowPresenter::Presents presents_before_;std::chrono::steady_clock::time_point window_start_=std::chrono::steady_clock::now();
 
     void takePicture() {if(picture_source)picture_=picture_source();}
     void apply() {

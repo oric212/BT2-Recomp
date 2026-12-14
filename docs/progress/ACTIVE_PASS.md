@@ -7,13 +7,21 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.6 (2026-12-14, `dist/BT2-Recomp-v0.6.zip`) is the last release;
   everything since is unreleased.
-- **Gate:** passed 2026-12-14 17:28 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 18:02 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
 
-## The last pass (2026-12-14, latest): 120 fps fights, experimental
+## The last pass (2026-12-14, latest): 120 fps evened out
+
+The user played two fights at 120: "really inconsistent", the frame rate display flickering. Fixed: the first
+in-between picture waits until the later two are usually ready, and the display counts the presenter's presents.
+Same fight at their settings: later pictures late 3 of 3,720 (73 before), 96.9% a quarter frame apart within 1 ms
+(92.1%). **Waiting for the user:** 120 in play again. Left: 53 first pictures too late a fight (their frames show the
+main picture repeated), above 4x.
+
+## 120 fps fights, experimental (2026-12-14)
 
 The user: "start with the 120fps". Built: the setting "Battle frame rate" (30, 60, 120 (experimental); at 120 at
 most 4x), `BT2_IN_BETWEEN_PICTURES=3` for the probe. Three in-between pictures a fight frame (1/4 as the list comes,

@@ -83,6 +83,7 @@ public:
     void setFreeRun(bool free_run) {if(presenter_)presenter_->freeRun(free_run);}
     void setPresenter(WindowPresenter* presenter) {presenter_=presenter;}
     bool gpuPresented() const {return presenter_!=nullptr;}
+    WindowPresenter::Presents presents() const {return presenter_?presenter_->presents():WindowPresenter::Presents{};} // window_presenter.h
     void setScaling(Scaling scaling) {scaling_=scaling;}
     void setWidescreen(bool widescreen) {
         if(widescreen==widescreen_)return;

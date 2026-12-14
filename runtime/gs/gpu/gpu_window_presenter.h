@@ -54,6 +54,7 @@ public:
     // The same, presented at `at` (or when its copy is done, if later; with the time a copy usually takes).
     bool showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,char kind);
     bool showAgain(const DisplayFrame& status) override;
+    Presents presents() const override {std::lock_guard guard(presents_lock_);return presents_;}
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
 private:
     struct Request {
@@ -101,6 +102,7 @@ private:
     std::optional<Request> last_shown_; // The last picture presented, for showAgain.
     // On the thread: when the last picture was presented, or its time when it waited for its refresh slot.
     std::chrono::steady_clock::time_point last_present_{};
+    mutable std::mutex presents_lock_;Presents presents_; // presents()
     RefreshSlots slots_{refreshPhase()}; // On the thread: the refreshes pictures were presented in (run).
     static double refreshPhase();
     UsualMoment completion_{std::chrono::microseconds(500)}; // usualCompletion.

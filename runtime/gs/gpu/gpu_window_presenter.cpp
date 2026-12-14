@@ -441,6 +441,7 @@ void GpuWindowPresenter::run() {
             last_present_=present_at==at?flipped:at;
             if(!(prepared?state_->wsi->flip():state_->wsi->end_frame()))throw std::runtime_error("GPU presenter: presenting failed");
             logPresent(request.queued_us,done,request.kind,flipped);
+            if(request.kind!='R') {std::lock_guard counted(presents_lock_);++presents_.count;presents_.last=flipped;}
             dump_->presented(*device_,request.kind,flipped);
             std::lock_guard guard(lock_);last_shown_=std::move(request);
         }
