@@ -12,6 +12,12 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
+- **Decided, not started: 120 fps at 4x** (the user, 2026-12-14). Build it without measuring first, as an
+  experimental launcher option that turns super-sampling down to 4x automatically while it is on: three in-between
+  pictures a fight frame (blend weights 1/4, 1/2, 3/4; the 0.5 is fixed today in `in_between_frames.cpp`), the
+  presenter pacing quarter frames, the camera-cut repeats and rests per picture. Menus and films stay at 60. The
+  assessment and its numbers: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "120 fps". Not started
+  2026-12-14 because the usage allowance was nearly spent.
 
 ## The last pass (2026-12-14, latest): run-ahead planned, step 1 measured
 
@@ -87,7 +93,6 @@ plan, "120 fps").
 
 - **This pass in play:** the health bar on hits (both players), the radar as a fight starts, the fight intro at 60 fps,
   early 30 fps fight frames with Low input lag.
-- **120 fps:** whether to start it (three in-between pictures a frame; 8.3 ms more until the newer frame's own picture).
 - **The fight HUD in widescreen:** 4:3 pieces at their sides, the radar at 16x; whether the story map, results and
   menus should stay stretched.
 - **Beam struggles by buttons:** 5.0 radians a press, at most 2.0 a frame; about 9 presses a second beat level 7.
