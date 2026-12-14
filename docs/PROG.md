@@ -139,6 +139,26 @@ in-between renderer's submit waiting 14 to 20 ms twice a fight, and a few pictur
 window; the user's fullscreen play is not measured. Details: [60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md),
 "Late in-between pictures".
 
+**The user's own play, measured (2026-12-14, 19:39).** Fullscreen at their settings, 5.4 minutes of fights of their
+choice, with the code above. Gaps between fight pictures only (in-between, the frame's own, cut repeats):
+
+| What | CPU fight before | CPU fight now | The user's fights now |
+| --- | --- | --- | --- |
+| Fight time measured | 1.6 min | 1.6 min | 5.4 min |
+| Gaps within 1 ms of a field | 98.6% | 98.9% | 98.9% |
+| Gaps more than 2 ms off | 30 a minute | 22 a minute | 15 a minute |
+| Gaps longer than 1.5 fields | 7 | 2 | 7 |
+| The longest gap | 29.9 ms | 26.1 ms | 49.8 ms (the frame's picture twice; not yet looked at) |
+| In-between pictures over 3 ms past their moment | not logged | 8 of 2,908 | 21 of 9,685 (0.2%) |
+| Pairings over 3 ms (the slowest) | not logged | 5 (14.1 ms) | 13 (7.6 ms), 2 of them late pictures |
+| Camera cuts (no in-between picture) | 15 | 15 | 85 |
+| Fight fields late by over 1 ms (the game) | 7 | 11 | 14 of 19,345 |
+
+No measurement of the user's fights exists from before the changes, so the change in their play is not known. Most of
+the late pictures in their fights follow fields the game itself finished late (flips 2,594 and 2,595, 6,213, 6,279,
+6,347 and 6,348, 9,773); one was the in-between renderer's submit waiting 24.8 ms. Their 85 camera cuts each show a
+30 fps step by design, as the original.
+
 ## How the port stands in for the PS2
 
 | PS2 part | Checked | How |

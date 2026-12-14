@@ -325,6 +325,13 @@ presents by the kinds around it:
 - **The fight again:** in-between pictures over 3 ms past their moment 19 to 8, pairings over 3 ms 21 to 5; present
   gaps more than 2 ms late 27 to 23 (38 at first), within 2 ms of a field 99.4% (table in [PROG.md](../../PROG.md),
   "How even 60 fps is").
+- **The user's own fights** (fullscreen at their settings, 5.4 minutes, `BT2_LATENCY_LOG` and `BT2_EARLY_TIMES_LOG`,
+  `work/perf/user-fight-20261214-193913/`): fight gaps within 1 ms of a field 98.9%, more than 2 ms off 15 a minute
+  (the CPU fight 22, 30 before), 7 longer than 1.5 fields, the longest 49.8 ms (the frame's own picture twice in a
+  row; not yet looked at). 21 of 9,685 in-between pictures over 3 ms past their moment: 2 from pairing (the slowest
+  7.6 ms), 4 the submit (up to 24.8 ms), the rest after fields the game finished late (flips 2,594 to 2,595, 6,213,
+  6,279, 6,347 to 6,348, 9,773: their finishing task began 4 to 15 ms after the field's end). 85 camera cuts. No
+  measurement of their fights before the changes.
 - **Left:** one pairing still slow (14.1 ms at flip 1,209, 2,250 edits: not one list inside the other); the in-between
   renderer's submit waiting 14 to 20 ms (flips 920 and 1,008: its command buffers behind the main renderer's frame
   change); a few pictures 4 to 7 ms late with ordinary parts (the usual moment's margin).

@@ -20,8 +20,11 @@ every 1.5 s drawn 4 to 13 ms late, delaying the frame's picture after it too. No
 and the in-between threads run at normal priority when the game has its own core (gaps over 2 ms off 38 to 27, the
 worst 29.9 to 26.0 ms; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Late in-between pictures").
 Then the cause: frames with a fighter drawn a second time (an afterimage) took 9 to 19 ms to pair; now 0.3 to 1.8 ms
-with the same result (pictures over 3 ms late 19 to 8; PROG.md, "How even 60 fps is"). **Next:** the in-between
-renderer's submit waiting 14 to 20 ms (flips 920, 1,008), then the one remaining slow pairing (flip 1,209). **Waiting for the user:** a look at a
+with the same result (pictures over 3 ms late 19 to 8; PROG.md, "How even 60 fps is"). The user's own fights,
+measured (fullscreen, 5.4 minutes, `work/perf/user-fight-20261214-193913/`): 98.9% of fight gaps within 1 ms, 15 a
+minute more than 2 ms off; most late pictures follow fields the game finished late. **Next:** the in-between pictures
+after late game fields, the renderer's submit waiting 14 to 25 ms, the 49.8 ms gap (the frame's picture twice), then
+the one remaining slow pairing (flip 1,209). **Waiting for the user:** a look at a
 fight; a fight of theirs with `BT2_LATENCY_LOG` would show their own cadence.
 
 ## 120 fps removed (2026-12-14)
