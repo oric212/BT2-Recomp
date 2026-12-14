@@ -148,6 +148,7 @@ colours, to choose a pack's lit variant.
 On the PS2, the IOP handles the disc, files, memory cards, controllers and sound. The port runs no IOP code: these
 services answer the game's requests directly ([native services plan](../plans/iop/NATIVE_SERVICES_PLAN.md)).
 
+- `in_between_pace.h`: when the in-between pictures rest in heavy stretches (from the first wait or two slow pictures).
 - `same_output.*`: how much of a fight frame's GS output repeats the frame before (`BT2_SAME_OUTPUT_LOG`).
 - **The SIF layer:** `sif_rpc.*` (remote procedure calls between the game and the IOP) and `sif_system.*` (the SIF
   registers, DMA and system commands, with one behavior wherever they are reached).

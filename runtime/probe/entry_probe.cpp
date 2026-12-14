@@ -758,7 +758,16 @@ int main(int argc, char** argv) {
                     sixty_fps::keeping_up = in_between->keepsUp(late);
                     if (in_between_fight)
                         inBetweenOutcome(late ? DropLog::InBetween::NotReady : !ready ? DropLog::InBetween::NotMade : sixty_fps::keeping_up ? DropLog::InBetween::Shown : DropLog::InBetween::LeftOut);
-                    if (!ready || !sixty_fps::keeping_up) return; // None, or they have not been keeping up: a steady 30.
+                    if (!ready || !sixty_fps::keeping_up) {
+                        // A fight frame without its in-between picture by design (a camera cut, lists that do not pair): its
+                        // own picture again a field after it (as presentMain below; BT2_CUT_REPEAT=0: not).
+                        static const bool repeat = !std::getenv("BT2_CUT_REPEAT") || std::string_view(std::getenv("BT2_CUT_REPEAT")) != "0";
+                        if (direct && repeat && in_between_fight && !ready && !late) {
+                            const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
+                            gpu_mirror.presentPictureOf(gpu_mirror, field, 'C');
+                        }
+                        return; // None, or they have not been keeping up: a steady 30.
+                    }
                     if (direct) {
                         sixty_fps::notePartnerReady(in_between->readyAt());
                         if (player && sixty_fps::direct_shown.exchange(false)) player->shown();
@@ -818,10 +827,16 @@ int main(int argc, char** argv) {
                         // The second one, under the lock: a field after the in-between picture's time. A field after the
                         // in-between picture as flipped, it came 0.1 to 0.6 ms late (the presenter's wake-up), and the
                         // next in-between picture, at its own time, that much less than a field after it (2026-12-10).
+                        // Without its in-between picture (a camera cut, lists that do not pair, one late) the frame's own picture
+                        // goes out at the in-between picture's moment and again a field later, as the BT3 port does at cuts: the
+                        // pictures keep a field apart, so a display that follows their rate (FreeSync, G-Sync) and a frame
+                        // counter see no field without a picture (BT2_CUT_REPEAT=0: once, as before).
                         void presentMain() {
                             if (!main_ok) return;
+                            static const bool repeat = !std::getenv("BT2_CUT_REPEAT") || std::string_view(std::getenv("BT2_CUT_REPEAT")) != "0";
                             const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
                             gpu_mirror.presentHeldAt(slot, in_between_shown ? at + field : at);
+                            if (!in_between_shown && repeat) gpu_mirror.presentHeldAt(slot, at + field, 'C');
                         }
                     };
                     static std::array<Pair, early_pair_slots> pairs;
@@ -992,7 +1007,7 @@ int main(int argc, char** argv) {
                 bool in_between_ready = false;
                 // Checks and snapshots wait for the frame; play only keeps the in-between thread within a frame of the game.
                 static const bool exact_in_between = in_between && (in_between->replay_only || in_between->scan_replay || std::getenv("BT2_SIXTY_FPS_SNAPSHOT"));
-                if (in_between) try {if (exact_in_between) in_between_ready = in_between->wait();else in_between->keepPace();} catch (const std::exception& e) {stop_in_between(e);}
+                if (in_between) try {if (exact_in_between) in_between_ready = in_between->wait();else in_between->keepPace(pacer && !pacer->freeRun());} catch (const std::exception& e) {stop_in_between(e);}
                 gpu_mirror.flip();
                 if (in_between) gpu_mirror.keepState(flip % GpuGsBackend::kept_slots); // The state the next frame starts from, for its in-between picture.
                 // The next frame goes to the worker when this flip's own work is done (its picture shown):

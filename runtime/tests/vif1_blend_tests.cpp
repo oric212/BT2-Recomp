@@ -1,4 +1,5 @@
 // In-between VIF1 lists (runtime/vu/vif1_blend.h) on synthetic lists (no game data).
+#include <algorithm>
 #include "vu/vif1_blend.h"
 #include <cmath>
 #include <cstring>
@@ -121,6 +122,30 @@ void pieceTests() {
     std::size_t refused=9,blended=0;
     const auto swapped=blendVif1(piecesList({{10,1},{100,2}}),piecesList({{102,2},{12,1}}),0.5f,&blended,nullptr,vif1_pair_max_edits,&refused);
     check(swapped && pieceX(*swapped,0)==101.0f && pieceX(*swapped,1)==11.0f && refused==0,"pieces drawn in the other order pair with their own");
+    {
+        // The overlay (what the in-between thread runs): only the changed blocks are copied, and its pieces in order are
+        // the whole blended list, split at codes (each piece starts with a code word).
+        const auto a=piecesList({{10,1},{100,2}}),b=piecesList({{102,2},{12,1}});
+        const auto wa=walkVif1(a),wb=walkVif1(b);
+        const auto pairing=wa && wb?pairVif1(*wa,*wb):std::nullopt;
+        check(pairing.has_value(),"the pieces' lists pair");
+        Vif1Overlay overlay;overlay.reset(b);
+        blendVif1(overlay,*pairing,a,b,0.5f);
+        // Every split lies at a block's code word or at a block's end (the next code).
+        std::vector<std::size_t> edges;
+        for(const auto* blocks:{&wb->unpacks,&wb->directs})for(const auto& u:*blocks) {edges.push_back(u.start-1);edges.push_back(u.start+u.words);}
+        std::vector<std::uint32_t> joined;std::size_t pieces=0;bool at_edges=true;
+        overlay.each([&](std::span<const std::uint32_t> s) {
+            if(!joined.empty())at_edges=at_edges && std::find(edges.begin(),edges.end(),joined.size())!=edges.end();
+            joined.insert(joined.end(),s.begin(),s.end());++pieces;
+        });
+        check(at_edges,"the overlay splits the list only at its blocks' edges");
+        check(joined==*swapped && pieces>1,"the overlay's pieces join into the blended list");
+        check(overlay.copiedWords()>0 && overlay.copiedWords()<b.size(),"only the changed blocks are copied");
+        Vif1Overlay plain;plain.reset(b);
+        blendVif1(plain,*pairing,a,b,1.0f);
+        check(plain.copiedWords()==0,"at t = 1 nothing is copied");
+    }
     // The VU1 program is part of a piece: the same mesh drawn by another program pairs with its own program's.
     const auto programs=blendVif1(piecesList({{10,1,7},{100,1,9}}),piecesList({{102,1,9},{12,1,7}}),0.5f);
     check(programs && pieceX(*programs,0,3)==101.0f && pieceX(*programs,1,3)==11.0f,"a piece pairs with the one of its program");

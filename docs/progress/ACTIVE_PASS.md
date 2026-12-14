@@ -7,13 +7,22 @@ Updated 2026-12-14. The state for the next pass; finished work with its numbers 
 
 - **Branch:** `master`, pushed. Release v0.5 (2026-12-10, tag on `7897d5b`, `dist/BT2-Recomp-v0.5.zip`) is the last
   release; everything since is unreleased.
-- **Gate:** passed 2026-12-14 07:48 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-14 08:09 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
 
-## The last pass (2026-12-14, latest): cheaper in-between pictures measured
+## The last pass (2026-12-14, latest): cuts repeat, earlier rests, fewer copies
+
+The user's "do 3 4 and 6 7 and 8". Done: camera cuts repeat their picture at the in-between moment (7); the
+in-between pictures rest from the first sign of falling behind, D8 step 3 (3); the in-between thread copies only the
+blocks it changes (6). Not done: 120 fps (4): at 16x it does not fit a frame (about 32 ms of thread time, four main
+pictures of GPU time); it needs the user's choice of a lower super-sampling for it, or the BT3 port's cheaper
+in-between pictures first. Input lag (8): Low input lag was already on by default; what is left is run-ahead, a
+subsystem that needs its own plan. D8 step 2 (no wait at all) not built. Numbers in the [history](2026-12.md).
+
+## The pass before: cheaper in-between pictures measured
 
 D8 skipped at the user's word. Item 3's "redraw only what moves" measured and dropped: the camera moves every fight
 frame, only 5% of the drawing data repeats, the changed drawing covers the whole screen in 98% of frames
@@ -24,7 +33,7 @@ in-between thread's copies (off the picture's path). Fighters blurry far away: t
 textures at every distance without mip levels; only more samples help (the user's decision on image quality step 8).
 Items 4 to 6 and 9 wait for the user (play, a screen without VRR, decisions).
 
-## The pass before (2026-12-14): camera cuts in the user's super-attack fight
+## Earlier (2026-12-14): camera cuts in the user's super-attack fight
 
 The user played one fight with super attacks (`work/perf/play-20261214-070929/`, their settings): no late fight
 fields, no in-between picture late; the hitches were camera cuts held 50 to 75 ms, the in-between thread pairing a

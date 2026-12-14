@@ -361,6 +361,13 @@ frames without an in-between picture, not late fields: small spare transfers aft
 were camera cuts held 50 to 75 ms, the in-between thread pairing a cut's lists before naming the cut (up to 41 ms).
 Cuts are now found from the scene's camera first (same plan, same section). D8's steps 2 and 3 stay as protection
 for slower processors.
+**D8 step 3 built (2026-12-14):** the pictures rest from the first sign (`gs/gpu/in_between_pace.h`,
+`in_between_pace_tests.cpp`): one wait over 2 ms, or two in-between pictures in a row that took longer than a frame
+(the thread then has used its frame of slack); before, three waits in eight flips. Unpaced runs (fast forward, no
+window) do not count slow pictures. Checked with `BT2_SIXTY_FPS_SLOW=1000:1100:30` (CPU fight, windowed, 16x, 1,500
+flips): 2 stretches rested, the game never waited over 2 ms for them, 4 late fight fields of 2,825. Step 2 (no wait at
+all) is not built: with step 3 a stretch costs at most one wait, at its first flip, and only when no slow picture came
+before it; skipping a pair needs the second renderer to start from a frame it did not replay.
 
 **D2 read (2026-12-09), the user's run of 2026-12-08 (`user/last-run.log`, fullscreen, 16x, HD, widescreen, 60 fps):**
 33 of 11,135 fields late. 60 fps fights: 4,467 in-between pictures shown, 13 not ready, 0 left out to keep a steady

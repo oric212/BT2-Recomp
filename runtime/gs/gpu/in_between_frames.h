@@ -25,6 +25,7 @@
 #include "host/usual_moment.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/gpu/gpu_gs_mirror.h"
+#include "gs/gpu/in_between_pace.h"
 #include "gs/textures/gs_texture_names.h"
 #include "vu/vif1.h"
 #include "vu/vif1_blend.h"
@@ -82,14 +83,15 @@ public:
     // picture, and harmless when nothing is running.
     bool wait();
     // At a flip, instead of wait: returns when the thread is at most one frame behind (rethrowing a failure).
-    // A heavy stretch (3 of the last 8 flips waited for, as in a super attack that destroys the stage) rests the
-    // in-between pictures for `rest_flips`: those frames are replayed (no VIF1/VU1 run; a steady 30 shown), so the
-    // game stops waiting, and the pictures resume after it. Once it rested on over half of the last 1,024 flips the
-    // processor is too slow for them: it throws, and the caller turns them off. (Before 2026-11-10 17 waits in 64 flips
-    // turned them off for the rest of the session: the user's online fight lost 60 fps after one such super attack.)
-    void keepPace();
-    static constexpr unsigned rest_flips=90;
-    unsigned rests=0; // Heavy stretches rested.
+    // A heavy stretch rests the in-between pictures from its first sign (gs/gpu/in_between_pace.h): those frames are
+    // replayed (no VIF1/VU1 run; a steady 30 shown), so the game stops waiting, and the pictures resume after it. Once
+    // they rested on over half of the last 1,024 flips the processor is too slow for them: it throws, and the caller
+    // turns them off. (Before 2026-11-10 17 waits in 64 flips turned them off for the rest of the session: the user's
+    // online fight lost 60 fps after one such super attack; until 2026-12-14 a rest began at the third wait in 8 flips.)
+    // `paced`: the game keeps the PS2's time (a run without a pacer, or in fast forward, outruns the thread by design: its
+    // waits are not late fields and do not rest the pictures).
+    void keepPace(bool paced=true);
+    unsigned rests() const {return pace_.rests;} // Heavy stretches rested.
     // Whether the frame is done (without waiting) and its in-between picture is ready.
     bool ready();
     // When the last picture became ready (meaningful while ready()).
@@ -164,9 +166,7 @@ private:
     std::array<Held,GpuGsBackend::held_slots> held_; // By job % held_slots (under lock_).
     // Jobs in order (the thread takes the front one with its task); `started` and `finished` count them.
     std::deque<Job> jobs_;std::uint64_t started_=0,finished_=0;bool ready_=false;std::chrono::steady_clock::time_point ready_at_{};std::exception_ptr failure_;
-    std::uint64_t recent_waits_=0; // keepPace: whether each of the last 64 flips waited (newest in bit 0).
-    unsigned resting_=0;           // keepPace: flips the in-between pictures still rest; read by start (the same thread).
-    std::bitset<1024> rested_;std::size_t rested_at_=0; // keepPace: whether each of the last 1,024 flips rested.
+    InBetweenPace pace_; // keepPace's rule; resting read by start (the same thread), pictures noted by the thread.
     std::mutex lock_;std::condition_variable done_;
     void run(); // The task: finishes job_.
     bool draw(Frame finished,const Job& job);
@@ -179,7 +179,7 @@ private:
     bool pairedToEnd() const;
     bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
     UsualMoment early_moment_; // When early pictures were drawn after their field's end.
-    std::vector<std::uint32_t> blended_; // The VIF1 list being run, blended (the thread's; its storage reused).
+    Vif1Overlay blended_; // The VIF1 list being run, blended: its changed blocks copied (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.
     GpuGsMirror& primary_;

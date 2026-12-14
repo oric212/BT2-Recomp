@@ -17,8 +17,8 @@
 #include <span>
 #include <vector>
 
-// Blends `out` (the newer list, or a copy of it) at t against `older`; returns the vertices blended. The lists'
-// DIRECT blocks (walkVif1) when known, else found here.
-std::size_t blendGsPackets(std::vector<std::uint32_t>& out,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
+// Blends `out` (the newer list, its changed DIRECT blocks copied: vu/vif1_blend.h) at t against `older`; returns the
+// vertices blended. The lists' DIRECT blocks (walkVif1) when known, else found here.
+std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                            const std::vector<Vif1Unpack>* older_blocks=nullptr,const std::vector<Vif1Unpack>* newer_blocks=nullptr,
                            float max_pixels=128.0f);

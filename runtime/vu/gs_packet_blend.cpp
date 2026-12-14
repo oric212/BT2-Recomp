@@ -74,7 +74,7 @@ Position read(std::span<const std::uint32_t> w,const Vertex& v) {
     if(v.wide)return {w[v.at]&0xFFFF,w[v.at]>>16,v.fog?w[v.at+1]&0xFFFFFF:w[v.at+1]};
     return {w[v.at]&0xFFFF,w[v.at+1]&0xFFFF,v.fog?(w[v.at+2]>>4)&0xFFFFFF:w[v.at+2]};
 }
-void write(std::vector<std::uint32_t>& out,const Vertex& v,const Position& p) {
+void write(std::uint32_t* out,const Vertex& v,const Position& p) {
     const auto x=std::uint32_t(p.x)&0xFFFF,y=std::uint32_t(p.y)&0xFFFF;
     if(v.wide) {
         out[v.at]=x|y<<16;
@@ -101,7 +101,7 @@ std::vector<std::uint64_t> keys(std::span<const std::uint32_t> w,const std::vect
 }
 }
 
-std::size_t blendGsPackets(std::vector<std::uint32_t>& out,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
+std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                            const std::vector<Vif1Unpack>* older_blocks,const std::vector<Vif1Unpack>* newer_blocks,float max_pixels) {
     if(t>=1)return 0;
     std::optional<Vif1Walk> walked_older,walked_newer;
@@ -114,7 +114,7 @@ std::size_t blendGsPackets(std::vector<std::uint32_t>& out,std::span<const std::
     const std::int64_t limit=std::int64_t(max_pixels*16);
     // Every unit of the newer list's changed or unpaired blocks: its vertices, and where a partner was found, the
     // partner's positions (from), in the same order. Kept per thread from picture to picture.
-    struct Moving {std::size_t first,count;bool paired;};
+    struct Moving {std::size_t first,count;bool paired;std::size_t block;}; // block: the newer list's DIRECT block it is in
     struct Scratch {
         Parsed pa,pb;
         std::vector<std::tuple<std::uint64_t,std::int64_t,std::size_t>> keyed; // (key, first vertex's x, older unit)
@@ -125,8 +125,8 @@ std::size_t blendGsPackets(std::vector<std::uint32_t>& out,std::span<const std::
     thread_local Scratch s;
     auto& [pa,pb,keyed,corners,units,vertices,from,group,whole,has_partner]=s;
     units.clear();vertices.clear();from.clear();
-    const auto add=[&](const Unit& unit,const Unit* partner) {
-        units.push_back({vertices.size(),unit.count,partner!=nullptr});
+    const auto add=[&](const Unit& unit,const Unit* partner,std::size_t block) {
+        units.push_back({vertices.size(),unit.count,partner!=nullptr,block});
         for(std::size_t n=0;n<unit.count;++n) {
             vertices.push_back(pb.vertices[unit.first+n]);
             from.push_back(partner?read(older,pa.vertices[partner->first+n]):Position{});
@@ -169,12 +169,12 @@ std::size_t blendGsPackets(std::vector<std::uint32_t>& out,std::span<const std::
                 if(alike && (best==SIZE_MAX || distance<best_distance)) {best=index;best_distance=distance;}
             }
             if(best!=SIZE_MAX)pa.units[best].used=true;
-            add(unit,best!=SIZE_MAX?&pa.units[best]:nullptr);
+            add(unit,best!=SIZE_MAX?&pa.units[best]:nullptr,j);
         }
     }
     for(std::size_t j=0;j<b->size();++j)if(!has_partner[j]) {
         parse(newer,(*b)[j].start,(*b)[j].words,pb);
-        for(const auto& unit:pb.units)add(unit,nullptr);
+        for(const auto& unit:pb.units)add(unit,nullptr,j);
     }
     // Units that share a vertex position anywhere in the list (a mesh the game tiles, as the sky's polygons, each
     // in a block of its own) move together or not at all: one blended beside one left as it is opens a crack.
@@ -193,9 +193,10 @@ std::size_t blendGsPackets(std::vector<std::uint32_t>& out,std::span<const std::
     std::size_t blended=0;
     for(std::size_t u=0;u<units.size();++u) {
         if(!units[u].paired || !whole[root(u)])continue;
+        auto* words=out.touch((*b)[units[u].block]);
         for(std::size_t n=units[u].first;n<units[u].first+units[u].count;++n) {
             const Position p=from[n],q=read(newer,vertices[n]);
-            write(out,vertices[n],{between(p.x,q.x,t),between(p.y,q.y,t),between(p.z,q.z,t)});
+            write(words,vertices[n],{between(p.x,q.x,t),between(p.y,q.y,t),between(p.z,q.z,t)});
         }
         blended+=units[u].count;
     }

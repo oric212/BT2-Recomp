@@ -61,16 +61,20 @@ then the glitches players reported. In order:
    moments go with item 2.
    The user's super-attack fight (2026-12-14): the hitches were camera cuts held 50 to 75 ms (pairing a cut's lists
    took up to 41 ms); cuts are now found from the scene's camera first. Waiting for the user's next such fight.
-2. **No stutter in super attacks at 60 fps** (the user, 2026-12-09; same plan, D8): a scripted heavy stretch to
-   measure with, then never waiting for an in-between picture, then resting them from the first slow one.
+2. **No stutter in super attacks at 60 fps** (the user, 2026-12-09; same plan, D8): resting the in-between pictures
+   from the first slow one is built (2026-12-14); camera cuts repeat their picture at the in-between moment (as the
+   BT3 port does). Left: never waiting at all (step 2), only if a heavy stretch still shows its first late flip.
 3. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):
    10.8 ms each now (2.0 pairing and blending, 2.3 VIF1 and VU1, 6.4 waiting for the second renderer, which draws the
    whole frame again). Redrawing only what moves was measured 2026-12-14 and dropped: the camera moves every fight
    frame, only 5% of the drawing data repeats, and the changed drawing covers the whole screen in 98% of frames (same
-   plan, "Redraw only what moves"); reusing unchanged VU1 batches (P2) falls with it. Left: the 1.95 MB of texture
-   uploads repeated each frame, the in-between thread's copies. Also the condition for 120 fps.
+   plan, "Redraw only what moves"); reusing unchanged VU1 batches (P2) falls with it. The in-between thread copies
+   only the blocks it changes (2026-12-14). Left: the 1.95 MB of texture uploads repeated each frame; the big step
+   would be the BT3 port's way, replaying the main renderer's processed draws with blended vertices (not planned).
+   Also the condition for 120 fps.
 4. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): early pictures at 60 fps (69 ms
-   from press to screen) and at 30 fps with Low input lag (77 ms; PCSX2 108). The user's play left.
+   from press to screen) and at 30 fps with Low input lag (77 ms; PCSX2 108), on by default. The user's play left;
+   beyond it only run-ahead (step 8), which needs a plan of its own.
 5. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
    display without VRR"): each in-between picture blended for the refresh it is shown on; 72 pictures a second at
    144 Hz.

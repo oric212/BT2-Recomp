@@ -776,7 +776,7 @@ Cache).
   tool run, as F8 does in play.
 - **`BT2_LATENCY_LOG=<file>`** (with the window) writes each shown flip's time and when it was handed over. The
   presenter adds `<file>.presents` with each present and the refresh Windows reported for it, and a line
-  `picture,<flip returned>,<kind>,<flip called>` per picture (kinds: `F` handed over by the game's or GS thread, `B`
+  `picture,<flip returned>,<kind>,<flip called>` per picture (kinds: `F` handed over by the game's or GS thread, `C` a cut's frame repeated at the in-between moment, `B`
   in-between, `E` early in-between, `M` a frame's held picture, `P` predicted, `R` shown again); `<file>.replaced`
   lists pictures a newer one replaced before they were presented.
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
@@ -804,6 +804,9 @@ Cache).
 - **`BT2_SIXTY_FPS_EARLY=0`** turns off the early pictures of 60 fps fights with Low input lag (on otherwise:
   `InBetweenFrames::finishEarly`, responsiveness plan step 7). The run ends with their count ("early (at their list's
   field's end)").
+- **`BT2_CUT_REPEAT=0`** turns off the repeat at camera cuts: a 60 fps fight frame without an in-between picture (a
+  cut, an unpaired frame) is presented again at the in-between moment (kind `C` in `BT2_LATENCY_LOG`'s presents), as
+  the BT3 port does, so the presenter keeps its 60 a second instead of a gap of two fields.
 - **Early fight frames** (with Low input lag, on by default; `BT2_EARLY_FRAMES=0` turns them off at 30 fps): at the
   end of the field a fight frame's list was sent in, the main renderer's picture of the flip after next goes out, a
   game frame sooner (`host/list_prediction.h`, responsiveness plan step 7). **`BT2_EARLY_CHECK=<absolute folder>`**

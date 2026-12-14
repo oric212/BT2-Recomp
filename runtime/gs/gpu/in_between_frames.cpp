@@ -97,7 +97,7 @@ void InBetweenFrames::dumpListedFlip(unsigned flip,const Frame& newer) {
 InBetweenFrames::~InBetweenFrames() {
     try {thread_.drain();} catch(...) {} // A queued frame uses this.
     std::cerr<<std::dec<<"60 fps battles: "<<drawn<<" in-between pictures drawn, "<<shown<<" shown; "<<unpaired<<" fight frames unpaired, "
-        <<not_fights<<" other frames, "<<camera_cuts<<" camera cuts, "<<blended_words<<" words blended, "<<refused_pairs<<" changed unpack pairs left as the newer frame's; "<<late<<" not ready in time (skipped); the game waited "<<waited_seconds*1000<<" ms for them (over 2 ms at "<<paced_waits<<" flips; "<<rests<<" heavy stretches rested); "
+        <<not_fights<<" other frames, "<<camera_cuts<<" camera cuts, "<<blended_words<<" words blended, "<<refused_pairs<<" changed unpack pairs left as the newer frame's; "<<late<<" not ready in time (skipped); the game waited "<<waited_seconds*1000<<" ms for them (over 2 ms at "<<paced_waits<<" flips; "<<pace_.rests<<" heavy stretches rested); "
         <<(drawn?drawing_seconds*1000/drawn:0)<<" ms per in-between picture drawn (the longest "<<slowest_seconds*1000<<" ms)";
     if(unpaired) {
         std::cerr<<"; fight frames unpaired by reason:";
@@ -158,7 +158,7 @@ bool InBetweenFrames::wait() {
     return ready_;
 }
 
-void InBetweenFrames::keepPace() {
+void InBetweenFrames::keepPace(bool paced) {
     const auto begin=std::chrono::steady_clock::now();
     std::unique_lock<std::mutex> hold(lock_);
     done_.wait(hold,[this]{return finished_+1>=started_ || failure_;});
@@ -167,13 +167,10 @@ void InBetweenFrames::keepPace() {
     waited_seconds+=waited;
     const bool long_wait=waited>0.002;
     paced_waits+=long_wait;
-    recent_waits_=(recent_waits_<<1)|(long_wait?1u:0u);
-    if(resting_)--resting_;
-    else if(std::popcount(recent_waits_&0xFFu)>=3) {resting_=rest_flips;recent_waits_=0;++rests;}
-    rested_[rested_at_++%rested_.size()]=resting_!=0;
-    if(rested_.count()>rested_.size()/2)
-        throw std::runtime_error("the processor does not keep up with the in-between pictures (they rested at "+std::to_string(rested_.count())
-                                 +" of the last "+std::to_string(rested_.size())+" flips, the game waiting for them); turned off to keep the game's pace");
+    pace_.flip(paced && long_wait,paced);
+    if(pace_.tooSlow())
+        throw std::runtime_error("the processor does not keep up with the in-between pictures (they rested at "+std::to_string(pace_.restedRecently())
+                                 +" of the last "+std::to_string(InBetweenPace::window)+" flips, the game waiting for them); turned off to keep the game's pace");
 }
 
 bool InBetweenFrames::busy() {
@@ -207,7 +204,7 @@ void InBetweenFrames::start(bool fight,const Vif1& vif1,const std::array<std::ui
     }
     recording_.used=0;recording_.handed=0;recording_.fight=false;recording_.streamed=false;recording_.early=false;
     recording_.start=std::make_unique<Vif1>(vif1);recording_.slot=next_slot;
-    previous_fight_=fight && !replay_only && !resting_; // The next frame is drawn as it comes (not while resting: keepPace).
+    previous_fight_=fight && !replay_only && !pace_.resting(); // The next frame is drawn as it comes (not while resting: keepPace).
     {
         std::lock_guard<std::mutex> hold(lock_);
         jobs_.push_back(Job{std::move(finished),privileged,crt_mode,field,started_});
@@ -332,6 +329,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             else {
                 std::size_t refused=0,words=0;
                 Vif1Refusals kinds;
+                blended_.reset(e->words);
                 blendVif1(blended_,*pairing,older->words,e->words,scan_replay?1.0f:0.5f,&words,nullptr,&refused,&kinds);mid=true;
                 refused_pairs+=refused;blended_words+=words;
                 const auto pairs=pairing->pairs.size();
@@ -345,7 +343,8 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
         } // Else a small transfer past the older frame's last: run as it is.
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
-        stream_.vif1->run(mid?std::span<const std::uint32_t>(blended_):std::span<const std::uint32_t>(e->words),to_gs,to_gs);
+        if(mid)blended_.each([&](std::span<const std::uint32_t> words){stream_.vif1->run(words,to_gs,to_gs);}); // In pieces (vu/vif1_blend.h).
+        else stream_.vif1->run(e->words,to_gs,to_gs);
         stream_.split.run+=since(run_begin);
     }
     const auto submit_begin=Clock::now();
@@ -407,6 +406,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
             const double finishing=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
             const double took=stream_.seconds+finishing;
             drawing_seconds+=took;slowest_seconds=std::max(slowest_seconds,took);
+            pace_.picture(took);
             split.take+=stream_.split.take;split.blend+=stream_.split.blend;split.run+=stream_.split.run;
             split.finish+=stream_.split.finish+finishing;
             split.processor+=stream_.split.processor+threadProcessorSeconds()-begin_processor;

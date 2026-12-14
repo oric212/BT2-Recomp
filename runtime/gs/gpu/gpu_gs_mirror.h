@@ -45,7 +45,7 @@ public:
     // The window shows `source`'s held picture `slot` (null source: this renderer's; slot -1: the last scanout).
     void showHeld(const GpuGsMirror* source,int slot) {gpu_.showHeld(source?&source->gpu_:nullptr,slot);}
     // From `source`'s thread, without pausing this renderer: GpuGsBackend::presentPictureOf.
-    bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after) {return gpu_.presentPictureOf(source.gpu_,after,'B');}
+    bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after,char kind='B') {return gpu_.presentPictureOf(source.gpu_,after,kind);}
     bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at,char kind) {return gpu_.presentPictureAt(source.gpu_,at,kind);}
     // Runs `task` on the GS thread after the data pushed so far (here at once without one): work on this renderer that
     // the pushing thread should not wait for.

@@ -232,11 +232,46 @@ std::optional<std::vector<std::uint32_t>> blendVif1(std::span<const std::uint32_
     return blendVif1(*pairing,older,newer,t,blended,unmatched,refused);
 }
 
+void Vif1Overlay::reset(std::span<const std::uint32_t> newer) {
+    newer_=newer;regions_.clear();copied_.clear();sorted_=true;
+    if(capacity_<newer.size()) {buffer_=std::make_unique_for_overwrite<std::uint32_t[]>(newer.size());capacity_=newer.size();}
+}
+
+std::uint32_t* Vif1Overlay::touch(const Vif1Unpack& block) {
+    const std::size_t from=block.start-1,to=block.start+block.words; // The code word is the one before the data.
+    if(copied_.insert(from).second) {
+        std::copy(newer_.begin()+std::ptrdiff_t(from),newer_.begin()+std::ptrdiff_t(to),buffer_.get()+from);
+        if(!regions_.empty() && regions_.back().first>from)sorted_=false;
+        regions_.emplace_back(from,to);
+    }
+    return buffer_.get();
+}
+
+const std::vector<std::pair<std::size_t,std::size_t>>& Vif1Overlay::sorted() const {
+    if(!sorted_) {std::sort(regions_.begin(),regions_.end());sorted_=true;}
+    return regions_;
+}
+
+void Vif1Overlay::flatten(std::vector<std::uint32_t>& out) const {
+    out.clear();out.reserve(newer_.size());
+    each([&](std::span<const std::uint32_t> s){out.insert(out.end(),s.begin(),s.end());});
+}
+
 void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                std::size_t* blended,std::size_t* unmatched,std::size_t* refused,Vif1Refusals* kinds) {
+    thread_local Vif1Overlay overlay;
+    overlay.reset(newer);
+    blendVif1(overlay,pairing,older,newer,t,blended,unmatched,refused,kinds);
+    overlay.flatten(out);
+}
+
+void blendVif1(Vif1Overlay& out,const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
+               std::size_t* blended,std::size_t* unmatched,std::size_t* refused,Vif1Refusals* kinds) {
     const auto* a=pairing.older;const auto* b=pairing.newer;const auto* pairs=&pairing.pairs;
-    out.assign(newer.begin(),newer.end());
-    if(t>=1)return; // The newer list as it is.
+    if(blended)*blended=0;
+    if(unmatched)*unmatched=b->size()-pairs->size();
+    if(refused)*refused=0;
+    if(t>=1)return; // The newer list as it is (out reset to it by the caller).
     std::size_t changed=0,others=0;
     // Each camera's screen matrices (its first eight quadwords, as the newer frame has them) and their blend.
     struct Camera {std::array<std::uint32_t,32> newer,blend;};
@@ -247,7 +282,7 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
     // frame's (camera blended as ever).
     std::vector<std::size_t> group_of;  // Each newer unpack's group of pieces (0: none).
     std::vector<char> held;             // By group: a bone refused.
-    struct Bone {std::size_t at,group;std::array<std::uint32_t,16> to;};
+    struct Bone {std::size_t at,group;std::array<std::uint32_t,16> to;const Vif1Unpack* block;};
     std::vector<Bone> bones;
     if(pairing.newer_pieces && !pairing.newer_pieces->empty()) {
         group_of.assign(b->size(),0);
@@ -286,8 +321,8 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
             std::array<std::uint32_t,16> to;
             if(rigid(older,x.start+q*4)) {
                 const auto result=blendRigid(older,x.start+q*4,newer,y.start+q*4,t,-0.866f,200.0f,to.data());
-                if(result==RigidBlend::Done && group && q<8) {bones.push_back({y.start+q*4,group,to});++done;}
-                else if(result==RigidBlend::Done) {std::copy(to.begin(),to.end(),out.begin()+std::ptrdiff_t(y.start+q*4));changed+=12;++done;}
+                if(result==RigidBlend::Done && group && q<8) {bones.push_back({y.start+q*4,group,to,&y});++done;}
+                else if(result==RigidBlend::Done) {std::copy(to.begin(),to.end(),out.touch(y)+y.start+q*4);changed+=12;++done;}
                 else {
                     ++(result==RigidBlend::Turned?turned:moved);
                     if(group && q<8)held[group]=1;
@@ -304,7 +339,7 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
     }
     for(const auto& bone:bones) {
         if(held[bone.group]) {if(kinds)++kinds->bones_held;continue;}
-        std::copy(bone.to.begin(),bone.to.end(),out.begin()+std::ptrdiff_t(bone.at));changed+=12;
+        std::copy(bone.to.begin(),bone.to.end(),out.touch(*bone.block)+bone.at);changed+=12;
     }
     if(kinds)for(const char h:held)kinds->fighters_held+=std::size_t(h);
     // Every copy of a camera's screen matrices in the newer list's V4-32 data: the blended camera. One walk over
@@ -337,7 +372,7 @@ void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::s
             return std::tie(p.camera,p.unpack,p.half)<std::tie(r.camera,r.unpack,r.half);});
         for(const auto& c:copies) {
             const auto from=cameras[c.camera].blend.begin()+std::ptrdiff_t(c.half*16);
-            std::copy(from,from+16,out.begin()+std::ptrdiff_t(c.at));
+            std::copy(from,from+16,out.touch((*b)[c.unpack])+c.at);
             changed+=16;
         }
     }

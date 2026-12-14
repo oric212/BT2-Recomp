@@ -195,6 +195,9 @@ frames, as now. With Low input lag the quarter picture would go out when today's
 of a press comes as soon as now, a quarter of the way instead of halfway; the newer frame's own picture comes three
 quarters of a frame after it instead of half, 8.3 ms later than now. On the user's 144 Hz screen with FreeSync
 120 lies in its variable range; without variable refresh 120 pictures on 144 refreshes judder. Not started.
+Asked for again the same day: still not started, for the same numbers. It needs the user's choice of a lower
+super-sampling for 120 fps (at 4x the GS work is about a quarter), or first the BT3 port's cheaper in-between pictures
+(the main renderer's processed draws replayed with blended vertices: native fight rendering plan).
 
 ## Compared with v0.5 (2026-12-14)
 

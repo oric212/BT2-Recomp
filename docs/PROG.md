@@ -38,11 +38,12 @@ runs interpret nothing.
 
 1. **Frame times at 60 fps.** Done this week: the widescreen HUD is placed where the game builds it instead of
    reading every graphics packet, solid fills skip per-pixel work, and the window no longer holds pictures through a
-   fight's intro; the dips to 55 to 58 pictures a second early in a fight are gone except at the game's camera
-   cuts. Next: fewer late frames in heavy moments, and cheaper in-between pictures (redrawing only what moves was
-   measured and dropped: the camera moves the whole scene every frame).
-2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag (PCSX2: 108 ms). Waiting
-   for the user's play.
+   fight's intro; the dips to 55 to 58 pictures a second early in a fight are gone; a camera cut now repeats its
+   picture at the in-between moment, so the screen keeps 60 a second. In heavy moments the in-between pictures pause
+   at the first sign of falling behind instead of after three late frames. Redrawing only what moves was measured and
+   dropped (the camera moves the whole scene every frame).
+2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
+   108 ms). What is left is run-ahead, a subsystem of its own (whole-game save states each frame), not planned yet.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
    planned, not built.
 4. **120 fps:** assessed, not started; the user's decision
@@ -54,6 +55,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-14 | Camera cuts in 60 fps fights repeat their picture at the in-between moment (as the BT3 port does) instead of leaving a two-field gap. In-between pictures pause at the first sign of falling behind (one long wait, or two slow pictures in a row) instead of after three late frames. The in-between thread copies only the parts of a frame's graphics list it changes instead of the whole 2.4 MB. |
 | 2026-12-14 | Each GS thread about 2% less busy (two effect passes no longer read settings on every pass). Redrawing only what moves in in-between pictures measured and dropped. |
 | 2026-12-14 | Camera cuts in super attacks hold one frame, not two to four. |
 | 2026-12-14 | No more dips to 55 to 58 pictures a second early in fights: frames with a small image upload after their graphics list now get their in-between picture. |

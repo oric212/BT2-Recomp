@@ -25,6 +25,8 @@
 #include <span>
 #include <utility>
 #include <vector>
+#include <unordered_set>
+#include <memory>
 
 struct Vif1Unpack {std::size_t start=0,words=0;unsigned format=0;std::uint32_t code=0;}; // format: the UNPACK code's bits 0 to 3 (VN, VL).
 
@@ -86,8 +88,40 @@ std::vector<std::uint32_t> blendVif1(const Vif1Pairing& pairing,std::span<const 
 // `fighters_held`: groups of pieces (Vif1Piece::group) left at the newer pose whole because one of their bones turned or
 // moved too far, and `bones_held` their bones that could have been blended.
 struct Vif1Refusals {std::size_t no_transform=0,older_not_rigid=0,turned=0,moved=0,bones=0,bones_turned=0,bones_moved=0,bones_unpaired=0,fighters_held=0,bones_held=0;};
-// The same into `out`, whose storage is reused (a fight frame's list is about 2.4 MB: a new one each time is written
-// to fresh pages).
+// A blended list without copying the whole of it: the newer list, with each block the blend changes (an unpack or a
+// DIRECT block: its code word and data) copied once into a buffer of its own and changed there. VIF1 takes a list in
+// pieces split at its codes (it keeps nothing between calls but its registers), so `each` hands it the unchanged
+// stretches from the newer list itself and the changed blocks from the buffer. The whole list was copied before each
+// blend (2.4 MB a fight frame, about 1.5% of the in-between thread, 2026-12-14); now only the changed blocks are.
+class Vif1Overlay {
+public:
+    void reset(std::span<const std::uint32_t> newer);
+    // The buffer, indexed as the list, with `block` copied into it (once): write that block's words through it.
+    std::uint32_t* touch(const Vif1Unpack& block);
+    std::span<const std::uint32_t> newer() const {return newer_;}
+    // The list in order, as spans of the newer list and of the buffer.
+    template<class Each> void each(Each each) const {
+        std::size_t at=0;
+        for(const auto& [from,to]:sorted()) {
+            if(from>at)each(newer_.subspan(at,from-at));
+            each(std::span<const std::uint32_t>(buffer_.get()+from,to-from));
+            at=to;
+        }
+        if(at<newer_.size())each(newer_.subspan(at));
+    }
+    void flatten(std::vector<std::uint32_t>& out) const; // The whole list (for tests and the plain call).
+    std::size_t copiedWords() const {std::size_t n=0;for(const auto& [from,to]:regions_)n+=to-from;return n;}
+private:
+    const std::vector<std::pair<std::size_t,std::size_t>>& sorted() const;
+    std::span<const std::uint32_t> newer_;
+    std::unique_ptr<std::uint32_t[]> buffer_;std::size_t capacity_=0;
+    mutable std::vector<std::pair<std::size_t,std::size_t>> regions_; // [code word, end of data) of each block copied
+    mutable bool sorted_=true;
+    std::unordered_set<std::size_t> copied_; // their starts
+};
+void blendVif1(Vif1Overlay& out,const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
+               std::size_t* blended=nullptr,std::size_t* unmatched=nullptr,std::size_t* refused=nullptr,Vif1Refusals* kinds=nullptr);
+// The same into `out` as a whole list, whose storage is reused.
 void blendVif1(std::vector<std::uint32_t>& out,const Vif1Pairing& pairing,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                std::size_t* blended=nullptr,std::size_t* unmatched=nullptr,std::size_t* refused=nullptr,Vif1Refusals* kinds=nullptr);
 // The same from the lists alone; nullopt when a list cannot be walked or the two do not pair.
