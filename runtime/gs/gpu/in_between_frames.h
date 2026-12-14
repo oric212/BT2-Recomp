@@ -71,12 +71,13 @@ public:
     // flips later), and so is the in-between picture streamed as the list came. The thread finishes that picture now,
     // scanned out with `display` (the registers that will show the newer frame), and presents it in the main
     // renderer's window at the moment such pictures are usually drawn after `field_end` (unless later than `limit`
-    // after it); then calls `then(shown,at)` with whether it was presented and when, for the newer frame's picture to
-    // follow a field later. False, starting nothing, when the recording was not drawn as it came. The flip's job then
-    // draws no picture of its own.
+    // after it); then calls `then(shown,at,planned)` with whether it was presented, when, and the usual moment it was
+    // planned for (later than it only when the picture was late), for the newer frame's picture to follow a field
+    // after the planned moment. False, starting nothing, when the recording was not drawn as it came. The flip's job
+    // then draws no picture of its own.
     using Clock=std::chrono::steady_clock;
     bool finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,Clock::duration limit,
-                     std::function<void(bool shown,Clock::time_point at)> then);
+                     std::function<void(bool shown,Clock::time_point at,Clock::time_point planned)> then);
     unsigned early_shown=0,early_late=0,early_unpaired=0; // On the thread: early in-between pictures presented, too late, not paired.
     // Waits for the frame (rethrowing its failure); returns whether an in-between picture is
     // ready. Called before the main renderer's flip, before showing or reading the second renderer's

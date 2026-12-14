@@ -41,7 +41,7 @@ void GpuGsMirror::startThread(GsCommandSink& cpu,unsigned thread_index) {
         if(transfer && named_.texture_names)named_.transfer(data);else gpu_.transfer(data);
     },[thread_index]{
         GpuGsBackend::registerRenderThread(thread_index);
-        if(thread_index==1)giveWayToTheGame(); // The in-between pictures' renderer: optional work.
+        if(thread_index==1)giveWayToTheGameIfSharing(); // The in-between pictures' renderer (host/thread_priority.h).
         SampleProfiler::sampleThisThreadIfNamed(thread_index==1?"in-between-gs":"gs");
     });
     cpu.on_accepted=[this](std::span<const std::uint8_t> data){thread_->push(data,false);};

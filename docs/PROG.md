@@ -41,7 +41,8 @@ runs interpret nothing.
    fight's intro; the dips to 55 to 58 pictures a second early in a fight are gone; a camera cut now repeats its
    picture at the in-between moment, so the screen keeps 60 a second. In heavy moments the in-between pictures pause
    at the first sign of falling behind instead of after three late frames. Redrawing only what moves was measured and
-   dropped (the camera moves the whole scene every frame).
+   dropped (the camera moves the whole scene every frame). A late in-between picture no longer delays the frame's
+   picture after it; next, why some frames' in-between pictures are late at all.
 2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
    108 ms). Next: run-ahead, which shows each fight frame one game frame sooner (about 33 ms less); planned and
    measured (a save costs about 1 MiB of copying a frame), not built.
@@ -57,6 +58,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-14 | 60 fps fights: an in-between picture that comes late no longer delays the frame's picture after it, and the in-between pictures' threads no longer give way to other programs when the game has its own core: fewer and shorter hitches. |
 | 2026-12-14 | The frame rate display holds its number (one second averaged, a new number every quarter second; it changes only when the rate really moves), and its black box is solid (seen by the user). Settings as five tabs. |
 | 2026-12-14 | Release v0.6. |
 | 2026-12-14 | 120 fps fights, experimental: three pictures between the fight's frames, at most 4x super-sampling while on. |

@@ -289,6 +289,33 @@ in-between pictures shown (2,894). What is left of the 55 to 58 seconds in this 
 moments (super attacks) are measured with D8's scripted stretch ([robustness and speed
 plan](../launcher/ROBUSTNESS_AND_SPEED_PLAN.md)).
 
+## Late in-between pictures (2026-12-14)
+
+The user, after a session with 60 fps fights: "it looked uneven". Their run's log showed the game on time (3,139
+in-between pictures shown, 4 late fields of 7,106, no GPU picture over a field) but has no present times, and their
+fight was not the scripted one. Measured on the CPU fight (`BT2_START_BATTLE=0,1,0`) at their settings (16x, HD,
+widescreen, 60 fps, Low input lag, variable refresh), windowed, 3,000 flips, `BT2_LATENCY_LOG`; each gap between
+presents by the kinds around it:
+
+| Run | Gaps within 1 ms of a field | Frame's picture to in-between, off by over 2 ms | Worst | Gaps over 1.5 fields | Under half a field |
+| --- | --- | --- | --- | --- | --- |
+| Before | 98.6% | 38 of 2,895 | 29.9 ms | 7 | 3 |
+| Both changes below | 98.9% | 27 of 2,895 | 26.0 ms | 2 | 0 |
+
+- **What was uneven:** about once every 1.5 s an early in-between picture was drawn 4 to 13 ms after its usual
+  moment and presented then. The frame's own picture followed a field after the late one, so it was late too, and
+  the next in-between picture, on time, came that much less than a field after it: 16.9, **29.9**, 16.7, **7.4** ms.
+- **The frame's picture keeps its moment:** a field after the in-between picture's planned moment, at least half a
+  field after the late picture (`finishEarly` reports both; `BT2_LATE_KEEPS_GRID=0` as before). Now 24.8, **9.0**,
+  16.9: one picture moved instead of two.
+- **The in-between threads at normal priority** when the game has a core of its own (`giveWayToTheGameIfSharing`,
+  `host/thread_priority.h`); below normal still with fewer than 6 cores. In-between pictures not ready 15 in both runs;
+  the game's late fight fields 7 and 9 (late fields of the whole run 11 and 15, most at the start).
+- **Left:** the late pictures are the same in both runs (after flips 509, 666, 713, 760, 1,008, 2,563 and others),
+  frames whose game work is ordinary (about 24 ms) and that are not cuts or unpaired: something in those frames makes
+  the in-between picture slow (6 pipelines compiled while drawing, HD textures first drawn, or the frame's content).
+  Next: time each in-between picture's parts per frame and name the cost at those flips.
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

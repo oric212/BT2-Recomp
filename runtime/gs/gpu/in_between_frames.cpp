@@ -16,7 +16,7 @@
 InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only)
     :replay_only(replay_only),primary_(primary),
      thread_([](std::span<const std::uint8_t>,bool){throw std::logic_error("60 fps battles: the thread takes tasks only");},
-             []{GpuGsBackend::registerRenderThread(1);giveWayToTheGame();SampleProfiler::sampleThisThreadIfNamed("in-between");}) {
+             []{GpuGsBackend::registerRenderThread(1);giveWayToTheGameIfSharing();SampleProfiler::sampleThisThreadIfNamed("in-between");}) {
     mirror_.attachShared(sink_,primary,super_sampling);
     names_.count_drawn=false; // Only the main renderer's names keep the naming log.
     // The renderer's GS thread names its textures; replays draw each frame after its flip.
@@ -251,7 +251,7 @@ void InBetweenFrames::hand() {
 }
 
 bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,
-                                  Clock::duration limit,std::function<void(bool shown,Clock::time_point at)> then) {
+                                  Clock::duration limit,std::function<void(bool shown,Clock::time_point at,Clock::time_point planned)> then) {
     if(!recording_.streamed || recording_.early)return false;
     hand(); // What came after the list in this field.
     recording_.early=true;
@@ -260,20 +260,21 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
         try {
             early_drawn_=true;
             mirror_.submit();
-            bool shown_now=false;Clock::time_point at=field_end;
+            bool shown_now=false;Clock::time_point at=field_end,planned=field_end;
             if(!pairedToEnd())++early_unpaired;
             else {
                 picture_=mirror_.vsync(display,crt_mode,field);
                 const auto after=Clock::now()-field_end;
                 if(!picture_.first || after>limit)++early_late;
                 else {
-                    at=field_end+std::max(after,early_moment_.note(after));
+                    planned=field_end+early_moment_.note(after);
+                    at=std::max(planned,field_end+after);
                     shown_now=primary_.presentPictureAt(mirror_,at,'E');
                     if(shown_now)++early_shown;
                 }
             }
-            if(!shown_now)at=field_end+early_moment_.now();
-            then(shown_now,at);
+            if(!shown_now)at=planned=field_end+early_moment_.now();
+            then(shown_now,at,planned);
         } catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
     });
     return true;

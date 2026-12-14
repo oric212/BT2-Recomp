@@ -811,6 +811,9 @@ Cache).
 - **`BT2_CUT_REPEAT=0`** turns off the repeat at camera cuts: a 60 fps fight frame without an in-between picture (a
   cut, an unpaired frame) is presented again at the in-between moment (kind `C` in `BT2_LATENCY_LOG`'s presents), as
   the BT3 port does, so the presenter keeps its 60 a second instead of a gap of two fields.
+- **`BT2_LATE_KEEPS_GRID=0`** times a 60 fps fight frame's own picture a field after its early in-between picture as
+  presented, as before 2026-12-14; by default a field after the in-between picture's planned moment, at least half a
+  field after a late one (`probe/entry_probe.cpp`, show_early_sixty).
 - **Early fight frames** (with Low input lag, on by default; `BT2_EARLY_FRAMES=0` turns them off at 30 fps): at the
   end of the field a fight frame's list was sent in, the main renderer's picture of the flip after next goes out, a
   game frame sooner (`host/list_prediction.h`, responsiveness plan step 7). **`BT2_EARLY_CHECK=<absolute folder>`**

@@ -824,7 +824,7 @@ int main(int argc, char** argv) {
                     // is done second presents the main renderer's, a field after the in-between picture.
                     struct Pair {
                         std::mutex lock;unsigned slot = 0;bool pending = false, main_done = false, main_ok = false, in_between_done = false, in_between_shown = false;
-                        std::chrono::steady_clock::time_point at{};
+                        std::chrono::steady_clock::time_point at{}, planned{};
                         // The second one, under the lock: a field after the in-between picture's time. A field after the
                         // in-between picture as flipped, it came 0.1 to 0.6 ms late (the presenter's wake-up), and the
                         // next in-between picture, at its own time, that much less than a field after it (2026-12-10).
@@ -832,11 +832,18 @@ int main(int argc, char** argv) {
                         // goes out at the in-between picture's moment and again a field later, as the BT3 port does at cuts: the
                         // pictures keep a field apart, so a display that follows their rate (FreeSync, G-Sync) and a frame
                         // counter see no field without a picture (BT2_CUT_REPEAT=0: once, as before).
+                        // After a late in-between picture the frame's own keeps its moment, a field after the planned
+                        // one (not after the late one), but at least half a field after it: a late picture then moves
+                        // only itself, where it moved the frame's picture too and the next in-between picture came that
+                        // much less than a field later (16.9, 29.9, 16.7, 7.4 ms in a CPU fight, 2026-12-14;
+                        // BT2_LATE_KEEPS_GRID=0: as before).
                         void presentMain() {
                             if (!main_ok) return;
                             static const bool repeat = !std::getenv("BT2_CUT_REPEAT") || std::string_view(std::getenv("BT2_CUT_REPEAT")) != "0";
+                            static const bool keep_grid = !std::getenv("BT2_LATE_KEEPS_GRID") || std::string_view(std::getenv("BT2_LATE_KEEPS_GRID")) != "0";
                             const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
-                            gpu_mirror.presentHeldAt(slot, in_between_shown ? at + field : at);
+                            const auto after_in_between = keep_grid ? std::max(planned + field, at + field / 2) : at + field;
+                            gpu_mirror.presentHeldAt(slot, in_between_shown ? after_in_between : at);
                             if (!in_between_shown && repeat) gpu_mirror.presentHeldAt(slot, at + field, 'C');
                         }
                     };
@@ -853,11 +860,11 @@ int main(int argc, char** argv) {
                     const unsigned crt = runtime.gs_crt_request[1];
                     try {
                         if (!in_between->finishEarly(display, crt, field, pacer->deadline(), pacer->period(),
-                                                     [&pair](bool shown, std::chrono::steady_clock::time_point at) {
+                                                     [&pair](bool shown, std::chrono::steady_clock::time_point at, std::chrono::steady_clock::time_point planned) {
                                                          drop_log.inBetween(shown ? DropLog::InBetween::Shown : DropLog::InBetween::NotReady);
                                                          if (shown) sixty_fps::early_shown = true;
                                                          std::lock_guard hold(pair.lock);
-                                                         pair.in_between_done = true;pair.in_between_shown = shown;pair.at = at;
+                                                         pair.in_between_done = true;pair.in_between_shown = shown;pair.at = at;pair.planned = planned;
                                                          if (pair.main_done) pair.presentMain();
                                                      })) {
                             std::lock_guard hold(pair.lock);pair.pending = false;

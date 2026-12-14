@@ -28,6 +28,15 @@
 
 inline void giveWayToTheGame() {SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);}
 
+// Whether reserveCoreForTheGame gave the game's thread a core of its own (set once, before the other threads start).
+inline bool game_has_own_core=false;
+
+// The in-between pictures' threads: they give way only when the game shares the cores with them. With a core of its
+// own the game cannot be slowed by them, and below normal they lost the processor to other programs: in a CPU fight at
+// the user's settings (16x, HD, 60 fps; 2026-12-14) about 60 in-between pictures in 97 s were presented 2 to 13 ms
+// after their moment, each a visible hitch (docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md, "Late in-between pictures").
+inline void giveWayToTheGameIfSharing() {if(!game_has_own_core)giveWayToTheGame();}
+
 // Called on the game's thread. Returns what it did, for the run's messages (empty: nothing).
 inline std::string reserveCoreForTheGame() {
     if(const char* setting=std::getenv("BT2_GAME_CORE");setting && std::string_view(setting)=="off")return {};
@@ -57,10 +66,13 @@ inline std::string reserveCoreForTheGame() {
     }
     if(!SetProcessDefaultCpuSets(GetCurrentProcess(),rest.data(),ULONG(rest.size())))return {};
     if(!SetThreadSelectedCpuSets(GetCurrentThread(),game.data(),ULONG(game.size()))) {SetProcessDefaultCpuSets(GetCurrentProcess(),nullptr,0);return {};}
+    game_has_own_core=true;
     return "a core of its own (logical processors "+logical+"); the port's other threads on the other "+std::to_string(cores.size()-1)+" cores";
 }
 #else
 #include <string>
 inline void giveWayToTheGame() {}
+inline bool game_has_own_core=false;
+inline void giveWayToTheGameIfSharing() {}
 inline std::string reserveCoreForTheGame() {return {};}
 #endif
