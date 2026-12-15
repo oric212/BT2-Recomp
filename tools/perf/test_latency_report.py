@@ -28,6 +28,20 @@ class LatencyReportTest(unittest.TestCase):
             _, presents, _ = latency_report.read(log)
             self.assertEqual(latency_report.cadence(presents), [19.0, 17.0])
 
+    def test_fights(self):
+        # In-between pictures (E) from 0 to 30 s, a 10 s break, a 5 s stretch (too short), main pictures (M) between.
+        rows = [(t * 1000, 'E') for t in range(0, 30_001, 1000)] + [(40_000_000, 'E'), (45_000_000, 'E')]
+        rows += [(500_000, 'M'), (35_000_000, 'M')]
+        rows.sort()
+        self.assertEqual(latency_report.fights(rows), [(0, 30_000_000)])
+        self.assertEqual(latency_report.fight_gaps([(0, 'E'), (16_700, 'M'), (60_000, 'E'), (90_000, 'M')], 0, 60_000),
+                         [(16_700, 0), (43_300, 16_700)])
+
+    def test_off_field(self):
+        self.assertAlmostEqual(latency_report.off_field(17_683), 1000, delta=1)
+        self.assertAlmostEqual(latency_report.off_field(33_367), 0, delta=1)
+        self.assertAlmostEqual(latency_report.off_field(25_000), 8317, delta=1)
+
 
 if __name__ == '__main__':
     unittest.main()

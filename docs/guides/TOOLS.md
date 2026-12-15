@@ -303,6 +303,7 @@ python tools/ps2recomp/run_startup_probe.py --disc rom/BT2-USA.iso --config Rele
 keys in `runtime/host/input_mapping.h`). Pad scripts are ignored. `--record <file>` (`BT2_PAD_RECORD`) writes every
 change of buttons and sticks as a pad script, so the session can be played again with `--pad-script` or
 `discovery_loop.py --pad-script-file <file>`. A gamepad connected through XInput gives the keyboard to port 2.
+`bt2-game.exe` passes `BT2_PAD_RECORD` on, so a player's session at their own settings can be recorded too.
 
 ### Limits that stop a run
 
@@ -784,7 +785,8 @@ Cache).
   in-between, `E` early in-between, `M` a frame's held picture, `P` predicted, `R` shown again); `<file>.replaced`
   lists pictures a newer one replaced before they were presented.
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
-  the rhythm a variable-refresh display shows.
+  the rhythm a variable-refresh display shows; with `--fights`, each fight of a 60 fps session apart (gaps within
+  1 ms of a field, more than 2 ms off, longer than 1.5 fields, the longest with their flips).
 - **`BT2_PRESENT_DUMP=<first>:<count>:<absolute folder>`** writes the presented pictures from the `<first>`-th on,
   480 pixels wide, as `<n>.ppm` with `index.txt` (`<n> <kind> <present time in us>`): what the screen got, in order,
   for checking motion between presents (`gs/gpu/gpu_window_presenter.cpp`; the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)).

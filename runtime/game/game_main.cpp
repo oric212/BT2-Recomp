@@ -90,7 +90,8 @@ DWORD runGame(const fs::path& root,const fs::path& settings_path,const Settings&
     // The memory card folder in slot 1, when the settings name one of the saves folder.
     const fs::path card=folders.card(settings);
     SetEnvironmentVariableW(L"BT2_CARD_FOLDER",card.empty()?nullptr:card.wstring().c_str());
-    for(const char* name:{"BT2_FRAME_LIMIT","BT2_PAD_SCRIPT","BT2_PAD_RECORD","BT2_VIEWER_SCALE","BT2_GPU_GS_SNAPSHOT"})SetEnvironmentVariableA(name,nullptr);
+    // BT2_PAD_RECORD stays: a player's session recorded at the player's settings is a benchmark to replay.
+    for(const char* name:{"BT2_FRAME_LIMIT","BT2_PAD_SCRIPT","BT2_VIEWER_SCALE","BT2_GPU_GS_SNAPSHOT"})SetEnvironmentVariableA(name,nullptr);
     const auto at=launcher?launcher->position():std::nullopt;
     SetEnvironmentVariableA("BT2_WINDOW_AT",at?(std::to_string(at->x)+","+std::to_string(at->y)).c_str():nullptr); // host/viewer_window.h
 

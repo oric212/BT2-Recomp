@@ -1,19 +1,38 @@
 # Handoff
 
-Updated 2026-12-14. The state for the next pass; finished work with its numbers is in the
+Updated 2026-12-15. The state for the next pass; finished work with its numbers is in the
 [December history](2026-12.md), the overall state in [PROG.md](../PROG.md).
 
 ## State
 
 - **Branch:** `master`, pushed. Release v0.6 (2026-12-14, `dist/BT2-Recomp-v0.6.zip`) is the last release;
   everything since is unreleased.
-- **Gate:** passed 2026-12-14 19:27 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Gate:** passed 2026-12-15 12:14 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
 - **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
   game's own function against it, in cost and robustness (AGENTS.md).
 
-## Late in-between pictures (2026-12-14, latest)
+## The 60 fps benchmark: the user's recorded fights (2026-12-15, latest)
+
+The user played 7 fights at their settings with input recorded: `work/perf/bench60-20261215-115121/` (`pad.txt`,
+`latency.log*`, `run.log`, local only). This is the benchmark for input delay and frame times at 60 fps (the user).
+Fights: 99.07% of gaps within 1 ms of a field, 13.0 a minute more than 2 ms off, 24 longer than 1.5 fields (mostly
+1 to 3 s into each fight, where the game's own fields come 4 to 8 ms late), the longest 33.5 ms; table in
+[PROG.md](../PROG.md), "The 60 fps benchmark".
+
+- **Measure a live session:** `python tools/perf/latency_report.py <latency.log> --fights` (and without `--fights`
+  for flip to display).
+- **Replay it silently** (the user wants replays without a window or sound): `python
+  work/perf/bench60-20261215-115121/replay.py work/perf/bench60-20261215-115121` (headless, about 5 minutes, a copy of
+  the memory card, the user's settings as `bt2-game` sets them; writes `replay-<time>/run.log`). Exact against the
+  live run (HUD pieces, texture uploads, palette loads equal). The display's rhythm needs a windowed replay (ask the
+  user first).
+- **Next:** the late game fields early in each fight (flips 2,159, 6,365, 6,389, 12,841, 12,858, 21,485, 21,502:
+  30,000 to 60,000 game calls each), fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647), then the
+  in-between pictures 2 to 5 ms late mid-fight.
+
+## Late in-between pictures (2026-12-14)
 
 The user: 60 fps fights "looked uneven". Measured on the CPU fight at their settings: about one in-between picture
 every 1.5 s drawn 4 to 13 ms late, delaying the frame's picture after it too. Now the frame's picture keeps its moment

@@ -159,6 +159,31 @@ the late pictures in their fights follow fields the game itself finished late (f
 6,347 and 6,348, 9,773); one was the in-between renderer's submit waiting 24.8 ms. Their 85 camera cuts each show a
 30 fps step by design, as the original.
 
+### The 60 fps benchmark: the user's recorded fights (2026-12-15)
+
+The user played 7 fights (fullscreen, their settings, 11.5 minutes in all, 10.0 of them fighting) with their input
+recorded (`BT2_PAD_RECORD`) and every flip and present logged (`BT2_LATENCY_LOG`):
+`work/perf/bench60-20261215-115121/` (local, not committed). The user: still stutters, but fewer than before. This
+session is the benchmark for input delay and frame times at 60 fps.
+
+| What (fights only, `latency_report.py --fights`) | The user's 7 fights, 2026-12-15 |
+| --- | --- |
+| Gaps within 1 ms of a field | 99.07% (98.72 to 99.28% per fight) |
+| Gaps more than 2 ms off | 13.0 a minute (10.0 to 20.3 per fight) |
+| Gaps longer than 1.5 fields | 24: 2 or 3 in each fight's first 1 to 3 s (25 to 34 ms), and 8 in fight 4's first 0.3 s (33 ms each, 30 pictures a second) |
+| The longest gap | 33.5 ms |
+| Usual hitch | an in-between picture 2 to 5 ms late (gap 19 to 22 ms, then 11 to 14 ms) |
+| In-between pictures shown / not ready in time | 17,824 / 168 |
+| Fight fields late by over 1 ms (the game) | 34 of 35,980; the worst 8.0 ms, all of the 10 worst 1 to 3 s into a fight |
+| Flip to the display's refresh (whole session) | median -12.7 ms, p90 -5.3 ms (early pictures with Low input lag), max 94.0 ms |
+
+**The replay is exact:** the recording, replayed headless at the same settings from a copy of the same memory card
+(`replay.py` in that folder, about 5 minutes, no window and no sound), gives the same quick start fields (586, 1,325)
+and the same game output as the live session: 1,405,047 fight HUD pieces, 5,496,516 texture uploads of 8,400,760,544
+pixels, 52,086,437 palette loads, the same native passes. Timing-dependent numbers (pairings, camera cuts 164 against
+163) differ, as headless runs are not paced. The rhythm on the display needs the window, so a cadence rerun is a
+windowed replay.
+
 ## How the port stands in for the PS2
 
 | PS2 part | Checked | How |

@@ -59,6 +59,8 @@ then the glitches players reported. In order:
    a fight measured per picture (2026-12-14): small spare transfers after a list refused 9 in-between pictures a
    fight (fixed); the rest are the game's camera cuts (same plan, "The seconds at 55 to 58, per picture"). Heavy
    moments go with item 2.
+   The benchmark since 2026-12-15: the user's 7 recorded fights at their settings, replayable exactly and silently
+   ([PROG.md](../PROG.md), "The 60 fps benchmark"); next, the game's late fields 1 to 3 s into each fight.
    The user's super-attack fight (2026-12-14): the hitches were camera cuts held 50 to 75 ms (pairing a cut's lists
    took up to 41 ms); cuts are now found from the scene's camera first. Waiting for the user's next such fight.
 2. **No stutter in super attacks at 60 fps** (the user, 2026-12-09; same plan, D8): resting the in-between pictures
