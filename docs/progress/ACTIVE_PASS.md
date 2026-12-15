@@ -1,157 +1,81 @@
 # Handoff
 
 Updated 2026-12-15. The state for the next pass; finished work with its numbers is in the
-[December history](2026-12.md), the overall state in [PROG.md](../PROG.md).
+[December history](2026-12.md), the overall state in [PROG.md](../PROG.md), the order of work in the
+[implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
 
 ## State
 
-- **Branch:** `master`, pushed. Release v0.6 (2026-12-14, `dist/BT2-Recomp-v0.6.zip`) is the last release;
-  everything since is unreleased.
-- **Gate:** passed 2026-12-15 12:14 on this pass's code (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Branch:** `master`, pushed up to `cf00b7b`. Release v0.6 (2026-12-14) is the last release.
+- **Gate:** passed 2026-12-15 12:14 on `cf00b7b` (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
+- **Uncommitted, not gated:** deferred GS readbacks (below). The user stopped the gate for it: no gate for a change
+  not shown to help.
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
-  glitches. Order: the implementation plan's [Next](../project/IMPLEMENTATION_PLAN.md#next).
-- **Standing rule** (the user, 2026-12-13): before building something costly per frame, weigh a native hook at the
-  game's own function against it, in cost and robustness (AGENTS.md).
+  glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
+  broadly, not one stutter at a time; refactor where it helps; silent windowed replays are fine for testing.
 
-## The 60 fps benchmark: the user's recorded fights (2026-12-15, latest)
+## The pass: stutters in the user's recorded fights
 
-The user played 7 fights at their settings with input recorded: `work/perf/bench60-20261215-115121/` (`pad.txt`,
-`latency.log*`, `run.log`, local only). This is the benchmark for input delay and frame times at 60 fps (the user).
-Fights: 99.07% of gaps within 1 ms of a field, 13.0 a minute more than 2 ms off, 24 longer than 1.5 fields (mostly
-1 to 3 s into each fight, where the game's own fields come 4 to 8 ms late), the longest 33.5 ms; table in
-[PROG.md](../PROG.md), "The 60 fps benchmark".
+**The benchmark:** the user's 7 fights at their settings, `work/perf/bench60-20261215-115121/` (`pad.txt`,
+`latency.log*`, `run.log`; local only). Numbers in [PROG.md](../PROG.md), "The 60 fps benchmark".
 
-- **Measure a live session:** `python tools/perf/latency_report.py <latency.log> --fights` (and without `--fights`
-  for flip to display).
-- **Replay it silently** (the user wants replays without a window or sound): `python
-  work/perf/bench60-20261215-115121/replay.py work/perf/bench60-20261215-115121` (headless, about 5 minutes, a copy of
-  the memory card, the user's settings as `bt2-game` sets them; writes `replay-<time>/run.log`). Exact against the
-  live run (HUD pieces, texture uploads, palette loads equal). The display's rhythm needs a windowed replay (ask the
-  user first).
-- **Next:** the late game fields early in each fight (flips 2,159, 6,365, 6,389, 12,841, 12,858, 21,485, 21,502:
-  30,000 to 60,000 game calls each), fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647), then the
-  in-between pictures 2 to 5 ms late mid-fight.
+**Cause 1 found: the game's GS readbacks at fight starts.** The 2 or 3 long gaps 1 to 3 s into every fight. The game
+copies the shown picture back from the GS 2 to 4 times a fight (0x281360 → 0x27AB98 → 0x27A970, both 512 x 224
+PSMCT24 halves of the front buffer, read through 0x27A448 into an EE packet it uploads to GS 0x1C00/0x2300 after the
+next flip for a fade it draws with 0x27A740). paraLLEl-GS answered each copy by waiting for every queued GPU job, and
+the game's thread waited with it. Headless replay: 19 slow fight fields (88 to 154 ms) at the live worst flips
+(2,014, 2,114, 2,215, 2,281, 2,347, 6,219, 6,365, 6,389, 8,539, 8,740, 8,806, 8,872, 12,841, 12,858, 16,753,
+16,837, 16,861, 21,485, 21,502); the game thread 76% in `GsRenderThread::drain`, the GS thread 75% in
+`wait_timeline` under `init_transfer`; GPU drawing normal (about 12 ms a flip).
 
-## Late in-between pictures (2026-12-14)
+**Built, uncommitted: deferred readbacks** ([readback plan](../plans/graphics/GS_READBACK_PLAN.md), "Deferred
+readbacks"). The GPU snapshots GS memory at the copy; the bytes reach guest memory when the game first could see them
+(the next field, a DMA reading that memory, a SIF DMA, the scratchpad or IPU, the evidence dumps).
+- Files: `ee/gs_downloads_later.*` (new, with `tests/gs_downloads_later_tests.cpp`), `ee/ee_gs_readback.cpp`,
+  `ee/ee_runtime.h`, `ee/ps2_runtime_memory.cpp`, `ee/ee_sound_dispatch.cpp`, `ee/ps2_runtime_syscalls.cpp`,
+  `gs/cpu/gs_command_sink.*`, `gs/gpu/gpu_gs_backend.*`, `gs/gpu/gpu_gs_mirror.h`, `probe/entry_probe.cpp`,
+  `probe/probe_reports.cpp`; the paraLLEl-GS patch `tools/graphics/gpu/parallel_gs_deferred_readbacks.patch` (last in
+  `config/parallel_gs.lock.json`, applied in the local checkout). `BT2_SYNC_READBACKS=1` gives the old behaviour.
+- Diagnostics added: `BT2_SAMPLE_FROM`/`TO` now also limit the GS-thread and worker samplers; `BT2_SAMPLE_THREAD`
+  knows `presenter` (TOOLS.md).
+- **Checked:** unit tests; replay to flip 6,420 with `BT2_STATE_HASH`: all 10,657 fields' guest memory hashes and
+  the 6,193,152 readback bytes (`BT2_READBACK_DUMP`) equal to the synchronous run.
+- **Not shown to help:** the replays' graphics timing is unlike live play (next section), so the wait moved but did
+  not vanish: headless paced 45 late fight fields against 35 synchronous; silent windowed: fight 1's readbacks no
+  longer late, the worst 42.9 ms at field 10,597.
 
-The user: 60 fps fights "looked uneven". Measured on the CPU fight at their settings: about one in-between picture
-every 1.5 s drawn 4 to 13 ms late, delaying the frame's picture after it too. Now the frame's picture keeps its moment
-and the in-between threads run at normal priority when the game has its own core (gaps over 2 ms off 38 to 27, the
-worst 29.9 to 26.0 ms; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Late in-between pictures").
-Then the cause: frames with a fighter drawn a second time (an afterimage) took 9 to 19 ms to pair; now 0.3 to 1.8 ms
-with the same result (pictures over 3 ms late 19 to 8; PROG.md, "How even 60 fps is"). The user's own fights,
-measured (fullscreen, 5.4 minutes, `work/perf/user-fight-20261214-193913/`): 98.9% of fight gaps within 1 ms, 15 a
-minute more than 2 ms off; most late pictures follow fields the game finished late. **Next:** the in-between pictures
-after late game fields, the renderer's submit waiting 14 to 25 ms, the 49.8 ms gap (the frame's picture twice), then
-the one remaining slow pairing (flip 1,209). **Waiting for the user:** a look at a
-fight; a fight of theirs with `BT2_LATENCY_LOG` would show their own cadence.
+**Open: replays do not time like live play.** In every replay of fight 1's start (flips 2,100 to 2,450), windowed or
+fullscreen, pictures wait 80 to 150 ms where live waited at most 33 ms. Ruled out, each by a replay: my change (the
+build of `cf00b7b` the same), HD textures, `BT2_VIEWER_STATS`, the window in the background (it was in front), other
+GPU users (none; the probe's 3D engine 50 to 80% busy a second). Seen: the presenter thread waits on the picture's
+copy fence (42% of its samples) while the game and GS threads idle; per-flip GPU pass times stay under 25 ms. Not yet
+tried: the player's own path (`BT2_PLAYER_SETTINGS`, `BT2_HOST_INPUT`).
 
-## 120 fps removed (2026-12-14)
+**Next** (the implementation plan's items 1 to 4):
+1. A replay that times like live play: through the player's path first; else time the whole graphics queue per
+   picture over flips 2,100 to 2,250.
+2. On it: deferred against synchronous readbacks; keep the change only if it helps, else revert it and the patch.
+   Then the gate, docs, commit.
+3. Fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647, in-between pictures not ready).
+4. Mid-fight in-between pictures 2 to 5 ms late (13 a minute), with the in-between renderer's submit stalls.
 
-The user: "there are visual artifacting, i think we should scrap this 120 fps mode", then "remove it completely"
-(never released). "Battle frame rate" is 30 or 60 again; `fights_120_fps`, `BT2_IN_BETWEEN_PICTURES`, the redraws and
-the presenter's five scheduled pictures are gone, and the line is out of the user's settings file. Why and what was
-measured: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Removed". 60 and 30 fps are as before.
-
-## Earlier the same day: settings as tabs
-
-The user: "too much clutter" in the launcher's settings, "condense the settings text and amount". Settings is one screen
-of five tabs (Display, Picture, Controls, Sound, Game), one-line notes, a few entries folded into values; the settings
-file unchanged ([launcher plan](../plans/launcher/LAUNCHER_PLAN.md), "Settings as tabs"). **Waiting for the user:** a
-look at it (pictures in `work/frames/launcher-tabs/`). The FPS counter (the user: "still flickers", twice) now
-averages two seconds and holds its number until the rate is 0.75 away (`host/frame_rate_display.h`); on the recorded
-120 fps fight it changes only at real dips; since the user's ask it notes every quarter second over the last second.
-Its black box showed the picture through in blocks: the two blits into the swapchain now have a barrier between them;
-the user saw it solid (2026-12-14).
-
-## The pass before: run-ahead planned, step 1 measured
-
-The user: "do input lag". [Run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md) written; step 1 measured (`BT2_RUN_AHEAD_MEASURE`):
-a fight frame writes about 1 MiB of guest memory, the fight's wait (0x28C790) is reached by the same native call
-chain every frame and every worker is parked at the same site there. **Next: step 2**, the save and restore of guest
-memory (a shadow copy updated from the written pages) and of the runtime's records, with the rerun check
-(`BT2_RERUN_CHECK`): the inventory of `EeRuntime`'s about 600 members, its services and the sound sampler, which of
-them a fight frame changes.
-
-**Menu pauses (open).** The user sees the frame rate drop when scrolling menus and stopping. Measured in the main
-menu: the game itself does not flip for 9 fields while its loader reads and decodes a new entry (one step a field,
-mostly idle); details in the [responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), "Menu pauses when an entry
-changes". The two fixes offered (those fields run free with their sound queued ahead; fewer fields for the loader)
-were declined as compromises; the user asked for another approach. Not yet done: the original's pause measured in
-PCSX2 (`--log @3140a8` for the pad, `@320148` reads, a stop site at the decoder call `@24bf18`; do not put a `--site`
-on 0x28BDA0 with `--pad-script`: the two stubs share that entry and the game hangs).
-
-## Earlier: cuts repeat, earlier rests, fewer copies
-
-The user's "do 3 4 and 6 7 and 8". Done: camera cuts repeat their picture at the in-between moment (7); the
-in-between pictures rest from the first sign of falling behind, D8 step 3 (3); the in-between thread copies only the
-blocks it changes (6). Not done: 120 fps (4): at 16x it does not fit a frame (about 32 ms of thread time, four main
-pictures of GPU time); it needs the user's choice of a lower super-sampling for it, or the BT3 port's cheaper
-in-between pictures first. Input lag (8): Low input lag was already on by default; what is left is run-ahead, a
-subsystem that needs its own plan. D8 step 2 (no wait at all) not built. Numbers in the [history](2026-12.md).
-
-## Earlier (2026-12-14): cheaper in-between pictures measured
-
-D8 skipped at the user's word. Item 3's "redraw only what moves" measured and dropped: the camera moves every fight
-frame, only 5% of the drawing data repeats, the changed drawing covers the whole screen in 98% of frames
-(`BT2_SAME_OUTPUT_LOG`, [native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md), "Redraw only
-what moves"). Two native passes no longer read the environment per render pass (about 2% of each GS thread). Left in
-item 3: the 1.95 MB of texture uploads each frame repeats (texture names already shared by page content), the
-in-between thread's copies (off the picture's path). Fighters blurry far away: the game draws the same model and
-textures at every distance without mip levels; only more samples help (the user's decision on image quality step 8).
-Items 4 to 6 and 9 wait for the user (play, a screen without VRR, decisions).
-
-## Earlier (2026-12-14): camera cuts in the user's super-attack fight
-
-The user played one fight with super attacks (`work/perf/play-20261214-070929/`, their settings): no late fight
-fields, no in-between picture late; the hitches were camera cuts held 50 to 75 ms, the in-between thread pairing a
-cut's lists (up to 41 ms) before its camera check. Now the scene's first camera block is compared first
-(`firstCameraTurn` in `vu/vif1_blend.*`, called in `InBetweenFrames::drawEvents`): CPU fight, every gap after the
-intro 25 to 34 ms. **Waiting for the user:** a second super-attack fight to confirm the hitches are gone.
-
-## Earlier (2026-12-14): the 55 to 58 seconds per picture
-
-The CPU fight at the user's settings, each gap on the panel joined to its flips: the dips were fight frames without
-an in-between picture. Small spare transfers after a list (28, 4, 28, 4 words; 9 a fight) no longer refuse the pair
-(`vif1SpareTransfer` in `vu/vif1_blend.h`, `InBetweenFrames::pairedToEnd`); "lists too different" (6 a fight) found
-to be camera cuts, kept. After the intro 4 seconds under 59 (7 before), all cuts; 2,905 in-between pictures shown
-(2,894), two runs. Details: [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The seconds at 55 to 58, per
-picture". The user asked about native VIF1 transfers: the answer is in the history entry's end, not started.
-
-## Earlier (2026-12-13/14): frame time
-
-| Change | Where | Checked |
-| --- | --- | --- |
-| Early fight frames at 30 fps with Low input lag (predicted frames removed) | `host/early_picture.h`, the GPU presenter | 1,991 of 1,991 early pictures equal to their flip's; press to screen 76.7 ms (104.3 before) |
-| Widescreen HUD placed at the game's HUD records, not by parsing packets (`gs/cpu/hud_squeeze.*` removed) | `ee/hud_widescreen.*` (hooks `0x113620`, `0x113510`) | unit tests; pictures through hits; the 1P bar's side changes 70 to 0 with 8 px slack |
-| Palette painter: constant fills without per-pixel work; known blocks in visit order | `gs/textures/palette_painter.cpp`, `gs_texture_names.cpp` | unit test; six flips pixel-equal |
-| Presenter forgets a single slow picture (the slow fight intro) | `host/usual_moment.h` | unit tests; intro 30 + 30 pictures a second, none lost |
-| Radar's blue disc at a fight's start under super-sampling | `tools/graphics/gpu/parallel_gs_2d_triangle_samples.patch` | 2x and 16x, flips 512 to 540; picture otherwise pixel-equal |
-| Docs rewritten: PROG.md, the implementation plan, the README, this handoff; the status map removed | `docs/`, `README.md` | links checked |
-
-Against v0.5 at the user's settings: 60 pictures a second from a fight's fourth second (v0.5: 9th and 32nd), 2 and 0
-pictures lost (1,175 and 196), a GS thread's work 8.2 ms a frame (10.4)
-([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Compared with v0.5"). 120 fps assessed, not started (same
-plan, "120 fps").
+**Replay tools** (scratch, not committed, in `C:\Users\oric2\AppData\Local\Temp\claude\s\346500664770\scratchpad`):
+`replay_env.py <bench> <flips> KEY=VALUE...` (the bench's `replay.py` plus variables; `KEY=-` removes one) and
+`stretch.py <latency.log> <first flip> <last flip>` (gaps of a stretch). Silent fullscreen replay: `BT2_VIEWER=1
+BT2_VIEWER_CLOSE=1 BT2_VIEWER_FULLSCREEN=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0 BT2_VARIABLE_REFRESH=1
+BT2_VIEWER_STATS=- BT2_LATENCY_LOG=<file>`. Without `BT2_VIEWER_CLOSE` the window stays open after the run.
 
 ## Waiting for the user
 
-- **This pass in play:** the health bar on hits (both players), the radar as a fight starts, the fight intro at 60 fps,
-  early 30 fps fight frames with Low input lag.
-- **The fight HUD in widescreen:** 4:3 pieces at their sides, the radar at 16x; whether the story map, results and
-  menus should stay stretched.
-- **Beam struggles by buttons:** 5.0 radians a press, at most 2.0 a frame; about 9 presses a second beat level 7.
-  "Beatable, not too easy" against their opponents ([plan](../plans/input/BEAM_STRUGGLE_PLAN.md)).
-- **The look:** sharper clouds, afterimages and glows (`work/frames/sharp2/`); the fine outline on far fighters
-  (`BT2_INK_OUTLINE=continuous` or `game` for earlier looks); edge smoothing; rendering above 16x for 4K; reading the
-  HD pack's mips by distance (image quality plan steps 8 and 10).
-- **v0.5 in play:** smoothness on their 144 Hz screen at 60 and 30 fps; buttons at 60 fps; mashing in beam struggles
-  and Dragon Rushes; whether the taskbar stays below the game.
-- **HD textures:** Burter's body lines, Frieza's dome, Turles' face; F8 right after a glitch saves
-  `user\record-<date>-<time>.txt`.
-- **Seen once:** base Goku stretched as he kicked; a texture glitch in the first HD fight.
-- **Not tried by a player:** DualShock 4 and 8BitDo pads, two pads for 1P vs 2P, online with the release download,
-  quick start.
+- **A super-attack fight at 60 fps:** whether the camera-cut hitches are gone (fixed 2026-12-14).
+- **This week's fixes in play:** the health bar on hits, the radar as a fight starts, the fight intro at 60 fps,
+  early 30 fps fight frames with Low input lag, the settings tabs (`work/frames/launcher-tabs/`).
+- **The fight HUD in widescreen:** whether the story map, results and menus should stay stretched.
+- **Beam struggles by buttons:** "beatable, not too easy" ([plan](../plans/input/BEAM_STRUGGLE_PLAN.md)).
+- **The look:** sharper effects (`work/frames/sharp2/`), the outline on far fighters, rendering above 16x for 4K.
+- **HD textures:** Burter's lines, Frieza's dome, Turles' face; F8 right after a glitch saves a record.
+- **Menu pauses:** another approach than the two offered ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md)).
+- **Not tried by a player:** DualShock 4 and 8BitDo pads, two pads for 1P vs 2P, online with the release download.
 - **Their decisions:** a matchmaking server, rollback.
 
 ## Useful ids
@@ -163,25 +87,31 @@ Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with hou
 
 - **Game folders** next to `bt2-game.exe` (`build\probe\Release`): `data` (disc image; the HD pack in its own
   subfolder of `data\textures`), `saves` (one folder per card), `user\settings`, `user\last-run.log` (the user's own
-  runs on this PC write `D:\Cs\Cpp\BT2-Recomp\user\last-run.log`, which says why 60 fps or a session stopped).
-- **Their settings:** fullscreen at window scale 4, 16x, HD, widescreen, 60 fps, HD outline, light depth of field,
-  edge smoothing, Low input lag, Variable refresh rate on.
+  runs on this PC write `D:\Cs\Cpp\BT2-Recomp\user\last-run.log`).
+- **Their settings:** fullscreen at window scale 4, integer scaling, 16x, HD, widescreen, HUD at 4:3, 60 fps, HD
+  outline, light depth of field, edge smoothing, Low input lag, Variable refresh rate, fast loading, quick start,
+  struggle buttons, memory card "Card 2".
 - **Their PC:** Core i9-10900K, Radeon RX 9070 XT; main screen 3840 x 2160 at 144 Hz (HDR, FreeSync), a second screen
   1440 x 2560 at 144 Hz to its left. They keep using the PC during runs.
+- **Recording a session:** `bt2-game` passes `BT2_PAD_RECORD` and `BT2_LATENCY_LOG` on.
 
 ## How to run (automated)
 
-- **Gate:** `python tools/gate/run_gate.py --disc <iso>`.
+- **Gate:** `python tools/gate/run_gate.py --disc <iso>`; only for a change that is kept.
+- **The benchmark:** `python tools/perf/latency_report.py <latency.log> --fights`; replay headless with
+  `python work/perf/bench60-20261215-115121/replay.py work/perf/bench60-20261215-115121` (about 5 minutes; writes
+  `replay-<time>/run.log`; keep `replay-20261215-120500`, delete the others after a pass).
+- **Where time goes:** `BT2_SAMPLE_PROFILE=<file>` with `BT2_SAMPLE_FROM`/`BT2_SAMPLE_TO` (flips),
+  `BT2_SAMPLE_GS_THREADS=<prefix>`, `BT2_SAMPLE_THREAD=presenter:<file>;gs:<file>`; read with
+  `tools/perf/profile_report.py <file> build/probe/Release/bt2-entry-probe.map`. `BT2_FIELD_LOG`, `BT2_GPU_PASS_TIMES`,
+  `BT2_STATE_HASH`, `BT2_READBACK_DUMP`: [TOOLS.md](../guides/TOOLS.md).
+- **GPU use per process:** `Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage'`, summed by `pid_`.
 - **The CPU fight:** `BT2_START_BATTLE=0,1,0` with `run_startup_probe.py --config Release --frames 2000 --pad-script ""`;
   with HD `BT2_HD_TEXTURES=<absolute path of the pack subfolder>`; a story fight `BT2_START_EPISODE=0,0,marker:14`.
-- **At the user's settings in fullscreen:** add `--viewer`, `BT2_VIEWER_FULLSCREEN=1`, `BT2_VIEWER_CLOSE=1`,
-  `BT2_GPU_GS=on`, `BT2_SUPER_SAMPLING=16`, `BT2_GAME_PATCHES=widescreen`, `BT2_SIXTY_FPS=1`, `BT2_DOF_STRENGTH=25`,
-  `BT2_EDGE_FILTER=1`, `BT2_LOW_INPUT_LAG=1`; `BT2_LATENCY_LOG=<file>` for our presents (`tools/perf/latency_report.py`), `BT2_FLIGHT_RECORD=<folder>` for the last 20 s.
-- **The display's side:** PresentMon (AMD's copy, `C:\Program Files\AMD\CNext\CNext\PresentMon-x64.exe`) works without
-  elevation when started after the game's process exists: `--process_name bt2-entry-probe.exe --output_file <csv>
-  --timed 25 --terminate_after_timed --delay 20 --stop_existing_session --session_name bt2pm`. Read PresentMode,
-  DisplayedTime (empty: dropped) and DisplayLatency. A PresentMon killed mid-run leaves its ETW session running and
-  blocks the next capture: `logman stop bt2pm -ets`.
+- **The display's side:** PresentMon (`C:\Program Files\AMD\CNext\CNext\PresentMon-x64.exe`) without elevation when
+  started after the game's process exists: `--process_name bt2-entry-probe.exe --output_file <csv> --timed 25
+  --terminate_after_timed --delay 20 --stop_existing_session --session_name bt2pm`; a killed capture needs
+  `logman stop bt2pm -ets`.
 - **Whether Windows composes everything:** a minimal D3D11 borderless fullscreen program with PresentMon tells the
   system's part from the port's (the one used on 2026-12-10 was a scratch file: flip-discard, sync interval 1 or 0).
 - **Saving:** `BT2_CARD_FOLDER=<card folder>`; the title's New Game with Yes to "create a save file" (pad script: the
@@ -205,15 +135,19 @@ Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with hou
 ## Rules learned the hard way
 
 - **Rebuild Release (all) before handing a build over;** a build fails to link while a game window is open.
-- **Measure at the user's settings and content;** headless for processor work, the window for what the player sees.
-- **Smoothness is judged on the display's side** (PresentMon's displayed times), not by our presents' times alone;
-  and runs of the same setup can differ by what else runs on the PC: repeat a run before believing a change.
-- **60 fps pictures are judged by looking;** the difference score only picks pictures.
+- **Measure at the user's settings and content;** headless for processor work, the window for what the player sees;
+  a replay's graphics timing is not yet the live one (above): check it against the live log before trusting it.
+- **Show a timing change helps before the gate;** an exact change without a gain is not kept.
+- **Smoothness is judged on the display's side** and runs of the same setup can differ: repeat a run before believing
+  a change.
 - **Every VU1 or VIF1 change keeps the gate's baseline** (`tools/gate/battle_run.py`).
 - **The graphics device's lock couples every thread:** change the frame only at the flip, a readback or a picture shown.
 - **Paths given to the probe are absolute** (the HD pack, snapshots, cards); the HD pack's path is its subfolder.
-- **The Release probe links incrementally:** after editing a `bt2-ee-runtime` source, delete `build/probe/Release/bt2-entry-probe.ilk` before building (a target-only build once kept the old code), and check a new string is in the executable.
-- **Granite and paraLLEl-GS changes are patches** listed in `config/parallel_gs.lock.json`: add a new patch at the end
-  (made from the checkout after the others), then `tools/graphics/gpu/fetch_parallel_gs.py` checks the stack.
+- **The Release probe links incrementally:** after editing a `bt2-ee-runtime` source, delete
+  `build/probe/Release/bt2-entry-probe.ilk` before building, and check a new string is in the executable.
+- **Granite and paraLLEl-GS changes are patches** listed in `config/parallel_gs.lock.json`, applied in the local
+  checkout `work/dependencies/parallel-gs-cc6184af7e0c`: to build without one, `git apply -R` it there.
+- **`git stash -u` takes untracked patch files with it;** read them back with `git show 'stash@{0}^3:<path>'`.
 - **Shell heredocs corrupt backslashes;** write such files with the file tools.
-- **PCSX2 sessions:** the software renderer on one thread (the null one stops at an assertion dialog in a versus battle; with threads it drew a draw's source half done); a stub's data on a page apart from its code (PCSX2 write-protects compiled code); ask only for checkpoints that will come, or end with `--until`.
+- **PCSX2 sessions:** the software renderer on one thread; a stub's data on a page apart from its code; ask only for
+  checkpoints that will come, or end with `--until`.
