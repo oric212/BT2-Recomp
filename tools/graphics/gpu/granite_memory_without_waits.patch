@@ -1,0 +1,244 @@
+diff --git a/Granite/vulkan/memory_allocator.hpp b/Granite/vulkan/memory_allocator.hpp
+--- a/Granite/vulkan/memory_allocator.hpp
++++ b/Granite/vulkan/memory_allocator.hpp
+@@ -272,7 +272,7 @@ public:
+ 	bool internal_allocate(uint32_t size, uint32_t memory_type, AllocationMode mode,
+ 	                       VkDeviceMemory *memory, uint8_t **host_memory,
+ 	                       VkObjectType object_type, uint64_t dedicated_object, ExternalHandle *external);
+-	void internal_free(uint32_t size, uint32_t memory_type, AllocationMode mode, VkDeviceMemory memory, bool is_mapped);
++	void internal_free(uint32_t size, uint32_t memory_type, AllocationMode mode, VkDeviceMemory memory, uint8_t *host);
+ 	void internal_free_no_recycle(uint32_t size, uint32_t memory_type, VkDeviceMemory memory);
+ 
+ 	// BT2 Recomp patch (granite_memory_reserve.patch): memory reserved for fights. Getting a block from the driver
+@@ -290,12 +290,17 @@ public:
+ 	};
+ 	void set_fight(bool fight);
+ 	bool reserve_request(ReserveRequest *request);
+-	VkResult make_reserved_block(const ReserveRequest &request, VkDeviceMemory *memory); // Without the lock.
+-	void add_reserved_block(const ReserveRequest &request, VkDeviceMemory memory);
++	VkResult make_reserved_block(const ReserveRequest &request, VkDeviceMemory *memory, uint8_t **host); // Without the lock.
++	void add_reserved_block(const ReserveRequest &request, VkDeviceMemory memory, uint8_t *host);
+ 	void reserve_failed(const ReserveRequest &request, VkResult result);
+ 	std::vector<VkDeviceMemory> take_free_blocks();
+ 	void free_blocks(const std::vector<VkDeviceMemory> &blocks); // Without the lock.
+ 	std::function<void ()> on_reserve_wanted;
++	// BT2 Recomp patch (granite_memory_without_waits.patch): no driver call that can take milliseconds runs under the
++	// memory lock on a renderer's thread. A host-visible block stays mapped from its making to its freeing (mapping a
++	// recycled 64 MB block again took 19 to 21 ms mid-fight, the other renderer waiting on the lock); blocks are freed
++	// after the lock is let go: frees under the lock only queue the memory (take_pending_frees, then free_blocks).
++	std::vector<VkDeviceMemory> take_pending_frees();
+ 	// The kinds by size, mode and memory properties (portable between cards): what fights used at most (learnt), and
+ 	// seed, before any fight, the most expected (the recorded fights'); the reserve stays under max_bytes in use on the heap.
+ 	struct KindReport
+@@ -354,6 +359,7 @@ private:
+ 		uint32_t size;
+ 		uint32_t type;
+ 		AllocationMode mode;
++		uint8_t *host = nullptr; // Its mapping, kept while the block is recycled.
+ 	};
+ 
+ 	struct Heap
+@@ -364,7 +370,8 @@ private:
+ 	};
+ 
+ 	std::vector<Heap> heaps;
+-	void collect(Heap &heap); // BT2 Recomp patch: garbage_collect with the kinds counted.
++	void collect(Heap &heap); // BT2 Recomp patch: garbage_collect with the kinds counted, the blocks queued to be freed.
++	std::vector<VkDeviceMemory> pending_frees; // BT2 Recomp patch: freed when the memory lock is let go.
+ 	bool memory_heap_is_budget_critical[VK_MAX_MEMORY_HEAPS] = {};
+ 	void get_memory_budget_nolock(HeapBudget *heaps);
+ };
+diff --git a/Granite/vulkan/memory_allocator.cpp b/Granite/vulkan/memory_allocator.cpp
+--- a/Granite/vulkan/memory_allocator.cpp
++++ b/Granite/vulkan/memory_allocator.cpp
+@@ -116,7 +116,7 @@ void DeviceAllocation::free_global(DeviceAllocator &allocator, uint32_t size_, u
+ {
+ 	if (base)
+ 	{
+-		allocator.internal_free(size_, memory_type_, mode, base, host_base != nullptr);
++		allocator.internal_free(size_, memory_type_, mode, base, host_base);
+ 		base = VK_NULL_HANDLE;
+ 		mask = 0;
+ 		offset = 0;
+@@ -448,18 +448,17 @@ DeviceAllocator::~DeviceAllocator()
+ {
+ 	for (auto &heap : heaps)
+ 		heap.garbage_collect(device);
++	free_blocks(take_pending_frees());
+ }
+ 
+-void DeviceAllocator::internal_free(uint32_t size, uint32_t memory_type, AllocationMode mode, VkDeviceMemory memory, bool is_mapped)
++void DeviceAllocator::internal_free(uint32_t size, uint32_t memory_type, AllocationMode mode, VkDeviceMemory memory, uint8_t *host)
+ {
+-	if (is_mapped)
+-		table->vkUnmapMemory(device->get_device(), memory);
+-
++	// BT2 Recomp patch: the block stays mapped while recycled (vkFreeMemory unmaps it).
+ 	auto &heap = heaps[mem_props.memoryTypes[memory_type].heapIndex];
+ 
+ 	VK_ASSERT(mode != AllocationMode::Count);
+ 
+-	heap.blocks.push_back({ memory, size, memory_type, mode });
++	heap.blocks.push_back({ memory, size, memory_type, mode, host });
+ 	if (memory_heap_is_budget_critical[mem_props.memoryTypes[memory_type].heapIndex])
+ 		collect(heap);
+ }
+@@ -467,10 +466,17 @@ void DeviceAllocator::internal_free(uint32_t size, uint32_t memory_type, Allocat
+ void DeviceAllocator::internal_free_no_recycle(uint32_t size, uint32_t memory_type, VkDeviceMemory memory)
+ {
+ 	auto &heap = heaps[mem_props.memoryTypes[memory_type].heapIndex];
+-	table->vkFreeMemory(device->get_device(), memory, nullptr);
++	pending_frees.push_back(memory); // BT2 Recomp patch: freed after the memory lock.
+ 	heap.size -= size;
+ }
+ 
++std::vector<VkDeviceMemory> DeviceAllocator::take_pending_frees()
++{
++	std::vector<VkDeviceMemory> out;
++	out.swap(pending_frees);
++	return out;
++}
++
+ void DeviceAllocator::garbage_collect()
+ {
+ 	for (auto &heap : heaps)
+@@ -483,7 +489,13 @@ void DeviceAllocator::collect(Heap &heap)
+ 		for (auto &k : kinds)
+ 			if (k.size == block.size && k.type == block.type && k.mode == block.mode && k.live)
+ 				k.live--;
+-	heap.garbage_collect(device);
++	// BT2 Recomp patch: freed after the memory lock.
++	for (auto &block : heap.blocks)
++	{
++		pending_frees.push_back(block.memory);
++		heap.size -= block.size;
++	}
++	heap.blocks.clear();
+ }
+ 
+ DeviceAllocator::Kind &DeviceAllocator::kind(uint32_t size, uint32_t type, AllocationMode mode)
+@@ -627,12 +639,25 @@ VkMemoryAllocateInfo DeviceAllocator::allocate_info(uint32_t size, uint32_t memo
+ 	return info;
+ }
+ 
+-VkResult DeviceAllocator::make_reserved_block(const ReserveRequest &request, VkDeviceMemory *memory)
++VkResult DeviceAllocator::make_reserved_block(const ReserveRequest &request, VkDeviceMemory *memory, uint8_t **host)
+ {
+ 	VkMemoryPriorityAllocateInfoEXT priority;
+ 	VkMemoryAllocateFlagsInfo flags;
+ 	auto info = allocate_info(request.size, request.type, request.mode, &priority, &flags);
+-	return table->vkAllocateMemory(device->get_device(), &info, nullptr, memory);
++	*host = nullptr;
++	VkResult result = table->vkAllocateMemory(device->get_device(), &info, nullptr, memory);
++	// Mapped here, as a renderer would map it at its first use (granite_memory_without_waits.patch).
++	if (result == VK_SUCCESS && mode_request_host_mapping(request.mode) &&
++	    (mem_props.memoryTypes[request.type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0)
++	{
++		result = table->vkMapMemory(device->get_device(), *memory, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void **>(host));
++		if (result != VK_SUCCESS)
++		{
++			table->vkFreeMemory(device->get_device(), *memory, nullptr);
++			*host = nullptr;
++		}
++	}
++	return result;
+ }
+ 
+ void DeviceAllocator::reserve_failed(const ReserveRequest &request, VkResult result)
+@@ -642,11 +667,11 @@ void DeviceAllocator::reserve_failed(const ReserveRequest &request, VkResult res
+ 	reserve_stats.last_failure = int32_t(result);
+ }
+ 
+-void DeviceAllocator::add_reserved_block(const ReserveRequest &request, VkDeviceMemory memory)
++void DeviceAllocator::add_reserved_block(const ReserveRequest &request, VkDeviceMemory memory, uint8_t *host)
+ {
+ 	auto &heap = heaps[mem_props.memoryTypes[request.type].heapIndex];
+ 	heap.size += request.size;
+-	heap.blocks.push_back({ memory, request.size, request.type, request.mode });
++	heap.blocks.push_back({ memory, request.size, request.type, request.mode, host });
+ 	kind(request.size, request.type, request.mode).live++;
+ 	reserve_stats.reserved++;
+ }
+@@ -795,12 +820,17 @@ bool DeviceAllocator::internal_allocate(
+ 	if (itr != end(heap.blocks))
+ 	{
+ 		*memory = itr->memory;
+-		if (host_visible)
++		// BT2 Recomp patch: a recycled or reserved block keeps its mapping (a block's kind fixes whether it is mapped).
++		if (host_visible && itr->host)
++			*host_memory = itr->host;
++		else if (host_visible)
+ 		{
+ 			if (table->vkMapMemory(device->get_device(), itr->memory, 0, VK_WHOLE_SIZE,
+ 			                       0, reinterpret_cast<void **>(host_memory)) != VK_SUCCESS)
+ 				return false;
+ 		}
++		else if (itr->host)
++			table->vkUnmapMemory(device->get_device(), itr->memory);
+ 		auto &k = kind(size, memory_type, mode);
+ 		heap.blocks.erase(itr);
+ 		note_in_use(k);
+@@ -838,6 +868,7 @@ bool DeviceAllocator::internal_allocate(
+ 			LOGW("Will exceed memory budget, cleaning up ...\n");
+ 			log_heap_index();
+ 			collect(heap);
++			free_blocks(take_pending_frees()); // Over the budget: freed at once, before it is measured again.
+ 		}
+ 
+ 		get_memory_budget_nolock(budgets);
+diff --git a/Granite/vulkan/device.cpp b/Granite/vulkan/device.cpp
+--- a/Granite/vulkan/device.cpp
++++ b/Granite/vulkan/device.cpp
+@@ -49,7 +49,28 @@ static unsigned get_thread_index()
+ 	return Util::get_current_thread_index();
+ }
+ #define LOCK() std::lock_guard<std::mutex> _holder_##__COUNTER__{lock.lock}
+-#define LOCK_MEMORY() std::lock_guard<std::mutex> _holder_##__COUNTER__{lock.memory_lock}
++// BT2 Recomp patch (granite_memory_without_waits.patch): the memory lock; memory freed under it is freed by the
++// driver after it is let go, so no thread waits on the lock for vkFreeMemory.
++namespace Vulkan
++{
++struct MemoryLockHolder
++{
++	std::mutex &m;
++	DeviceAllocator &allocator;
++	MemoryLockHolder(std::mutex &m_, DeviceAllocator &allocator_) : m(m_), allocator(allocator_)
++	{
++		m.lock();
++	}
++	~MemoryLockHolder()
++	{
++		auto frees = allocator.take_pending_frees();
++		m.unlock();
++		if (!frees.empty())
++			allocator.free_blocks(frees);
++	}
++};
++}
++#define LOCK_MEMORY() MemoryLockHolder _holder_##__COUNTER__{lock.memory_lock, managers.memory}
+ #define LOCK_CACHE() ::Util::RWSpinLockReadHolder _holder_##__COUNTER__{lock.read_only_cache}
+ #define DRAIN_FRAME_LOCK() \
+ 	std::unique_lock<std::mutex> _holder{lock.lock}; \
+@@ -2655,10 +2676,11 @@ bool Device::reserve_memory_block()
+ 			return false;
+ 	}
+ 	VkDeviceMemory memory;
+-	VkResult result = managers.memory.make_reserved_block(request, &memory);
++	uint8_t *host = nullptr;
++	VkResult result = managers.memory.make_reserved_block(request, &memory, &host);
+ 	LOCK_MEMORY();
+ 	if (result == VK_SUCCESS)
+-		managers.memory.add_reserved_block(request, memory);
++		managers.memory.add_reserved_block(request, memory, host);
+ 	else
+ 		managers.memory.reserve_failed(request, result);
+ 	return true;
+@@ -3115,7 +3137,7 @@ void Device::PerFrame::begin()
+ 
+ 	if (!allocations.empty())
+ 	{
+-		std::lock_guard<std::mutex> holder{device.lock.memory_lock};
++		MemoryLockHolder holder{device.lock.memory_lock, managers.memory};
+ 		for (auto &alloc : allocations)
+ 			alloc.free_immediate(managers.memory);
+ 	}

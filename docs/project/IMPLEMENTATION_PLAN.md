@@ -63,9 +63,10 @@ then the glitches players reported. In order:
 2. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,647): its in-between pictures were not ready
    (`latency.log.replaced`). Find which part of the in-between picture is late at a fight's start (pairing, VU1, the
    second renderer, first-use costs) and fix that part for every fight.
-3. **In-between pictures 2 to 5 ms late mid-fight** (about 13 a minute in the benchmark), with the remaining causes
-   from 2026-12-14: the in-between renderer's submit waiting 14 to 25 ms, the one slow pairing case, late game fields.
-   Measured as a whole on the benchmark's replay, by cause.
+3. **In-between pictures 2 to 5 ms late mid-fight** (about 14 a minute in the benchmark). GPU memory calls no longer
+   wait under Granite's memory lock (2026-12-15, [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory
+   calls without waits": each fight's longest gap). Left: heavy frames' in-between work (the GS thread's time follows
+   the frame's draw data), GPU work or copies finishing late. Measured as a whole on the benchmark's replay, by cause.
 4. **No stutter in super attacks at 60 fps** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), D8): camera
    cuts found from the camera first (2026-12-14); waiting for the user's next super-attack fight. Left: never waiting
    at all (step 2), only if a heavy stretch still shows its first late flip.

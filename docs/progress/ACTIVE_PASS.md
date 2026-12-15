@@ -7,7 +7,7 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-15 17:22 with the GPU memory reserve (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-15 18:05 with the memory calls without waits (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -31,20 +31,27 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
   memory lock) made in-between pictures late. `gs/gpu/gpu_memory_reserve.*` makes the blocks at the load before a
   fight and gives them back 5 s after it; Granite patch `tools/graphics/gpu/granite_memory_reserve.patch` in the lock.
   The start table is the most the user's 7 fights used; the user's aim is about 6 GB of video memory in use.
+- **GPU memory calls without waits** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory calls
+  without waits"): each fight's longest gap (29 to 37 ms) was a recycled 64 MB host-visible block mapped again under
+  Granite's memory lock (19 to 21 ms, the other renderer waiting). Granite patch
+  `tools/graphics/gpu/granite_memory_without_waits.patch`: blocks stay mapped for life (the reserve's mapped as made),
+  memory freed under the lock is freed after it. No lock hold over 2 ms in any fight. The committed
+  `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
+  and the whole stack now round-trips with `fetch_parallel_gs.py`.
 
 **Next** (the implementation plan's items 1 to 3):
 1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.
-2. Fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647, in-between pictures not ready; varies
-   between runs: 11 long gaps live and deferred, 3 synchronous).
-3. Mid-fight in-between pictures 2 to 5 ms late (about 14 a minute in the replay): the in-between renderer's GS
-   thread slow at heavy frames (fight 1's flips 2,220, 2,353, 2,832: 20 to 33 ms; about 100 late pictures a replay),
-   then GPU work or copies finishing late (about 45).
+2. Fight 4's first 0.3 s at 30 pictures a second (flips 10,639 to 10,647, in-between pictures not ready; 11 long
+   gaps in both replays of this pass): now the largest group of long gaps left.
+3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
+   frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
+   they cover two frames), then GPU work or copies finishing late.
 
 **Replaying the benchmark windowed and silent** (about 12 minutes for all fights; times like live play):
 `replay.py`'s variables plus `BT2_VIEWER=1 BT2_VIEWER_CLOSE=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0
 BT2_VARIABLE_REFRESH=1 BT2_LATENCY_LOG=<file>` and without `BT2_VIEWER_STATS` (add `BT2_VIEWER_FULLSCREEN=1` for
 fullscreen); `BT2_FRAME_LIMIT=2700` stops after fight 1's start. Then `latency_report.py <file> --fights`. Scratch
-helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\186568751148\scratchpad`:
+helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\544818068675\scratchpad`:
 `replay_env.py <bench> <flips> KEY=VALUE...` (`KEY=-` removes one), `stretch.py <log> <first> <last>`,
 `at_flips.py <logs>` (the worst gap at each of the 19 readback flips), `run_bench.sh <name> [KEY=VALUE...]` (a
 replay with all logs; `FLIPS=<n>` stops early), `classify2.py <log>` (each late picture's cause from the picture
@@ -130,6 +137,12 @@ Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with hou
 - **Paths given to the probe are absolute** (the HD pack, snapshots, cards); the HD pack's path is its subfolder.
 - **The Release probe links incrementally:** after editing a `bt2-ee-runtime` source, delete
   `build/probe/Release/bt2-entry-probe.ilk` before building, and check a new string is in the executable.
+- **A new patch is made against the real stack:** rebuild the files before it from the pinned revision with every
+  listed patch applied (`git apply --include=...`, LF line endings), diff against the checkout, then check that
+  `fetch_parallel_gs.py` takes the whole stack off and puts it back. A patch made against a hand-rebuilt file can apply
+  only to the old checkout.
+- **Timing Granite's memory lock** (each hold and wait over 2 ms, with the allocator's driver calls) found the
+  memory stalls in one run; a diagnostic only, kept out of the patches.
 - **Granite and paraLLEl-GS changes are patches** listed in `config/parallel_gs.lock.json`, applied in the local
   checkout `work/dependencies/parallel-gs-cc6184af7e0c`: to build without one, `git apply -R` it there.
 - **`git stash -u` takes untracked patch files with it;** read them back with `git show 'stash@{0}^3:<path>'`.

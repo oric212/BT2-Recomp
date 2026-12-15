@@ -369,6 +369,29 @@ about 6), 47 pictures whose GPU work or copy finished late, 19 the usual moment'
 - **Left:** the slow in-between work at heavy frames (the second renderer's GS thread; 103 of the replay's late
   pictures), GPU work or copies finishing late (about 45), fight 4's first 0.3 s.
 
+## GPU memory calls without waits (2026-12-15)
+
+- **Found:** the longest gap of nearly every fight in the benchmark (29 to 37 ms; fight 1's flips 2,830 and 3,744,
+  fight 2's 6,288, fight 3's 8,545, fight 6's 17,142, fight 7's 22,531, the same flips in every replay) was a GS thread
+  holding Granite's memory lock for 19 to 21 ms while the other renderer waited on it. Timing every hold of the lock
+  showed what: not a new block (the reserve covers those) but a recycled 64 MB host-visible block mapped again. Granite
+  unmapped such a block when it was freed and mapped it at its next use (`vkMapMemory`, 19 to 21 ms here), and the
+  reserve's blocks were never mapped ahead. Freeing (`vkFreeMemory`, up to 150 ms for many blocks) also ran under the
+  lock.
+- **Kept** (Granite patch `granite_memory_without_waits.patch`, the user: a wider fix rather than the one map): no
+  driver memory call that can take milliseconds runs under the memory lock on a renderer's thread. A host-visible block
+  is mapped once, from its making to its freeing: kept mapped while recycled, and the reserve's blocks mapped on the
+  reserve's thread as they are made. Memory freed under the lock is only queued; the lock's holder frees it after
+  letting the lock go. Only a new block a fight did not have ahead still gets memory under the lock.
+- **Measured** (full windowed silent replays of the 7 fights, diagnostic lock timing on): no hold of the memory lock
+  over 2 ms during any fight (before: 2 in fight 1's first 60 s alone, 18 to 21 ms); the three left are in menus.
+  All fights, two runs: 99.25% and 99.30% within 1 ms of a field (baseline run 99.04%), 13.9 and 12.5 a minute
+  more than 2 ms off (20.2), late in-between pictures with slow work 68 and 69 (106). Long gaps (over 1.5 fields) left: fight 4's first 0.3 s (11 and 14) and 5 at
+  fights' first seconds or now and then.
+- **Left:** fight 4's first 0.3 s; the in-between renderer's GS thread at heavy frames (its time follows the frame's
+  draw data, about 4.3 ms a MB of non-texture GS data, texture uploads about 1.1 ms a frame: no single hot spot in its
+  profile); GPU work or copies finishing late.
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

@@ -354,10 +354,9 @@ index 8af7d2b1..ac5c8d79 100644
 diff --git a/Granite/vulkan/device.hpp b/Granite/vulkan/device.hpp
 --- a/Granite/vulkan/device.hpp
 +++ b/Granite/vulkan/device.hpp
-@@ -273,6 +273,16 @@ public:
+@@ -273,5 +273,15 @@ public:
  
  	void wait_idle();
- 
 +	// BT2 Recomp patch (granite_memory_reserve.patch): memory reserved for fights (DeviceAllocator). The driver's
 +	// allocations and frees run outside the memory lock.
 +	void set_memory_fight(bool fight);
