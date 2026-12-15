@@ -420,7 +420,69 @@ about 6), 47 pictures whose GPU work or copy finished late, 19 the usual moment'
   ramp after 0.45 s and reached 1.5 times the full-clock time at the fight's first frame after 1.1 s; full clock 0.5 s
   into the fight (as without it: no gain). The driver raises the clock only near full load, and slowly; once up, fight
   loads (10 to 13 ms a frame) keep it up, menus (about 1 ms) let it fall.
-- **Next, the user's decision:** keeping the clock up by busy work would mean saturating the card for 1 to 2 s before
+- **What the start frames cost** (2026-12-15, the same replay to flip 10,700 with `BT2_GPU_PASS_TIMES` and
+  `BT2_GPU_BUSY`): fight 4's flips 10,634 to 10,653 (meter 0.93 ms, half clock) 21.0 ms of shading and native passes
+  a frame in 109 to 137 render passes; flips 10,680 to 10,699 (meter 0.46, full) 12.2 ms in 122 to 138. Most kinds
+  are about 2 times slower, as the clock; a few are heavier content in the first second: a 4,096+ primitive pass into
+  the frame 3.5 to 4.0 ms (0.24 later, 7.8 times) and large blended passes of 8 to 64 primitives 1.5 to 2.2 ms each.
+  The whole run's average: 10.2 ms of GPU a frame (shading 5.7, native passes 2.0, palettes 0.9, texture uploads 0.7,
+  VRAM copies 0.5, binning 0.2). With two renderers at 60 fps each picture has about 16 ms of GPU: at half clock the
+  start frames would need to be 25 to 35% cheaper across the board, not one pass.
+- **The BT3 port's lessons** (`work/references/bt3r`, read 2026-12-15): its GPU frame fell from about 17 to 6 ms when
+  its shaders were compiled with optimisation (`glslc -O`); its other GPU savings were native post-chain passes (here
+  since 2026-10/11, and full-screen layers once per pixel tried and left out, [hybrid plan](HYBRID_RENDERING_PLAN.md)
+  4b) and a live change of the super-sampling rate from its menu; nothing on clocks. Here every paraLLEl-GS shader is
+  built with `-O` except `vram_copy` (`parallel_gs_ct24_upload.patch`: its SPIR-V is identical to a build without
+  `-O`), which the VRAM copies use.
+- **`vram_copy` with `-O`: no gain, not kept** (2026-12-15, the same replay twice): VRAM copies 0.490 ms a frame
+  against 0.467 without, fight 4's start the same (24 against 25 gaps over 1.5 fields, longest 46.6 against 47.9 ms).
+  The driver optimises the shader itself; the BT3 port's gain does not carry over to this card.
+- **Dropping in-between pictures early, measured and not taken** (2026-12-15; the Tenkaichi3Decomp port's way: it
+  measures each picture's cost and draws only as many in-between pictures a tick as fit in 70% of it): the same
+  replay with the in-between pictures rested from fight 4's first frame (`BT2_SIXTY_FPS_SLOW=10630:10633:40`). The
+  clock rose as without (the meter from flip about 10,650, full at 10,668), so the lower load does not delay it; but
+  the start was no better: 22 gaps over 1.5 fields against 25, the longest 48.8 ms against 47.9. At half clock the
+  frames' own pictures (21 to 29 ms of shading and native passes, with palettes, uploads and copies on top) miss
+  even 30 a second twice. Dropping in-between pictures cannot help there; only the clock or cheaper frames can.
+- **Other ports' in-between pictures** (read 2026-12-15): RT64 (Zelda64Recomp and the other N64 recomps) records each
+  frame's draws, matches them between frames, interpolates their transforms by components and replays the list;
+  Ship of Harkinian (the Ocarina decomp port) records its matrix operations as a tree and matches them between frames.
+  Both are this plan's way 4: an in-between picture costs a whole replay, which their native renderers make cheap.
+  The other family is screen-space frame generation from two finished pictures (AMD FSR 3.1's frame generation,
+  MIT, Vulkan; inputs: depth, motion vectors, optionally a picture without the HUD; optical flow from AMD's Fluid
+  Motion Frames): a few ms at 4K on mid cards instead of a second 16x render. A possible fallback for stretches where
+  the card cannot afford the replay (half clock), not a replacement: its pictures are guessed, the replay's exact.
+  It would not remove the two frames at fight 4's start whose own pictures take over 33 ms.
+- **RT64 on a slow card** (its source, read 2026-12-15): its in-between frames are whole replays as here; before each
+  one it checks the time left in the game frame against the average of the frames already drawn and leaves the rest
+  out, and a present with a newer one queued behind it is skipped (as this port's rests and presenter). For drivers
+  that lower the clock too eagerly it has an idle thread: one 1 x 1 x 1 compute dispatch a millisecond, never
+  waiting for the renderer. **Tried here and not kept** (2026-12-15, a prototype thread on the main renderer's device,
+  the dispatch sent at once with a fence, the same replay to flip 10,720): the meter stayed at half clock through the
+  menus, loads and intros (0.87 to 1.0 ms, as without) and fight 4's clock rose as without (from flip about 10,650);
+  its start the same (24 gaps over 1.5 fields against 25, the longest 47.7 ms against 47.9); at full clock the meter
+  read about 0.57 ms against 0.46. Fights 1 to 3 had 7.5 pictures a minute over 2 ms off against 20; the user, watching,
+  found it smoother. Four more runs of the same build through fights 1 to 3, alternating without and with it: 9.5,
+  12.3, 11.8 and 11.0 pictures a minute over 2 ms off, 2, 2, 2 and 4 gaps over 1.5 fields, full clock 59, 56, 59 and
+  58% of the fight flips: no difference; the first baseline's 20 was the outlier. This card's driver keeps the low clock until
+  the load is near full (40% raised nothing, about 85% did).
+- **The BT3 projects on clocks:** neither BT3-Recomp nor Tenkaichi3Decomp's port touches the graphics card's clocks
+  or asks the system for GPU resources; their GPU savings are native renderers whose cost follows the resolution
+  multiplier (the port: copies cut to the region a draw reads, 96 to 117 pictures a second at 2x), and BT3-Recomp
+  runs the fight logic at half steps (ruled out here on 2026-10-20: the fight must stay as at 30).
+- **The user (2026-12-15):** 60 fps must work without changing driver settings; the game itself asks the system and
+  the drivers for what it needs. What exists for that:
+  - Windows: nothing for a GPU's clock. D3D12's `SetStablePowerState` needs developer mode and fixes the base clock;
+    power plans and power throttling are the processor's.
+  - AMD: ADLX (`amdadlx64.dll`, installed with the driver; its SDK is MIT on GPUOpen) has manual graphics tuning
+    with a minimum clock, a setting of the whole card: set while a fight runs and restored after, and restored at the
+    next start if the game ended without it. Its GPU metrics also read the clock, a better meter than `BT2_GPU_BUSY`.
+  - NVIDIA: NVAPI's driver profile for the game's executable ("prefer maximum performance"), a setting of the game
+    alone; no NVIDIA card here to test it.
+  - The game's own load: saturating the card for 1.1 s before fight 4 did not reach full clock by its first frame.
+- **Chosen (the user, 2026-12-15):** cheaper frames by native fights, written in full with the ways compared in the
+  [native fight rendering plan](NATIVE_FIGHT_RENDERING_PLAN.md), "Revision of 2026-12-15".
+- **Earlier, the user's decision then:** keeping the clock up by busy work would mean saturating the card for 1 to 2 s before
   each fight (power, and late intro pictures on the same queue) and keeping it busy enough through intros; the other
   ways are the card's minimum clock set in its driver (the player's own setting), or making the fight-start frames
   cheap enough at half clock (fight 4's start: 20 ms of main renderer work).

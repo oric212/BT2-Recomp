@@ -2,6 +2,133 @@
 
 Decided by the user on 2026-11-01, as a revision of the [60 fps plan](HIGH_FRAME_RATE_PLAN.md)'s way of drawing: with 60 fps on, a fight's 3D scene is drawn natively by the GPU's own rasterizer and from the game's own scene data, in place of paraLLEl-GS emulating it twice a frame. This is step 5 of the [hybrid rendering plan](HYBRID_RENDERING_PLAN.md) ("whole native fights"), begun in its third form: native 3D under paraLLEl-GS's post-processing and HUD.
 
+## Revision of 2026-12-15: native fights for cheap frames on any graphics card
+
+The user's request (2026-12-15): 60 fps must hold without driver settings, on any vendor's card, and the earlier
+native-fights work is to be taken up again, written in full and its ways compared. The sections after this one are
+the November plan, kept as history: their numbers predate about 190 commits (per-sample effects, the masked-samples
+patch, the native HUD placement, early in-between pictures, deferred readbacks, the GPU memory reserve).
+
+### Why
+
+- **The cause:** the graphics card runs at half clock when a fight starts (menus, loads and intros let it fall; it
+  rises only near full load, 0.5 to 11 s into a fight). Nothing the game can ask Windows or Vulkan raises it; the
+  vendors' interfaces (AMD's ADLX, NVIDIA's NVAPI, Intel's control library) are per vendor, and RT64's idle work and
+  dropping in-between pictures did not change it ([60 fps plan](HIGH_FRAME_RATE_PLAN.md), "Fight starts: the
+  graphics card slow for a while"). So the frames themselves must be cheap enough at half clock.
+- **The budget:** at 60 fps each picture has about 16 ms of GPU (the main and the in-between renderer take turns on
+  one card). Fight 4's start, the benchmark's worst, takes about 21 ms of shading and native passes a frame at half
+  clock (about 24 with palettes, uploads and copies); 12 at full clock. Target: **at most 14 ms a frame at half clock
+  in the main renderer** (7 at full), the same saving in the in-between renderer, so both fit with room for the GS
+  threads' work.
+- **Where the time is** (fight 4's flips 10,634 to 10,653 at half clock and 10,680 to 10,699 at full, the
+  benchmark's replay of 2026-12-15, main renderer):
+
+  | Render passes | Half clock (start) | Full clock (later) |
+  | --- | --- | --- |
+  | 3D scene (512+ primitives: stage, fighters) | 5.1 ms | 2.2 ms |
+  | 64 to 511 primitives (fighters' pieces, shadow, effects) | 2.3 ms | 0.9 ms |
+  | Full-screen effects and HUD (under 64 primitives) | 10.6 ms | 6.7 ms |
+  | Native passes today (outline, band, glow, depth-of-field weight) | 2.9 ms | 2.5 ms |
+  | **Total** (shading and native, 110 to 140 render passes) | **21.0 ms** | **12.2 ms** |
+
+  Half of every frame is the small full-screen passes: the depth of field's and the bloom's chains, the shadow's
+  projection, the sky's layers, the HUD, each shaded for all 16 samples of every pixel. The 3D scene is a quarter.
+
+### What the port draws today (the code of 2026-12-15)
+
+- **paraLLEl-GS draws every frame**, twice with 60 fps: the main renderer, and the in-between renderer replaying the
+  frame's GS data from the blended VIF1 lists (VU1 run again; `gs/gpu/in_between_frames.*`, 10.8 ms of processor
+  time a picture), on the async compute queue while no native pass needs the graphics queue
+  (`gpu_gs_backend.cpp`: `options.compute_queue` is off when `fighters` is on).
+- **Native passes inside it** (`runtime/gs/gpu/native/`, [hybrid rendering plan](HYBRID_RENDERING_PLAN.md)), each
+  recognised by GS state, writing paraLLEl-GS's sample planes, run in both renderers: `ink-edges` and `ink-band` (the
+  outline), `glow` (blended 3D layers without depth writes, a compute rasterizer per sample), `underwater`,
+  `dof-weight` (with Light depth of field); `fighters` (the GPU's rasterizer, built 2026-11-02) off since 2026-11-03
+  because it needs the graphics queue; `alpha-fill` a test pass.
+- **The game reads the GS back** at fight starts (copies of the shown picture, answered exactly since the deferred
+  readbacks, [readback plan](GS_READBACK_PLAN.md)): whatever is drawn natively must leave GS memory as the game would
+  read it.
+- **Tried and left out:** the full-screen layers shaded once per pixel one by one (hybrid plan 4b: their per-sample
+  alpha is data for the next layer, averaging it broke the depth of field and the outline); redrawing only what moves
+  (the camera moves every frame).
+
+### The ways compared
+
+Savings are estimates from the table above and from what the native passes built so far cost against the passes
+they replaced (the fighters pass: about half; `glow` at the beam: 16.4 to 10.0 ms; `ink-band`: 0.2 ms more but
+sharper); they are not measured.
+
+| Way | Fight 4's start at half clock (main renderer) | Any vendor | Picture | Queues and latency | Size and risk |
+| --- | --- | --- | --- | --- | --- |
+| **A. Native 3D only** (this plan of November: fighters, then stage, drawn into paraLLEl-GS's samples) | about 21 to 17 or 18 ms | yes | as today within a few levels (checked at 16x in November) | the GPU's rasterizer needs the graphics queue: the in-between renderer leaves async compute (16.7 ms flip to panel against 6.9 in November) unless the 3D is rasterized in compute like `glow` | medium: skinned meshes and the stage's clipped strips, copy-in and copy-out of 16 sample planes per pass |
+| **B. Native effect chains** (each chain recognised whole: depth of field, bloom, shadow projection, sky layers) | about 21 to 14 ms | yes | the chain's result per sample; blurs at the game's own resolution as the game makes them; alpha data written per sample where the next pass reads it | compute passes: either queue, no latency change | medium: one chain at a time; 1x GS memory comparable exactly as for the outline |
+| **C. A and B** | about 21 to 10 or 11 ms (full clock about 6) | yes | as A and B | as A (compute rasterization keeps async compute) | large, in steps that each stand alone |
+| **D. A whole native fight renderer** (the BT3 projects' way: the game's meshes and effects drawn at a chosen resolution, paraLLEl-GS beside it) | lowest (both BT3 renderers are bound by resolution, not by the PS2's passes) | yes | a new picture, checked only by looking | free to design | largest; paraLLEl-GS must keep running for the game's readbacks, and AGENTS.md's rule (paraLLEl-GS the only renderer) changes: the user's decision |
+| **E. Cheaper paraLLEl-GS** (fewer render passes, cheaper palette updates: 0.9 ms a frame) | a few ms at most, not known | yes | exact | none | patches to maintain in a renderer we do not own; no known large lever |
+| **F. The vendors' clock interfaces** | the clock, not the cost: full speed from the first frame | no: one piece per vendor, NVIDIA's and Intel's not testable here | exact | none | small per vendor; the user's objection: not every card |
+| **G. Fewer samples while the card is behind** (BT3-Recomp's live change of super-sampling) | down to the 4x cost | yes | visibly softer for seconds at each fight's start | a renderer re-made mid-fight | small; a visible change, against the user's look |
+
+**Recommended: C, in the order B then A.** B takes the largest share (half of each frame) with compute passes that
+need no queue change, and alone nearly reaches the target; A then gives the margin, and the in-between renderer's
+processor work falls with it (its fighters' vertices no longer through the second GS thread, the November plan's
+step 2 bound: 14.6 to 8.0 ms a picture). D stays the later option the hybrid plan names (its step 5), only if B and A
+leave too little. Every step is useful on its own: cheaper frames help every fight, every weaker card, and the
+in-between pictures mid-fight (the implementation plan's item 3).
+
+### How the effect chains work (B)
+
+- **A chain, not a layer.** Hybrid plan 4b failed because each full-screen layer was shaded once per pixel while
+  the next layer read its alpha per sample. A chain pass takes the whole sequence the game draws for one effect (its
+  intermediate buffers, palettes and blends), recognised by GS state from its first draw to its last, and leaves
+  every buffer the game reads afterwards as the emulated chain would; intermediate buffers that nothing reads
+  afterwards need not be written at all.
+- **The game's own parameters:** blur weights, palettes (the depth of field's alpha per depth, the Light depth of
+  field's scale), offsets and blend factors from the GS state and the uploaded palettes, never constants; the passes
+  `ink-edges`, `ink-band` and `dof-weight` already work this way.
+- **Resolution:** the game's half- and quarter-size buffers are computed at their own size from the frame's resolved
+  samples, as paraLLEl-GS reads them today; the blends back into the frame per sample, so edges keep their samples.
+- **Fallback:** a chain that differs anywhere (another buffer, a draw too many) is left to paraLLEl-GS whole.
+
+### How the 3D works (A)
+
+As the November plan ("How it works" below): the samples on paraLLEl-GS's regular grid, the GS's depth test and
+blends, textures and palettes from paraLLEl-GS's own images (HD replacements and lit variants included). New: drawn
+by a compute rasterizer as `glow` (8 x 8 tiles, coverage per sample with the GS's rules), so both renderers stay on
+their queues; the GPU's rasterizer only if the compute form is too slow for the fighters' 1,200+ strips, and then with
+the in-between renderer kept off the main renderer's way (decided with the user then).
+
+### Order of work
+
+Each step: built behind its own `BT2_NATIVE_PASSES` name; the checks below; the gate; on by default once the user
+has seen it. No step waits for a later one.
+
+1. **Decode the chains** of a fight frame and a fight's first frames from one GIF dump at the user's settings
+   (`BT2_GIF_DUMP`, `gif_dump_draws.py`): each full-screen render pass named to its chain, its buffers, palettes and
+   blends. The November list (flip 1,000 of the CPU fight) is the starting point.
+2. **The depth of field** (two chains a frame; `dof-weight` is its first step): the depth's top byte into the frame's
+   alpha, the 2:1 and 4:1 downscales, the ping-pong blur, the blends back.
+3. **The bloom** (its downscales and blend back).
+4. **The shadow:** the shadow map's projection onto the stage (the map itself is part of step 7).
+5. **The sky's layers** and the remaining full-screen passes the decoding finds, by cost.
+6. **The 3D in compute: the fighters** (base and cel shading in one draw, as the fighters pass does now), replacing
+   the rasterizer pass `fighters`.
+7. **The stage and the shadow map.**
+8. **The benchmark:** fight 4's start and all 7 fights replayed; the target reached or the next step chosen with the
+   user (D, or E's patches).
+
+### Checks
+
+As below ("Checks"): the fight's state hash unchanged; at 1x GS memory against the emulated chain after every flip
+(exact for B, counted differences for A); at 16x pictures beside paraLLEl-GS's, scored and looked at; 60 fps check
+mode exact; the gate's battle run; the user's look. Each step records the main renderer's GPU time over the
+benchmark's fight 4 start (`BT2_GPU_PASS_TIMES`), the one timing kept per step.
+
+### The user's decisions needed
+
+- Whether the in-between renderer may ever leave the async compute queue (only if step 6's compute form is too slow).
+- D, a whole native renderer, stays out unless steps 1 to 7 fall short.
+
 ## The user's decisions (2026-11-01)
 
 - **Level: the native 3D scene.** Meshes, bone matrices and cameras are taken from the VIF1 lists before VU1, skinned and rasterized on the GPU. The game's post chain (depth of field, ink outline, glow) and the HUD stay with paraLLEl-GS and run over the native 3D as before.

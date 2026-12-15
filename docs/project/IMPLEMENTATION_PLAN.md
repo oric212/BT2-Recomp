@@ -64,8 +64,12 @@ then the glitches players reported. In order:
    every fight's start passes run 1.8 times slower for 0.7 to 13 s (not HD textures, not the memory reserve); likely the
    card's clocks ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a
    while"). **Confirmed 2026-12-15** (`BT2_GPU_BUSY`): the shader clock is at half in menus, loads and intros, and
-   reaches full 0.5 to 11 s into each fight; only a near-saturating load raises it, over about a second. Next: the
-   user chooses the way (busy work before fights, the driver's minimum clock, or cheaper fight-start frames).
+   reaches full 0.5 to 11 s into each fight; only a near-saturating load raises it, over about a second. **Chosen
+   2026-12-15 (the user): cheaper frames by native fights, on any vendor's card** ([native fight rendering
+   plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md), "Revision of 2026-12-15": the game's effect chains
+   native first, then the 3D in compute; target 14 ms a frame at half clock). Tried and not kept the same day: the
+   copy shader optimised, in-between pictures dropped early, RT64's idle GPU work; driver clock interfaces are per
+   vendor.
 3. **In-between pictures 2 to 5 ms late mid-fight** (about 14 a minute in the benchmark). GPU memory calls no longer
    wait under Granite's memory lock (2026-12-15, [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory
    calls without waits": each fight's longest gap). Left: heavy frames' in-between work (the GS thread's time follows
@@ -74,7 +78,7 @@ then the glitches players reported. In order:
    cuts found from the camera first (2026-12-14); waiting for the user's next super-attack fight. Left: never waiting
    at all (step 2), only if a heavy stretch still shows its first late flip.
 5. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):
-   10.8 ms each. Left: the 1.95 MB of texture uploads repeated each frame; the BT3 port's way (replaying the main
+   10.8 ms each; item 2's native 3D (its step 6) takes the fighters' vertices off the second GS thread. Left: the 1.95 MB of texture uploads repeated each frame; the BT3 port's way (replaying the main
    renderer's processed draws with blended vertices) is not planned.
 6. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): run-ahead
    ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Step 1 measured. Next:

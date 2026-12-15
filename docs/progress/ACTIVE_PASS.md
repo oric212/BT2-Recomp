@@ -45,8 +45,11 @@ Updated 2026-12-15 (evening). The state for the next pass; finished work with it
    0.7 to 13 s: the card's shader clock, **confirmed 2026-12-15** with `BT2_GPU_BUSY` (half clock after menus, loads
    and intros; full only after near-full load for about a second; a 40% load raised nothing)
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a while").
-   Waiting for the user's choice of fix: busy work before fights, the driver's minimum clock, or cheaper fight-start
-   frames.
+   **Chosen (the user, 2026-12-15): cheaper frames by native fights, on any vendor's card;** the plan written in full
+   with seven ways compared ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md),
+   "Revision of 2026-12-15"): the effect chains native first (step 1: decode them from one GIF dump), then the 3D in
+   compute. Tried and not kept the same day ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)): `vram_copy`
+   built with `-O`, in-between pictures rested from a fight's start, RT64's idle GPU work (four alternating runs).
 3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
    frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
    they cover two frames), then GPU work or copies finishing late.
