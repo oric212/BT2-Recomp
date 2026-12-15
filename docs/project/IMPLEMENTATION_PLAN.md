@@ -60,9 +60,10 @@ then the glitches players reported. In order:
    "Deferred readbacks"): whether the 2 or 3 hitches 1 to 3 s into each fight are gone. The benchmark replays
    windowed and silent like the live session (`BT2_MASTER_VOLUME=0` with the fast-loading fix); use it for every
    timing change below.
-2. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,647): its in-between pictures were not ready
-   (`latency.log.replaced`). Find which part of the in-between picture is late at a fight's start (pairing, VU1, the
-   second renderer, first-use costs) and fix that part for every fight.
+2. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,652): the GPU, not late in-between work: at
+   every fight's start passes run 1.8 times slower for 0.7 to 13 s (not HD textures, not the memory reserve); likely the
+   card's clocks ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a
+   while"). Next: confirm, then keep the clocks up for fights cheaply.
 3. **In-between pictures 2 to 5 ms late mid-fight** (about 14 a minute in the benchmark). GPU memory calls no longer
    wait under Granite's memory lock (2026-12-15, [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory
    calls without waits": each fight's longest gap). Left: heavy frames' in-between work (the GS thread's time follows

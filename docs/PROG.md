@@ -39,7 +39,8 @@ runs interpret nothing.
 
 1. **Stutters in 60 fps fights** (the user, 2026-12-15: "still stutters, but fewer than before"). Measured on the
    user's 7 recorded fights (Numbers, below). Left:
-   - **Fight 4's first 0.3 s** at 30 pictures a second: its in-between pictures are not ready.
+   - **Fight 4's first 0.3 s** at 30 pictures a second: the graphics card runs slower for a while at every fight's
+     start (likely its clocks), being confirmed.
    - **Now and then a picture 2 to 5 ms late mid-fight**, about 12 a minute: heavy frames' in-between work, and
      graphics work finishing late.
    - **A long gap at some fights' first seconds** (one or two, 26 to 34 ms).

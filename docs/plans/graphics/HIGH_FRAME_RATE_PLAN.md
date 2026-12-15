@@ -392,6 +392,28 @@ about 6), 47 pictures whose GPU work or copy finished late, 19 the usual moment'
   draw data, about 4.3 ms a MB of non-texture GS data, texture uploads about 1.1 ms a frame: no single hot spot in its
   profile); GPU work or copies finishing late.
 
+## Fight starts: the graphics card slow for a while (2026-12-15)
+
+- **Found** (the benchmark's windowed silent replays to flip 10,700 with `BT2_GPU_PASS_TIMES`; the presents log of a
+  full replay): fight 4's first 0.3 s at 30 pictures a second is not late in-between work. Its in-between pictures
+  (flips 10,641 to 10,652) were drawn 2 to 4 ms before their fields; each picture's GPU work and copy then finished 25
+  to 33 ms after it was handed over (a few ms usually), the presenter's queue of three filled, and the in-between
+  pictures were replaced by the frames' own (`latency.log.replaced`): an even 33 ms between pictures. The main
+  renderer's GPU time is 20 to 27 ms a frame from flip 10,634 to 10,653, then 12 to 14 ms for the same shot.
+- **Not the content:** the same tiny passes (one primitive, frame buffers `1f6`/`1f8`) take 0.009 ms at every fight's
+  start and 0.005 ms later: two levels, a factor of 1.8, as the whole frame. The slow level lasts 0.7 s at fight 4's
+  heavy start (20 ms a frame), about 11 s at fight 1's light one (7 to 13 ms), 1 to 13 s at the others. A PS2 frame at
+  16x should take about 12 ms on this card, not 20 to 27 (the user: "it should not be GPU bound, this is a PS2 game").
+- **Ruled out** (the same replay to flip 10,700, one change each): HD textures off, the GPU memory reserve off
+  (`BT2_GPU_MEMORY_RESERVE=0`), a light constant GPU load from another program (`vkcube` uncapped): the same 0.009 ms
+  level, the same 20 ms frames and 11 to 14 long gaps.
+- **Likely:** the card's clocks. After a light stretch (a menu, a load, the fight's intro at about 4 ms of GPU work a
+  frame) the driver lowers them, and the card's own measure of load at 60 fps (short bursts, two renderers) raises them
+  late. Not confirmed: no clock reading here (the AMD PresentMon has none) and no heavy load from outside the game.
+- **Next:** confirm (a GPU busy-work diagnostic in the port around a fight's start, or the card's minimum clock raised
+  in its driver for one replay); then, if it holds, keep the card's clocks up for fights in a way that costs little
+  power (for example the in-between renderer's work started with the fight's intro).
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

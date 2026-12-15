@@ -41,8 +41,10 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
 
 **Next** (the implementation plan's items 1 to 3):
 1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.
-2. Fight 4's first 0.3 s at 30 pictures a second (flips 10,639 to 10,647, in-between pictures not ready; 11 long
-   gaps in both replays of this pass): now the largest group of long gaps left.
+2. Fight 4's first 0.3 s at 30 pictures a second: the GPU runs passes 1.8 times slower at every fight's start for
+   0.7 to 13 s (HD textures and the memory reserve ruled out); likely the card's clocks
+   ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a while").
+   Next: confirm (a GPU busy-work diagnostic, or the driver's minimum clock raised for one replay), then fix.
 3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
    frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
    they cover two frames), then GPU work or copies finishing late.
