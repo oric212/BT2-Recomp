@@ -743,6 +743,11 @@ Cache).
   milliseconds each and how many per frame context.
 - **`BT2_GPU_PASS_TIMES=<file>`** (turns timestamps on) writes one line per render pass and per native pass: the flip,
   its GPU milliseconds and its kind, so costly passes can be found and recorded with `BT2_GIF_DUMP`.
+- **`BT2_GPU_BUSY=<file>[:<load loops>:<first flip>-<last flip>[,...]]`** measures the graphics card's speed: after
+  each main flip one small group of a fixed chain of multiply-adds runs alone on the GPU (a meter: 0.44 ms at full
+  clock on the user's card, 0.87 ms at the low one), and over the flips given a load of the same chain in 4,096 groups
+  (about 10,000 loops a millisecond at the low clock). One line each: the flip, `meter` or `load`, milliseconds
+  (`gs/gpu/gpu_busy_work.*`).
 
 ### Where the processor's time goes
 

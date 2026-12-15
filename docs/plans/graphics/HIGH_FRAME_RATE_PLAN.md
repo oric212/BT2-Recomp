@@ -410,9 +410,20 @@ about 6), 47 pictures whose GPU work or copy finished late, 19 the usual moment'
 - **Likely:** the card's clocks. After a light stretch (a menu, a load, the fight's intro at about 4 ms of GPU work a
   frame) the driver lowers them, and the card's own measure of load at 60 fps (short bursts, two renderers) raises them
   late. Not confirmed: no clock reading here (the AMD PresentMon has none) and no heavy load from outside the game.
-- **Next:** confirm (a GPU busy-work diagnostic in the port around a fight's start, or the card's minimum clock raised
-  in its driver for one replay); then, if it holds, keep the card's clocks up for fights in a way that costs little
-  power (for example the in-between renderer's work started with the fight's intro).
+- **Confirmed** (`BT2_GPU_BUSY`, the same replays): a fixed shader chain run alone on the GPU after each flip takes
+  0.87 ms in every menu, load and fight intro and 0.44 to 0.50 ms in fights: the card's shader clock has two levels,
+  half and full. Each fight starts at half; full clock comes 10.9 s into fight 1 (frames about 10 ms), 2.1 s into fight
+  2, 3.7 s into fight 3, 0.5 s into fight 4 (frames 20 ms at half clock, 12 ms at full). Fight 4's 20 to 27 ms frames are
+  exactly the half-clock ones; the clock then ramps over about 0.5 s.
+- **What raises it** (a load of the same chain over the flips just before fight 4's first frame): about 10 ms of load a
+  flip (some 40% busy) for 2.3 s raised nothing; a saturating load (24 ms a flip, the GPU about 85% busy) started the
+  ramp after 0.45 s and reached 1.5 times the full-clock time at the fight's first frame after 1.1 s; full clock 0.5 s
+  into the fight (as without it: no gain). The driver raises the clock only near full load, and slowly; once up, fight
+  loads (10 to 13 ms a frame) keep it up, menus (about 1 ms) let it fall.
+- **Next, the user's decision:** keeping the clock up by busy work would mean saturating the card for 1 to 2 s before
+  each fight (power, and late intro pictures on the same queue) and keeping it busy enough through intros; the other
+  ways are the card's minimum clock set in its driver (the player's own setting), or making the fight-start frames
+  cheap enough at half clock (fight 4's start: 20 ms of main renderer work).
 
 ## Order of work
 

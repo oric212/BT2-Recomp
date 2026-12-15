@@ -63,7 +63,9 @@ then the glitches players reported. In order:
 2. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,652): the GPU, not late in-between work: at
    every fight's start passes run 1.8 times slower for 0.7 to 13 s (not HD textures, not the memory reserve); likely the
    card's clocks ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a
-   while"). Next: confirm, then keep the clocks up for fights cheaply.
+   while"). **Confirmed 2026-12-15** (`BT2_GPU_BUSY`): the shader clock is at half in menus, loads and intros, and
+   reaches full 0.5 to 11 s into each fight; only a near-saturating load raises it, over about a second. Next: the
+   user chooses the way (busy work before fights, the driver's minimum clock, or cheaper fight-start frames).
 3. **In-between pictures 2 to 5 ms late mid-fight** (about 14 a minute in the benchmark). GPU memory calls no longer
    wait under Granite's memory lock (2026-12-15, [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory
    calls without waits": each fight's longest gap). Left: heavy frames' in-between work (the GS thread's time follows

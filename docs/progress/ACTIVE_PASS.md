@@ -1,13 +1,13 @@
 # Handoff
 
-Updated 2026-12-15. The state for the next pass; finished work with its numbers is in the
+Updated 2026-12-15 (evening). The state for the next pass; finished work with its numbers is in the
 [December history](2026-12.md), the overall state in [PROG.md](../PROG.md), the order of work in the
 [implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-15 18:05 with the memory calls without waits (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-15 19:10 with the GPU clock diagnostic (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -42,9 +42,11 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
 **Next** (the implementation plan's items 1 to 3):
 1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.
 2. Fight 4's first 0.3 s at 30 pictures a second: the GPU runs passes 1.8 times slower at every fight's start for
-   0.7 to 13 s (HD textures and the memory reserve ruled out); likely the card's clocks
+   0.7 to 13 s: the card's shader clock, **confirmed 2026-12-15** with `BT2_GPU_BUSY` (half clock after menus, loads
+   and intros; full only after near-full load for about a second; a 40% load raised nothing)
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a while").
-   Next: confirm (a GPU busy-work diagnostic, or the driver's minimum clock raised for one replay), then fix.
+   Waiting for the user's choice of fix: busy work before fights, the driver's minimum clock, or cheaper fight-start
+   frames.
 3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
    frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
    they cover two frames), then GPU work or copies finishing late.

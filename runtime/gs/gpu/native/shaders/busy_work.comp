@@ -1,0 +1,21 @@
+#version 450
+// GPU busy work (gpu_busy_work.h): each invocation runs a chain of dependent multiply-adds, so a dispatch's time
+// follows the shader clock. The result is stored only when it is never reached, so the work is not optimised away.
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = 0) buffer Sink { uint value[]; } sink;
+layout(push_constant) uniform Push { uint loops; uint never; } push;
+
+void main()
+{
+    float a = float(gl_GlobalInvocationID.x) * 1e-7 + 1.0;
+    float b = 0.999999;
+    for (uint n = 0u; n < push.loops; ++n)
+    {
+        a = fma(a, b, 1e-7);
+        b = fma(b, a, -1e-7);
+        a = fma(a, b, 1e-7);
+        b = fma(b, a, -1e-7);
+    }
+    if (floatBitsToUint(a + b) == push.never)
+        sink.value[gl_GlobalInvocationID.x & 63u] = floatBitsToUint(a);
+}

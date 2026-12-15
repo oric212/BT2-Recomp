@@ -2,6 +2,7 @@
 #include "gs/gpu/pipeline_warmup.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "gs/gpu/gpu_window_presenter.h"
+#include "gs/gpu/gpu_busy_work.h"
 #include "gs/gpu/gpu_memory_reserve.h"
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
@@ -100,6 +101,7 @@ struct GpuGsBackend::State {
     std::ofstream gif_dump;unsigned gif_dump_from=0,gif_dump_to=0,gif_dump_transfers=0;
     std::ofstream memory_hashes; // BT2_GS_MEMORY_HASHES (init).
     std::ofstream pass_times; // BT2_GPU_PASS_TIMES (init).
+    std::unique_ptr<GpuBusyWork> busy; // BT2_GPU_BUSY (init; the main renderer).
     // BT2_GS_PEEK=<transfer>[,<transfer>...]:<path prefix> with BT2_GS_PEEK_BUFFERS=<block>,<width>,<psm>[;...] (hex
     // block address, width in 64 pixels, psm number): before those transfers of the dump, each buffer is scanned
     // out as the display shows a picture and written to <prefix>-<transfer>-<block>.ppm, its alpha to
@@ -115,7 +117,7 @@ struct GpuGsBackend::State {
     // The work before each of the last frame changes (awaitFrameChange, markFrameChange): one fewer than the frame contexts.
     std::array<Vulkan::Fence,frame_contexts-1> frame_changes;unsigned next_frame_change=0;
     std::mutex frame_change_lock; // The game's thread and the presenter's thread.
-    ~State() {presenter.reset();reserve.reset();picture.reset();for(auto& h:held)h.reset();}
+    ~State() {presenter.reset();reserve.reset();busy.reset();picture.reset();for(auto& h:held)h.reset();}
 };
 
 GpuGsBackend::GpuGsBackend()=default;
@@ -154,6 +156,7 @@ void GpuGsBackend::init(unsigned super_sampling) {
     state->native=std::make_unique<NativePasses>(state->gs,*state->device);
     if(const char* reserve=std::getenv("BT2_GPU_MEMORY_RESERVE");!reserve || std::string_view(reserve)!="0")
         state->reserve=std::make_unique<GpuMemoryReserve>(*state->device,super_sampling);
+    state->busy=GpuBusyWork::fromEnvironment(*state->device);
     // BT2_GS_MEMORY_HASHES=<file>: after each flip, the flip and a hash of GS memory (its first plane), to compare
     // runs with and without native passes at 1x (docs/plans/graphics/HYBRID_RENDERING_PLAN.md).
     if(const char* hashes=std::getenv("BT2_GS_MEMORY_HASHES")) {
@@ -375,6 +378,7 @@ void GpuGsBackend::flush() {endFrame();changeFrame();}
 void GpuGsBackend::endFrame() {
     if(state_->dumpingGif())state_->dumpRecord('F',std::uint32_t(state_->scanouts));
     state_->gs.flush();++state_->scanouts;
+    if(state_->busy)state_->busy->flip(state_->scanouts);
     static const unsigned test_lost=testDeviceLostFlip();
     if(test_lost && state_->scanouts==test_lost)deviceLost("BT2_TEST_DEVICE_LOST");
     if(state_->pass_times.is_open())state_->gs.set_timestamp_frame(state_->scanouts);
