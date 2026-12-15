@@ -39,21 +39,16 @@ runs interpret nothing.
 
 1. **Stutters in 60 fps fights** (the user, 2026-12-15: "still stutters, but fewer than before"). Measured on the
    user's 7 recorded fights (Numbers, below). Three kinds are left:
-   - **Fight starts:** 2 or 3 gaps of 25 to 34 ms 1 to 3 s into every fight. Cause found: the game copies the shown
-     picture back from the GS (2 to 4 times a fight, for a fade effect it draws a frame later), and answering that
-     copy waited for all the graphics work queued before it. In progress, not committed: the copy is answered later,
-     when the game first uses it; exact (memory of 10,657 fields and all copied bytes equal), but not yet shown to
-     help, because replays do not reproduce the live session's graphics timing (below).
+   - **Fight starts:** 2 or 3 gaps of 25 to 34 ms 1 to 3 s into every fight. Fixed 2026-12-15, not yet played by
+     the user: the game copies the shown picture back from the GS (2 to 4 times a fight, for a fade it draws a frame
+     later), and answering that copy waited for all the graphics work queued before it. The copy is now answered when
+     the game first uses it; exact (memory of 10,657 fields and all copied bytes equal). On the benchmark's replay, of
+     the 19 copies' moments 4 have a gap over 20 ms instead of 15 (live 14).
    - **Fight 4's first 0.3 s** at 30 pictures a second: its in-between pictures were not ready.
    - **Mid-fight:** an in-between picture 2 to 5 ms late, about 13 a minute.
-2. **A replay that times like live play.** In every replay so far (windowed or fullscreen, silent, in front, also on
-   the code before this work) pictures at fight 1's start wait 80 to 150 ms for the graphics queue, while the user's
-   live session waited at most 33 ms at the same moments. The game and its GS threads are idle then, the GPU's 3D
-   engine 50 to 80% busy, nothing else uses the GPU, and the drawing measures under 25 ms a frame. Not yet explained;
-   needed before any stutter fix can be measured.
-3. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
+2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
    108 ms). Next: run-ahead, one game frame (about 33 ms) less; planned and measured, not built.
-4. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
+3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
    planned, not built.
 
 The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#next).
@@ -62,6 +57,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | Fight starts: the game's copies of the picture back from the GS no longer wait for the graphics card (most of the 2 or 3 gaps of 25 to 34 ms a fight). Fast loading no longer runs fields with sound free when the volume is 0 (silent replays now time like live play). |
 | 2026-12-15 | The user's 7 recorded fights became the 60 fps benchmark, replayable exactly (`bt2-game` passes `BT2_PAD_RECORD` on). |
 | 2026-12-14 | 60 fps fights: an afterimage no longer makes its in-between picture late (pairing 1.6 to 4 ms instead of 14 to 20); a late in-between picture no longer delays the frame's picture after it. |
 | 2026-12-14 | 120 fps tried and removed (never released): effects and the HUD moved out of step. Fights offer 30 or 60. |
@@ -113,10 +109,18 @@ and every flip and present logged: `work/perf/bench60-20261215-115121/` (local, 
 | Graphics card over a field for a picture | 23 of 40,569 pictures, the slowest 33.0 ms |
 
 **Replays:** headless, the replay gives the same game output as the live session (HUD pieces, texture uploads,
-palette loads, native passes all equal). Its timing does not match: in silent windowed and fullscreen replays the
-same fight-start stretch (flips 2,100 to 2,450) has 15 to 25 pictures over a field, the slowest 80 to 130 ms, against
-at most 33 ms live; gaps within 1 ms of a field 91 to 95% there against 98.5% live. Measured 2026-12-15, all with the
-code before and after the readback change; HD textures off, frame statistics off and fullscreen change nothing.
+palette loads, native passes all equal). A silent windowed replay (`BT2_MASTER_VOLUME=0`) times like the live session
+since 2026-12-15 (fast loading had run the fight starts free at a volume of 0). Windowed replays of 2026-12-15, all
+fights:
+
+| | Live | Replay, copies answered at once | Replay, copies answered later (kept) |
+| --- | --- | --- | --- |
+| Gaps within 1 ms of a field | 99.05% | 99.09% | 99.14% |
+| Gaps more than 2 ms off | 13.5 a minute | 16.3 | 14.1 |
+| Gaps longer than 1.5 fields | 24 | 14 | 16 (11 in fight 4's first 0.3 s) |
+| Copies' moments with a gap over 20 ms | 14 of 19 | 15 | 4 |
+
+Fight 4's start varies between runs (live 11, at once 3, later 11): not the copies (item 3 of the plan).
 
 ### Even 60 fps on the CPU fight (2026-12-14)
 

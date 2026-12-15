@@ -41,12 +41,16 @@ public:
         // Local->host transfer (TRXDIR 1): source rectangle and the bytes already read from the FIFO.
         bool download=false;unsigned dl_bp=0,dl_bw=0,dl_psm=0,dl_x=0,dl_y=0,dl_w=0,dl_h=0;std::size_t dl_at=0;
         unsigned finishes=0; // FINISH register writes: each raises the FINISH event (CSR bit 1).
+        std::uint64_t download_starts=0; // Local->host transfers started (TRXDIR 1), abandoned ones included.
     };
     // Local->host data still to be read, in quadwords (the transfer's size rounded up).
     std::size_t downloadQwords() const;
     // Advances the local->host transfer by out's size and zeroes out: the pixels are the GPU renderer's
     // (the runtime's gs_download_source fills them in).
     void readDownload(std::span<std::uint8_t> out);
+    // Advances the local->host transfer by `bytes` without touching any memory (its pixels come later: deferred
+    // GS readbacks, ee/gs_downloads_later.h).
+    void skipDownload(std::size_t bytes);
     State state;
     unsigned transfers=0,register_writes=0;
     // Accepted GIF data in order, after validation (GPU mirror, docs/plans/graphics/GPU_RENDERING_PLAN.md).

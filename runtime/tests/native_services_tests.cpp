@@ -233,6 +233,14 @@ int main() {
             require(level(50,100,100,100)==5000+voice+1000 && level(100,0,100,100)==10000+1000,"music and speech separately");
             require(level(0,100,50,100)==voice+500,"further sources separately");
             require(level(0,100,100,50)==(voice+1000)/2 && level(0,0,0,100)==0,"the whole mix; silence at zero");
+            // Whether the game sounded, before the player's volumes (fast loading asks it).
+            AudioMixer muted;muted.master_percent=0;muted.push(1,255,0,false,48000,mid);
+            const auto heard=muted.field();
+            require(heard[512*2]==0 && muted.audible,"a voice at a volume of 0 is still the game's sound");
+            AudioMixer quiet;quiet.master_percent=0;quiet.field([](std::span<std::int32_t> mix){mix[3]+=5;});
+            require(quiet.audible,"an effect at a volume of 0 is too");
+            AudioMixer still;still.push(1,255,0,false,48000,std::vector<std::uint8_t>(2));
+            require(!still.field([](std::span<std::int32_t>){}).empty() && !still.audible,"silent voices and sources are silence");
         }
         {
             // SPU2 ADPCM: shift and filter per block; the end flag stops, the repeat flag marks a loop.

@@ -341,12 +341,28 @@ void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
     s.gs.invalidate_vram();
 }
 
+namespace {
+// BT2_READBACK_DUMP=<file> (diagnostics): every byte the GS hands back to the game, in order.
+std::ofstream& readbackDump() {
+    static std::ofstream dump=[] {const char* p=std::getenv("BT2_READBACK_DUMP");return p?std::ofstream(p,std::ios::binary):std::ofstream();}();
+    return dump;
+}
+}
+
 void GpuGsBackend::readFifo(std::span<std::uint8_t> out) {
     if(out.size()%16)throw std::runtime_error("GPU GS: FIFO read size is not a multiple of 16");
     state_->gs.read_transfer_fifo(out.data(),std::uint32_t(out.size()/16));
-    // BT2_READBACK_DUMP=<file> (diagnostics): every byte the GS hands back to the game, in order.
-    static std::ofstream dump=[] {const char* p=std::getenv("BT2_READBACK_DUMP");return p?std::ofstream(p,std::ios::binary):std::ofstream();}();
+    auto& dump=readbackDump();
     if(dump.is_open())dump.write(reinterpret_cast<const char*>(out.data()),std::streamsize(out.size()));
+}
+
+void GpuGsBackend::deferReadbacks() {ParallelGS::Hacks hacks;hacks.deferred_readbacks=true;state_->gs.set_hacks(hacks);}
+
+bool GpuGsBackend::takeDeferredReadback(std::span<std::uint8_t> out) {
+    const bool taken=state_->gs.take_deferred_readback(out.data(),out.size());
+    auto& dump=readbackDump();
+    if(taken && dump.is_open())dump.write(reinterpret_cast<const char*>(out.data()),std::streamsize(out.size()));
+    return taken;
 }
 
 void GpuGsBackend::flush() {endFrame();changeFrame();}

@@ -251,6 +251,7 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
 void writeEvidenceDumps(EeRuntime& runtime,char** argv) {
     if(runtime.heap_calls) {
         if(runtime.ncmd_read_calls) { // After the first disc read.
+            try {runtime.settleGsDownloads();} catch(const std::exception&) {} // Deferred readbacks in place (ee/gs_downloads_later.h).
             std::ofstream ee_dump(std::string(argv[1])+".ee.bin",std::ios::binary);
             ee_dump.write(reinterpret_cast<const char*>(runtime.memory().data()),runtime.memory().size());
             if(!ee_dump)throw std::runtime_error("EE evidence dump failed");

@@ -10,6 +10,7 @@
 #include "host/display_frame.h"
 #include "host/drop_log.h"
 #include "host/flight_recorder.h"
+#include "host/sample_profiler.h"
 #include "gs/gpu/native/shaders/edge_filter_spv.h"
 #include "gs/gpu/native/shaders/present_scale_spv.h"
 #include "thread_id.hpp"
@@ -388,6 +389,7 @@ bool GpuWindowPresenter::showAgain(const DisplayFrame& status) {
 
 void GpuWindowPresenter::run() {
     Util::register_thread_index(thread_index);
+    SampleProfiler::sampleThisThreadIfNamed("presenter");
     // The precise part of the wait for a picture's time (below): a high resolution waitable timer, as the frame pacer's.
     struct Timer {
         HANDLE handle=CreateWaitableTimerExW(nullptr,nullptr,0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */,TIMER_ALL_ACCESS);

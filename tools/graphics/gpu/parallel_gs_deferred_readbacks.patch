@@ -1,0 +1,203 @@
+diff --git a/gs/gs_interface.hpp b/gs/gs_interface.hpp
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -12,6 +12,7 @@
+ #include "intrusive_hash_map.hpp"
+ #include "dynamic_array.hpp"
+ #include <stddef.h>
++#include <deque>
+ #include <functional>
+ #include <vector>
+ #include <type_traits>
+@@ -231,6 +232,11 @@
+ 	// be useful to triage bad performance behavior.
+ 	bool unsynced_readbacks = false;
+ 
++	// BT2-Recomp: local->host transfers never wait. Each one submits the work its source depends on and a copy of
++	// single-rate VRAM taken in queue order; take_deferred_readback() later waits for that copy and returns the
++	// transfer's bytes, exactly what a synchronous readback would have read at the transfer's start.
++	bool deferred_readbacks = false;
++
+ 	// Many games do a scaled "blit" at the end of a frame before handing it to CRTC.
+ 	// Common examples include:
+ 	// - Scaling 512x448 to 640x448 for stupid reasons, since CRTC can do that for you anyway.
+@@ -329,6 +335,10 @@
+ 	void set_timestamp_frame(uint32_t frame);
+ 
+ 	void read_transfer_fifo(void *data, uint32_t num_128b_words);
++	// BT2-Recomp (Hacks::deferred_readbacks): the oldest deferred local->host transfer's bytes into data (size bytes;
++	// bytes past the transfer are zero), waiting for its copy. Returns false when none is deferred.
++	bool take_deferred_readback(void *data, size_t size);
++	size_t deferred_readback_count() const { return deferred_readbacks.size(); }
+ 
+ 	// Texture replacement (BT2 Recomp patch): called when a texture is about to be cached from VRAM.
+ 	// A non-null image is used instead: it holds the whole 2^TW x 2^TH texture at any resolution, in a
+@@ -402,6 +412,15 @@
+ 		uint32_t fifo_readback_128b_size = 0;
+ 	} transfer_state;
+ 
++	struct DeferredReadback
++	{
++		CopyDescriptor copy;
++		uint32_t bytes;
++		Vulkan::BufferHandle snapshot;
++		uint64_t timeline;
++	};
++	std::deque<DeferredReadback> deferred_readbacks;
++
+ 	void flush_pending_transfer(bool keep_alive);
+ 	void check_pending_transfer();
+ 	void init_transfer();
+diff --git a/gs/gs_interface.cpp b/gs/gs_interface.cpp
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -3335,6 +3335,9 @@
+ 
+ 		if (copy_cpu)
+ 		{
++			// BT2-Recomp: the host's copy changes here at once; a deferred readback's snapshot of it must be taken first.
++			if (!deferred_readbacks.empty())
++				renderer.wait_timeline(deferred_readbacks.back().timeline);
+ 			// TODO: vram_upload.
+ 			void *mapped = renderer.begin_host_vram_access();
+ 			switch (transfer_state.copy.bitbltbuf.desc.DPSM)
+@@ -3413,6 +3416,52 @@
+ 	transfer_state.fifo_readback_128b_offset += to_copy;
+ }
+ 
++bool GSInterface::take_deferred_readback(void *data, size_t size)
++{
++	if (deferred_readbacks.empty())
++		return false;
++	auto deferred = std::move(deferred_readbacks.front());
++	deferred_readbacks.pop_front();
++
++	renderer.wait_timeline(deferred.timeline);
++	const void *mapped = renderer.map_snapshot(*deferred.snapshot);
++	Util::DynamicArray<uint8_t> pixels;
++	pixels.reserve(deferred.bytes);
++	const auto &c = deferred.copy;
++
++	switch (c.bitbltbuf.desc.SPSM)
++	{
++#define PSM_DISPATCH(psm) \
++	case psm: \
++		vram_readback<psm>(pixels.data(), mapped, \
++		                   c.bitbltbuf.desc.SBP, c.bitbltbuf.desc.SBW, \
++		                   c.trxpos.desc.SSAX, c.trxpos.desc.SSAY, \
++		                   c.trxreg.desc.RRW, c.trxreg.desc.RRH, vram_size - 1); \
++		break
++		PSM_DISPATCH(PSMCT32);
++		PSM_DISPATCH(PSMZ32);
++		PSM_DISPATCH(PSMCT24);
++		PSM_DISPATCH(PSMZ24);
++		PSM_DISPATCH(PSMCT16);
++		PSM_DISPATCH(PSMCT16S);
++		PSM_DISPATCH(PSMZ16);
++		PSM_DISPATCH(PSMZ16S);
++		PSM_DISPATCH(PSMT8);
++		PSM_DISPATCH(PSMT8H);
++#undef PSM_DISPATCH
++
++	default:
++		LOGE("Unrecognized deferred readback PSM: %u\n", c.bitbltbuf.desc.SPSM);
++		return false;
++	}
++
++	const size_t copied = std::min<size_t>(size, deferred.bytes);
++	memcpy(data, pixels.data(), copied);
++	if (copied < size)
++		memset(static_cast<uint8_t *>(data) + copied, 0, size - copied);
++	return true;
++}
++
+ void GSInterface::init_transfer()
+ {
+ 	flush_pending_transfer(false);
+@@ -3476,6 +3525,21 @@
+ 										  transfer_state.copy.bitbltbuf.desc.SBW,
+ 										  transfer_state.copy.bitbltbuf.desc.SPSM);
+ 
++		if (hacks.deferred_readbacks)
++		{
++			// The source's pending work and its write-back into the host's copy, then a snapshot of that copy,
++			// submitted together; nothing waits here. The FIFO stays empty: take_deferred_readback() answers.
++			DeferredReadback deferred;
++			deferred.copy = transfer_state.copy;
++			deferred.bytes = required_bytes;
++			deferred.timeline = tracker.mark_submission_timeline(FlushReason::HostAccess);
++			deferred.snapshot = renderer.snapshot_host_vram();
++			renderer.flush_submit(deferred.timeline);
++			deferred_readbacks.push_back(std::move(deferred));
++			transfer_state.fifo_readback_128b_size = 0;
++			return;
++		}
++
+ 		uint64_t host_timeline = tracker.get_host_read_timeline(src_rect);
+ 
+ 		if (hacks.unsynced_readbacks && renderer.query_timeline() < host_timeline)
+@@ -4452,6 +4516,8 @@
+ 	}
+ 
+ 	renderer.wait_timeline(host_write_timeline);
++	if (!deferred_readbacks.empty()) // BT2-Recomp: the snapshots of the host's copy are taken before it changes.
++		renderer.wait_timeline(deferred_readbacks.back().timeline);
+ 
+ 	return static_cast<uint8_t *>(renderer.begin_host_vram_access()) + offset;
+ }
+diff --git a/gs/gs_renderer.hpp b/gs/gs_renderer.hpp
+--- a/gs/gs_renderer.hpp
++++ b/gs/gs_renderer.hpp
+@@ -299,6 +299,11 @@
+ 	// Readback stage.
+ 	void flush_readback(const uint32_t *page_indices, uint32_t num_indices);
+ 
++	// BT2-Recomp: records a copy of single-rate VRAM as the host reads it (after the write-backs recorded so far)
++	// into a new host buffer, in order with the work around it; it is done when the next submission's timeline is.
++	Vulkan::BufferHandle snapshot_host_vram();
++	const void *map_snapshot(const Vulkan::Buffer &snapshot);
++
+ 	// Submit to GPU and signal when done.
+ 	void flush_submit(uint64_t timeline);
+ 
+diff --git a/gs/gs_renderer.cpp b/gs/gs_renderer.cpp
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -1643,6 +1643,37 @@
+ 	check_flush_stats();
+ }
+ 
++Vulkan::BufferHandle GSRenderer::snapshot_host_vram()
++{
++	if (!device)
++		return {};
++
++	Vulkan::BufferCreateInfo info = {};
++	info.size = vram_size;
++	info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++	info.domain = Vulkan::BufferDomain::CachedHost;
++	auto snapshot = device->create_buffer(info);
++	device->set_name(*snapshot, "vram-snapshot");
++
++	ensure_command_buffer(direct_cmd, work_queue);
++	auto &cmd = *direct_cmd;
++	cmd.begin_region("vram-snapshot");
++	// After every earlier write of VRAM on this queue (shading, copies, the write-back into the host's copy).
++	cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
++	            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
++	cmd.copy_buffer(*snapshot, 0, *buffers.cpu, 0, vram_size);
++	cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
++	            VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
++	cmd.end_region();
++	stats.num_copies++;
++	return snapshot;
++}
++
++const void *GSRenderer::map_snapshot(const Vulkan::Buffer &snapshot)
++{
++	return device ? device->map_host_buffer(snapshot, Vulkan::MEMORY_ACCESS_READ_BIT) : nullptr;
++}
++
+ VkPipelineStageFlags2 GSRenderer::work_stages(VkPipelineStageFlags2 stages) const
+ {
+ 	if (work_queue == Vulkan::CommandBuffer::Type::Generic)

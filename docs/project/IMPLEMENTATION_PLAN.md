@@ -56,47 +56,36 @@ Release v0.6 was published 2026-12-14. History: [October](../progress/2026-10.md
 **Priority since 2026-12-09 (the user):** how the game feels (frame times, input lag, even pictures at 60 and 30 fps),
 then the glitches players reported. In order:
 
-1. **A replay that times like live play.** The benchmark (the user's 7 recorded fights,
-   `work/perf/bench60-20261215-115121/`; [PROG.md](../PROG.md), "The 60 fps benchmark") replays with the same game
-   output, but its pictures at fight starts wait 80 to 150 ms for the graphics queue where the live session waited at
-   most 33 ms, on old and new code alike. Find why, in this order:
-   1. Replay through the player's own path: `BT2_PLAYER_SETTINGS` and `BT2_HOST_INPUT` as `bt2-game` sets them (check
-      first that the pad script still drives port 1 then; the player session replaces `on_pad_input`).
-   2. If that is not it: time the whole graphics queue (both renderers, the presenter's copies, DXGI's copy) per
-      picture through the stretch flips 2,100 to 2,250, to find what holds the queue while the GPU is only 50 to 80%
-      busy. The presenter's thread waits there on the picture's copy fence (42% of its samples).
-   Done when a silent replay's fight-start gaps match the live log's (the longest about 33 ms).
-2. **Stutters at fights' starts: the game's GS readbacks** ([readback plan](../plans/graphics/GS_READBACK_PLAN.md),
-   "Deferred readbacks"). Built and uncommitted: a copy back from the GS is answered when the game first uses it
-   instead of at once. Exact (guest memory hash of 10,657 fields and 6.2 MB of copied bytes equal). On the replay of
-   item 1, compare with `BT2_SYNC_READBACKS=1`; keep it only with fewer late fields and shorter gaps, otherwise go back
-   to the synchronous answer and drop the paraLLEl-GS patch. Then the gate, docs, commit.
-3. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,647): its in-between pictures were not ready
+1. **The user plays the deferred GS readbacks** (done 2026-12-15, [readback plan](../plans/graphics/GS_READBACK_PLAN.md),
+   "Deferred readbacks"): whether the 2 or 3 hitches 1 to 3 s into each fight are gone. The benchmark replays
+   windowed and silent like the live session (`BT2_MASTER_VOLUME=0` with the fast-loading fix); use it for every
+   timing change below.
+2. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,647): its in-between pictures were not ready
    (`latency.log.replaced`). Find which part of the in-between picture is late at a fight's start (pairing, VU1, the
    second renderer, first-use costs) and fix that part for every fight.
-4. **In-between pictures 2 to 5 ms late mid-fight** (about 13 a minute in the benchmark), with the remaining causes
+3. **In-between pictures 2 to 5 ms late mid-fight** (about 13 a minute in the benchmark), with the remaining causes
    from 2026-12-14: the in-between renderer's submit waiting 14 to 25 ms, the one slow pairing case, late game fields.
    Measured as a whole on the benchmark's replay, by cause.
-5. **No stutter in super attacks at 60 fps** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), D8): camera
+4. **No stutter in super attacks at 60 fps** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), D8): camera
    cuts found from the camera first (2026-12-14); waiting for the user's next super-attack fight. Left: never waiting
    at all (step 2), only if a heavy stretch still shows its first late flip.
-6. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):
+5. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):
    10.8 ms each. Left: the 1.95 MB of texture uploads repeated each frame; the BT3 port's way (replaying the main
    renderer's processed draws with blended vertices) is not planned.
-7. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): run-ahead
+6. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): run-ahead
    ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Step 1 measured. Next:
    step 2, the save and restore with the rerun check. Menu pauses: the user wants another approach than the two
    offered (same plan, "Menu pauses when an entry changes").
-8. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
+7. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
    display without VRR"): each in-between picture blended for the refresh it is shown on.
-9. **Players' reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): the destroyed Namek's flicker at
+8. **Players' reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): the destroyed Namek's flicker at
    60 fps; base Goku stretched once; the widescreen guard-break glow. Stops in a player's play are mapped with
    `discovery_loop.py --player-stop`.
-10. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed, then R8 on.
-11. **Picture:** rendering above 16x for 4K (image quality plan step 8); upscaled versions of the effects' textures the
+9. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed, then R8 on.
+10. **Picture:** rendering above 16x for 4K (image quality plan step 8); upscaled versions of the effects' textures the
     HD pack lacks ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the menu video's first field
     ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).
-12. **Later:** online's Dragon Rush prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md));
+11. **Later:** online's Dragon Rush prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md));
     the exhaustive battle sweep. **The user's decisions:** a matchmaking server, rollback; releases follow the
     [release plan](../plans/launcher/RELEASE_PLAN.md).
 

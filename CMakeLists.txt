@@ -79,6 +79,7 @@ set(BT2_EE_HOT_SOURCES
     runtime/vu/vu1_triangle_clipper.cpp
     runtime/vu/vif1.cpp
     runtime/ee/ee_gs_readback.cpp
+    runtime/ee/gs_downloads_later.cpp
     runtime/ee/ee_gs_privileged.cpp
     runtime/ee/ee_interpreter.cpp
     runtime/ee/state_hash.cpp
@@ -242,6 +243,9 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-dma-chain-tests runtime/tests/dma_chain_tests.cpp runtime/ee/dma_chain.cpp)
     bt2_target_defaults(bt2-dma-chain-tests)
     add_test(NAME dma-chain COMMAND bt2-dma-chain-tests)
+    add_executable(bt2-gs-downloads-later-tests runtime/tests/gs_downloads_later_tests.cpp runtime/ee/gs_downloads_later.cpp)
+    bt2_target_defaults(bt2-gs-downloads-later-tests)
+    add_test(NAME gs-downloads-later COMMAND bt2-gs-downloads-later-tests)
     add_executable(bt2-vu1-tests runtime/tests/vu1_tests.cpp runtime/vu/vu1.cpp runtime/vu/vu1_handwritten_registry.cpp runtime/vu/vu1_skinned_vertex_programs.cpp runtime/vu/vu1_triangle_strip_program.cpp runtime/vu/vu1_triangle_clipper.cpp runtime/vu/vif1.cpp runtime/vu/vu1_native_none.cpp)
     bt2_target_defaults(bt2-vu1-tests)
     # Its main keeps many Vu1 objects (each over 100 KB with the decoded-pair table) as locals.

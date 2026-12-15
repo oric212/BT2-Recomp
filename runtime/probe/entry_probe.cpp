@@ -169,6 +169,7 @@ int main(int argc, char** argv) {
             const char* pages = std::getenv("BT2_STATE_HASH_PAGES");
             state_hash = std::make_unique<StateHashLog>(path, pages ? static_cast<unsigned>(std::stoul(pages)) : 0u);
             runtime.on_field_end = [&runtime, &state_hash] {
+                runtime.settleGsDownloads(); // Guest memory as a synchronous readback leaves it (ee/gs_downloads_later.h).
                 const StateHashLog::Region regions[] = {{"ee", runtime.memory()}, {"sp", runtime.scratchpad()},
                     {"vu0", runtime.vu0_memory_}, {"vu1data", runtime.vif1.vu.data}, {"vu1code", runtime.vif1.vu.program}};
                 state_hash->field(static_cast<unsigned>(runtime.vblank_deliveries + 1), static_cast<unsigned>(runtime.gs_display_flips), regions);
@@ -263,7 +264,7 @@ int main(int argc, char** argv) {
                     // This field's wait too: it loaded in silence.
                     if (fast_loading.on)
                         pacer->loading_run = fast_loading.skip.update({std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls + runtime.load_poll_idles
-                            + runtime.file_load_idles + runtime.asset_poll_idles, peak == 0, runtime.padButtonsHeld()});
+                            + runtime.file_load_idles + runtime.asset_poll_idles, !runtime.audio_mixer.audible, runtime.padButtonsHeld()});
                 }
                 if (wav) wav->write(pcm);
                 if (pacer) {
@@ -975,6 +976,14 @@ int main(int argc, char** argv) {
             }
             // GPU-only: VRAM lives in the renderer, which also answers local->host transfers.
             runtime.gs_download_source = [](std::span<std::uint8_t> out) { gpu_mirror.readFifo(out); };
+            // Deferred readbacks (ee/gs_downloads_later.h): the game never waits for the graphics card at a local->host
+            // transfer; BT2_SYNC_READBACKS=1 reads each one at once, as before (for comparisons).
+            if (!std::getenv("BT2_SYNC_READBACKS")) {
+                gpu_mirror.deferReadbacks();
+                runtime.gs_download_take = [](std::span<std::uint8_t> out) {
+                    if (!gpu_mirror.takeDeferredReadback(out)) throw std::runtime_error("GS readback: the renderer has no deferred transfer");
+                };
+            }
             // With the viewer, the window shows the GPU scanout instead of the CPU framebuffer.
             // BT2_GPU_GS_SNAPSHOT=<flip>:<path> writes that flip's GPU scanout as a binary PPM.
             // Several flips: <flip>:<path> entries separated by ';'.
@@ -1009,8 +1018,10 @@ int main(int argc, char** argv) {
                 static const unsigned profile_from = std::getenv("BT2_SAMPLE_FROM") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SAMPLE_FROM"))) : 1;
                 static const unsigned profile_to = std::getenv("BT2_SAMPLE_TO") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SAMPLE_TO"))) : UINT32_MAX;
                 static bool profiled = false;
-                if (profile_path && !profiler && !profiled && flip >= profile_from) {profiler = std::make_unique<SampleProfiler>(profile_path);profiled = true;}
+                if (profile_path && !profiler && !profiled && flip >= profile_from) {profiler = std::make_unique<SampleProfiler>(profile_path, true);profiled = true;}
                 if (profiler && flip >= profile_to) profiler.reset(); // Written when it ends.
+                static const bool windowed = std::getenv("BT2_SAMPLE_FROM") != nullptr;
+                if (windowed) SampleProfiler::window = flip >= profile_from && flip < profile_to; // Other threads' profilers.
                 // The worker's last frame ends before the main renderer's flip (they share the device and the HD pack).
                 bool in_between_ready = false;
                 // Checks and snapshots wait for the frame; play only keeps the in-between thread within a frame of the game.

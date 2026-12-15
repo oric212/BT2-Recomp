@@ -29,7 +29,8 @@
 class SampleProfiler {
 public:
     // Samples the calling thread from now until destruction.
-    explicit SampleProfiler(std::string path):path_(std::move(path)) {
+    // own_window: the owner decides the stretch by when it makes and ends the profiler (the probe's game thread).
+    explicit SampleProfiler(std::string path,bool own_window=false):path_(std::move(path)),own_window_(own_window) {
         DuplicateHandle(GetCurrentProcess(),GetCurrentThread(),GetCurrentProcess(),&target_,THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_INFORMATION,FALSE,0);
         const auto* image=reinterpret_cast<const std::uint8_t*>(GetModuleHandleA(nullptr));
         const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS*>(image+reinterpret_cast<const IMAGE_DOS_HEADER*>(image)->e_lfanew);
@@ -38,7 +39,7 @@ public:
         sampler_=std::thread([this]{run();});
     }
     // BT2_SAMPLE_THREAD=<name>:<path>: the calling thread, named `name`, is sampled from now to the end of the run
-    // ("gs": the main renderer's GS thread; "in-between": the 60 fps in-between thread; "in-between-gs": its GS thread).
+    // ("gs": the main renderer's GS thread; "in-between": the 60 fps in-between thread; "in-between-gs": its GS thread; "presenter": the window's presenter).
     // Several threads: entries separated by ';'.
     static void sampleThisThreadIfNamed(const std::string& name) {
         const char* text=std::getenv("BT2_SAMPLE_THREAD");if(!text)return;
@@ -51,6 +52,9 @@ public:
             if(colon!=std::string::npos && entry.compare(0,colon,name)==0)profilers.push_back(std::make_unique<SampleProfiler>(entry.substr(colon+1)));
         }
     }
+    // Profilers of other threads (BT2_SAMPLE_GS_THREADS, BT2_SAMPLE_THREAD) note samples only while this is set: the
+    // probe sets it from flip BT2_SAMPLE_FROM to flip BT2_SAMPLE_TO, so every thread is sampled over the same stretch.
+    static inline std::atomic<bool> window{std::getenv("BT2_SAMPLE_FROM")==nullptr};
     SampleProfiler(const SampleProfiler&)=delete;
     SampleProfiler& operator=(const SampleProfiler&)=delete;
     ~SampleProfiler() {
@@ -88,6 +92,7 @@ private:
                 LARGE_INTEGER begin,now;QueryPerformanceCounter(&begin);
                 do {YieldProcessor();QueryPerformanceCounter(&now);} while((now.QuadPart-begin.QuadPart)*1000000/frequency.QuadPart<interval_us);
             }
+            if(!window.load(std::memory_order_relaxed) && !own_window_)continue;
             if(SuspendThread(target_)==DWORD(-1))continue;
             CONTEXT context{};context.ContextFlags=CONTEXT_CONTROL|CONTEXT_INTEGER;
             if(GetThreadContext(target_,&context)) {
@@ -112,7 +117,7 @@ private:
         }
         timeEndPeriod(1);
     }
-    std::string path_;HANDLE target_=nullptr;
+    std::string path_;bool own_window_=false;HANDLE target_=nullptr;
     std::uint64_t program_begin_=0,program_end_=0;
     std::vector<Sample> samples_;
     std::atomic<bool> stop_{false};std::thread sampler_;

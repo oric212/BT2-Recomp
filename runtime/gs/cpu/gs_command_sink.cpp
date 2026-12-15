@@ -150,6 +150,7 @@ void GsCommandSink::startTransfer(std::uint64_t dir) {
         if(!w || !h || !sbw)
             throw std::runtime_error("Unsupported GS local-to-host transfer: spsm "+std::to_string(spsm)+" "+std::to_string(w)+"x"+std::to_string(h)
                 +" at "+std::to_string(sx)+","+std::to_string(sy)+" sbw "+std::to_string(sbw));
+        ++state.download_starts;
         state.download=true;state.dl_bp=sbp;state.dl_bw=sbw;state.dl_psm=spsm;state.dl_x=sx;state.dl_y=sy;state.dl_w=w;state.dl_h=h;state.dl_at=0;
         return;
     }
@@ -178,9 +179,13 @@ std::size_t GsCommandSink::downloadQwords() const {
 }
 
 void GsCommandSink::readDownload(std::span<std::uint8_t> out) {
-    if(!state.download)throw std::runtime_error("GS FIFO read without a local-to-host transfer");
+    skipDownload(out.size());
     std::fill(out.begin(),out.end(),std::uint8_t(0));
-    state.dl_at+=out.size();
+}
+
+void GsCommandSink::skipDownload(std::size_t bytes) {
+    if(!state.download)throw std::runtime_error("GS FIFO read without a local-to-host transfer");
+    state.dl_at+=bytes;
 }
 
 void GsCommandSink::packed(unsigned d,std::uint64_t lo,std::uint64_t hi,bool apply) {

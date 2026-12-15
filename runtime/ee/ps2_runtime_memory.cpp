@@ -65,7 +65,7 @@ void EeRuntime::frameGifChainStart(std::uint32_t value) {
     // GIF packets may continue across tags, so the data is joined and sent as one GS transaction.
     auto& g=gif_channel;
     if(g.qwc || (value&0xC0) || vif1.r.mskpath3)throw UnsupportedGuestMemory(0x1000A000,4); // Pending MADR data, TTE or TIE; PATH3 masked.
-    const auto chain=walkDmaSourceChain(std::span<const std::uint8_t>(memory_.data(),ram_size),g.tadr,"GIF");
+    const auto chain=walkSettledChain(g.tadr,"GIF"); // Deferred GS readbacks there written first.
     std::vector<std::uint8_t> data;
     for(const auto& c:chain.segments)data.insert(data.end(),c.data.begin(),c.data.end());
     if(!data.empty())gs_sink.transfer(data);
@@ -84,7 +84,7 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     // channel start before any effect; then it runs in order: UNPACK and MPG fill VU1 memory,
     // microprograms run to their end and their XGKICK packets (PATH1) reach the GS between the
     // DIRECT data (PATH2).
-    const auto chain=walkDmaSourceChain(std::span<const std::uint8_t>(memory_.data(),ram_size),v.tadr,"VIF1");
+    const auto chain=walkSettledChain(v.tadr,"VIF1"); // Deferred GS readbacks there written first.
     // The list's words and the first word index and address of each tag; the buffers are kept between lists.
     auto& words=vif1_list_words_;auto& tags=vif1_list_tags_;words.clear();tags.clear();
     chainWords(chain,words,&tags);
@@ -125,7 +125,7 @@ void EeRuntime::countDisplayFlip() {
 std::uint32_t EeRuntime::intcStatusPoll(std::uint8_t* rdram,R5900Context* context) {
     if(!(display_intc_stat&4) && current_thread_id==1 && !in_interrupt_) {
         if(intc_mask&4)deliverVblank(rdram,context);
-        else {display_intc_stat|=0xC;display_field=!display_field;gs_csr_cleared=false;++polled_vblanks;advanceLogicalField();}
+        else {display_intc_stat|=0xC;display_field=!display_field;gs_csr_cleared=false;++polled_vblanks;advanceLogicalField();settleGsDownloads();}
     }
     return display_intc_stat;
 }
@@ -189,6 +189,7 @@ void EeRuntime::Store32(std::uint8_t* rdram, R5900Context* context, std::uint32_
         // CHCR bits 16-31 (TAG) are read-only: a read-modify-write start carries the last tag back.
         if((value&0xFFFF)==0x105) {frameGifChainStart(value);return;}
         if((value&0xFFFF)!=0x101 || vif1.r.mskpath3 || !g.qwc || g.madr>=ram_size || std::size_t(g.qwc)*16>ram_size-g.madr)throw UnsupportedGuestMemory(address,4);
+        settleGsDownloadsIn(g.madr,std::size_t(g.qwc)*16);
         gs_sink.transfer(std::span<const std::uint8_t>(memory_.data()+g.madr,std::size_t(g.qwc)*16));
         g.bytes+=std::size_t(g.qwc)*16;g.madr+=g.qwc*16;g.qwc=0;g.chcr=value&0xFEFFu;++g.starts;dma_cis|=4; // CIS2.
         if(display_reset_phase==6 && ++display_clear_transfers==2)display_reset_phase=7; // Diagnostic: both clear requests sent.
@@ -269,6 +270,7 @@ bool EeRuntime::ipuWrite(std::uint32_t address,std::uint32_t value) {
         dmac_enabler=value;return true; // D_ENABLEW mirrors into D_ENABLER; no channel is running.
     }
     if((address==0x1000D000 || address==0x1000D400) && (value&0x100u)) {scratchpadTransfer(address,value);return true;}
+    if((address==0x1000B000 || address==0x1000B400) && (value&0x100u))settleGsDownloads(); // IPU DMA (gs_downloads_later.h).
     ipu.ram=std::span<const std::uint8_t>(memory_.data(),ram_size);
     ipu.output_ram=std::span<std::uint8_t>(memory_.data(),ram_size);ipu.output_scratchpad=scratchpad_;
     try {return scratchpad_dma.write32(address,value) || ipu.write32(address,value);}
@@ -280,6 +282,7 @@ bool EeRuntime::ipuWrite(std::uint32_t address,std::uint32_t value) {
 // mode (MOD 1) copies each tag's data from TADR's chain to SADR onwards. Other modes, tag transfer,
 // transfers that wrap the 16 KB scratchpad and channel interrupts are refused.
 void EeRuntime::scratchpadTransfer(std::uint32_t address,std::uint32_t value) {
+    settleGsDownloads(); // Its memory as a synchronous readback left it (gs_downloads_later.h).
     auto& c=scratchpad_dma.channels.at(address);
     const bool from_spr=address==0x1000D000;
     if(!from_spr && (value&0xFFu)==0x05 && !c.qwc) {

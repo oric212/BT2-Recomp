@@ -27,6 +27,9 @@ public:
     // original's level, sample for sample.
     unsigned music_percent=100,speech_percent=100,extra_percent=100,master_percent=100;
     std::uint64_t voice_samples=0;   // Output samples taken from voices.
+    // Whether the last field had sound of the game's own, before the player's volumes: what fast loading asks
+    // (host/loading_skip.h). The output alone reads silent at a volume of 0, and loading fields with sound then ran free.
+    bool audible=false;
 
     // The gain the original's player applies to a sample.
     static std::int32_t gained(std::int32_t sample,unsigned gain) {return gain==unity_gain?sample:(sample*std::int32_t(gain))>>8;}
@@ -56,11 +59,13 @@ public:
     std::vector<std::int16_t> field(const std::function<void(std::span<std::int32_t>)>& extra={}) {
         ticks_+=4004;const std::size_t count=ticks_/5;ticks_%=5;
         std::vector<std::int32_t> mix(count*2);
+        audible=false;
         for(auto& [key,v]:voices_) {
             if(!v.running)continue;
             const auto have=std::min(count,v.queue.size());
             const std::int32_t percent=std::int32_t(v.speech?speech_percent:music_percent);
             for(std::size_t n=0;n<have;++n) {
+                audible|=v.queue[n][0]!=0 || v.queue[n][1]!=0;
                 mix[n*2]+=v.queue[n][0]*percent/100;mix[n*2+1]+=v.queue[n][1]*percent/100;
             }
             v.queue.erase(v.queue.begin(),v.queue.begin()+std::ptrdiff_t(have));
@@ -69,10 +74,10 @@ public:
             if(have<count) {v.running=false;v.last=0;underruns+=unsigned(count-have);}
         }
         for(auto& sample:mix)sample=std::clamp(sample,-0x7FFF,0x7FFF); // The player's own clamp.
-        if(extra && extra_percent==100)extra(mix);
-        else if(extra) {
+        if(extra) {
+            // Rendered apart (the sources only add), to see whether they sounded at their own level.
             std::vector<std::int32_t> added(mix.size());extra(added);
-            for(std::size_t n=0;n<mix.size();++n)mix[n]+=added[n]*std::int32_t(extra_percent)/100;
+            for(std::size_t n=0;n<mix.size();++n) {audible|=added[n]!=0;mix[n]+=added[n]*std::int32_t(extra_percent)/100;}
         }
         if(master_percent!=100)for(auto& sample:mix)sample=std::int32_t(std::int64_t(sample)*master_percent/100);
         std::vector<std::int16_t> out(mix.size());

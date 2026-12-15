@@ -750,7 +750,11 @@ Cache).
   `BT2_SAMPLE_TO=<flip>` limit the stretch; `BT2_SAMPLE_INTERVAL_US=<n>` sets the interval (below 1000 it spins: about
   20,000 samples a second at 50).
 - **`BT2_SAMPLE_GS_THREADS=<prefix>`** samples each GS thread (the main renderer's, the in-between thread, the second
-  renderer's, in that order) into `<prefix>-<n>.txt`.
+  renderer's, in that order) into `<prefix>-<n>.txt`. With `BT2_SAMPLE_FROM`, these and `BT2_SAMPLE_THREAD`'s profilers
+  sample only from that flip to `BT2_SAMPLE_TO`, the same stretch as the game's thread.
+- **`BT2_SYNC_READBACKS=1`** answers the game's GS readbacks at once, waiting for the graphics card, instead of
+  deferring them ([readback plan](../plans/graphics/GS_READBACK_PLAN.md), "Deferred readbacks"); for comparisons
+  (`BT2_STATE_HASH`, `BT2_READBACK_DUMP`).
 - **`python tools/perf/profile_report.py <profile> build/probe/Release/bt2-entry-probe.map [--top N]`** lists the
   functions by share of samples, with the calling function for samples in library code (the game is linked with a map
   file for this). **`python tools/perf/profile_lines.py <profile> build/probe/Release/bt2-entry-probe.exe`** lists
@@ -826,7 +830,7 @@ Cache).
   reads each early picture back instead of showing it and compares it with the picture at its flip ("Early fight
   frames check" at the end), writing the first differing pairs to the folder.
 - **`BT2_SAMPLE_THREAD=<name>:<path>[;...]`** samples a worker thread as `BT2_SAMPLE_PROFILE` samples the game's:
-  `gs` (the main renderer's GS thread), `in-between` (the 60 fps in-between thread), `in-between-gs` (its GS thread);
+  `gs` (the main renderer's GS thread), `in-between` (the 60 fps in-between thread), `in-between-gs` (its GS thread), `presenter` (the window's presenter);
   written at the end of the run, read with `tools/perf/profile_report.py`.
 - **`BT2_PICTURE_AT_DEADLINE=1`** shows every picture at its field's deadline instead of ahead of it
   (`FramePacer::waitToShow`).
@@ -840,7 +844,8 @@ Cache).
 ### Fast forward and loading
 
 - **`BT2_FAST_LOADING=1`** (the setting "Fast loading", with the window or the audio device) runs silent loading
-  stretches at full speed (`host/loading_skip.h`). The end of the run says how many fields ran so.
+  stretches at full speed (`host/loading_skip.h`). The end of the run says how many fields ran so. Silence is the
+  game's own, before the volumes, so `BT2_MASTER_VOLUME=0` replays run as a player's session does.
 - **`BT2_FAST_FORWARD=1`** (with the window or the audio device) runs the whole run in fast forward, as when Tab is
   held. With `BT2_VIEWER_STATS=1` the statistics show its speed.
 

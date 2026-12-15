@@ -33,6 +33,7 @@ void EeRuntime::frameVif1Send(std::uint32_t value) {
     // Normal mode, from memory (CHCR 0x101): QWC quadwords at MADR are VIF codes and their data.
     auto& v=frame_vif1;
     if(!v.qwc || gs_readback.fdr || v.madr>=ram_size || std::size_t(v.qwc)*16>ram_size-v.madr)throw UnsupportedGuestMemory(0x10009000,4);
+    settleGsDownloadsIn(v.madr,std::size_t(v.qwc)*16);
     frameVif1Codes(wordsAt(std::span<const std::uint8_t>(memory_.data(),ram_size),v.madr,v.qwc));
     v.madr+=v.qwc*16;v.qwc=0;v.chcr=value&~0x100u;dma_cis|=2;++v.sends;
 }
@@ -42,16 +43,52 @@ void EeRuntime::frameVif1Receive(std::uint32_t value) {
     auto& v=frame_vif1;
     if(!v.qwc || !gs_readback.fdr || !gs_readback.busdir || v.qwc>gs_sink.downloadQwords()
         || v.madr>=ram_size || std::size_t(v.qwc)*16>ram_size-v.madr)throw UnsupportedGuestMemory(0x10009000,4);
-    gsDownload(std::span<std::uint8_t>(memory_.data()+v.madr,std::size_t(v.qwc)*16));
+    if(gs_download_take) { // Deferred: the bytes land when settled (gs_downloads_later.h).
+        try {noteGsDownloadStarts();gs_sink.skipDownload(std::size_t(v.qwc)*16);gs_downloads_later.toMemory(std::span<std::uint8_t>(memory_.data(),ram_size),v.madr,std::size_t(v.qwc)*16);}
+        catch(const std::runtime_error& e) {std::cerr<<"GS readback stopped: "<<e.what()<<'\n';throw UnsupportedGuestMemory(0x10005000,16);}
+    } else gsDownload(std::span<std::uint8_t>(memory_.data()+v.madr,std::size_t(v.qwc)*16));
     gs_readback.dma_qwords+=v.qwc;
     v.madr+=v.qwc*16;v.qwc=0;v.chcr=value&~0x100u;dma_cis|=2;
 }
 
 void EeRuntime::gsDownload(std::span<std::uint8_t> out) {
     // The CPU model advances the transfer (and supplies the pixels when it draws); in GPU-only mode
-    // the renderer holds VRAM and supplies them.
-    try {gs_sink.readDownload(out);if(gs_download_source)gs_download_source(out);}
+    // the renderer holds VRAM and supplies them, at once or, deferred, from its copy taken at the transfer's start.
+    try {
+        if(gs_download_take) {noteGsDownloadStarts();gs_sink.skipDownload(out.size());gs_downloads_later.now(std::span<std::uint8_t>(memory_.data(),ram_size),out,gs_download_take);}
+        else {gs_sink.readDownload(out);if(gs_download_source)gs_download_source(out);}
+    }
     catch(const std::runtime_error& e) {std::cerr<<"GS readback stopped: "<<e.what()<<'\n';throw UnsupportedGuestMemory(0x10005000,16);}
+}
+
+void EeRuntime::settleGsDownloads() {
+    if(!gs_download_take)return;
+    noteGsDownloadStarts();
+    if(!gs_downloads_later.transfers())return;
+    FrameProfile::Scope timed(frame_profile.gs_wait);
+    try {gs_downloads_later.settle(std::span<std::uint8_t>(memory_.data(),ram_size),gs_download_take);}
+    catch(const std::runtime_error& e) {std::cerr<<"GS readback stopped: "<<e.what()<<'\n';throw UnsupportedGuestMemory(0x10005000,16);}
+}
+
+DmaChain EeRuntime::walkSettledChain(std::uint32_t tadr,const char* channel) {
+    const std::span<const std::uint8_t> ram(memory_.data(),ram_size);
+    auto chain=walkDmaSourceChain(ram,tadr,channel);
+    if(!gs_downloads_later.transfers())return chain;
+    for(const auto& s:chain.segments) {
+        const bool data=!s.data.empty() && gs_downloads_later.overlaps(std::uint32_t(s.data.data()-memory_.data()),s.data.size());
+        if(data || gs_downloads_later.overlaps(s.tag,16)) {settleGsDownloads();return walkDmaSourceChain(ram,tadr,channel);}
+    }
+    return chain;
+}
+
+void EeRuntime::noteGsDownloadStarts() {
+    // Each local->host transfer the GS saw is one deferred transfer of the renderer, abandoned ones included; the
+    // newest is the one being read (its size from the sink, nothing of it read yet when first seen).
+    const auto starts=gs_sink.state.download_starts;
+    while(gs_download_starts_seen<starts) {
+        ++gs_download_starts_seen;
+        gs_downloads_later.started(gs_download_starts_seen==starts?gs_sink.state.dl_at+gs_sink.downloadQwords()*16:0);
+    }
 }
 
 bool EeRuntime::gsReadbackStore32(std::uint32_t address,std::uint32_t value) {

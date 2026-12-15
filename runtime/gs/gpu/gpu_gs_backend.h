@@ -61,6 +61,11 @@ public:
     void takeState(const GpuGsBackend& primary,unsigned slot);
     // The next quadwords of the local->host transfer the last TRXDIR started (zero past its end).
     void readFifo(std::span<std::uint8_t> out);
+    // Local->host transfers answered later (paraLLEl-GS's deferred readbacks, ee/gs_downloads_later.h): at a transfer's
+    // start the renderer copies its GS memory without waiting; takeDeferredReadback hands the oldest one's bytes over,
+    // waiting for that copy. Main renderer only, before any transfer.
+    void deferReadbacks();
+    bool takeDeferredReadback(std::span<std::uint8_t> out);
     // Submits queued work at a frame boundary (each flip) and advances the frame context: endFrame, then changeFrame,
     // which alone needs every other renderer on the device to stand still with no command buffer open.
     void flush();

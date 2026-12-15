@@ -56,13 +56,14 @@ slow fight fields were these reads.
   any wait), before a VIF1 or GIF DMA whose source holds a pending part, before scratchpad, IPU and SIF DMA, at a FIFO
   read, before a state hash, and before the run's memory dump. `BT2_SYNC_READBACKS=1` reads synchronously as before.
 
-**Checked: exact; not yet shown to help.** Unit tests (`gs-downloads-later`). Replay to flip 6420 (fight 1 and
+**Checked: exact, and it helps (2026-12-15).** Unit tests (`gs-downloads-later`). Replay to flip 6420 (fight 1 and
 fight 2's start, 18 readbacks): the guest-memory hash of all 10,657 fields and the 6.2 MB of readback bytes identical to
-the synchronous run. Timing is open: in the replays (headless paced and silent windowed) the graphics card ran far
-behind the user's live session (windowed: 54 pictures over a field, the slowest 129 ms, against 23 and 33 ms live), so
-the deferred wait still landed in the next field (headless paced: 45 late fight fields against 35 synchronous; windowed:
-fight 1's readbacks no longer late, fight 2's last one 42.9 ms late). Next: a replay whose graphics timing matches the
-live session ([implementation plan](../../project/IMPLEMENTATION_PLAN.md#next), item 1), then the comparison again; without a gain, `BT2_SYNC_READBACKS` behaviour goes back as the default.
+the synchronous run. Timing, on full silent windowed replays of the user's 7 recorded fights (which time like the live
+session since the fast-loading fix of the same day): at the 19 readbacks' moments, 4 picture gaps over 20 ms against
+15 with `BT2_SYNC_READBACKS=1` (live: 14); most of those moments now take a normal 17 ms. Over all fights: 99.14% of
+gaps within 1 ms of a field against 99.09%, 14.1 a minute more than 2 ms off against 16.3. Earlier replays showed no
+gain because fast loading ran their fight starts free (the master volume of 0 read as silence). Kept as the default;
+not yet played by the user.
 
 **Limit.** EE code reading a pending part before it settles would see the old bytes; BT2's routine only builds the
 packet. The state-hash comparison above would show any such read in the replayed stretch.

@@ -6,10 +6,9 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
 
 ## State
 
-- **Branch:** `master`, pushed up to `cf00b7b`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-15 12:14 on `cf00b7b` (battle hash `aeff76be1011da3b`, 31 of 31 comparisons).
-- **Uncommitted, not gated:** deferred GS readbacks (below). The user stopped the gate for it: no gate for a change
-  not shown to help.
+- **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
+- **Gate:** passed 2026-12-15 15:43 with deferred readbacks and the fast-loading fix (battle hash `aeff76be1011da3b`,
+  31 of 31 comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
   broadly, not one stutter at a time; refactor where it helps; silent windowed replays are fine for testing.
@@ -19,51 +18,28 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
 **The benchmark:** the user's 7 fights at their settings, `work/perf/bench60-20261215-115121/` (`pad.txt`,
 `latency.log*`, `run.log`; local only). Numbers in [PROG.md](../PROG.md), "The 60 fps benchmark".
 
-**Cause 1 found: the game's GS readbacks at fight starts.** The 2 or 3 long gaps 1 to 3 s into every fight. The game
-copies the shown picture back from the GS 2 to 4 times a fight (0x281360 → 0x27AB98 → 0x27A970, both 512 x 224
-PSMCT24 halves of the front buffer, read through 0x27A448 into an EE packet it uploads to GS 0x1C00/0x2300 after the
-next flip for a fade it draws with 0x27A740). paraLLEl-GS answered each copy by waiting for every queued GPU job, and
-the game's thread waited with it. Headless replay: 19 slow fight fields (88 to 154 ms) at the live worst flips
-(2,014, 2,114, 2,215, 2,281, 2,347, 6,219, 6,365, 6,389, 8,539, 8,740, 8,806, 8,872, 12,841, 12,858, 16,753,
-16,837, 16,861, 21,485, 21,502); the game thread 76% in `GsRenderThread::drain`, the GS thread 75% in
-`wait_timeline` under `init_transfer`; GPU drawing normal (about 12 ms a flip).
+**Done 2026-12-15:**
+- **Replays time like live play.** Fast loading read silence after the player's volumes, so the silent replays
+  (`BT2_MASTER_VOLUME=0`) ran fight starts free. Fixed in `services/audio_mixer.h` (`audible`, before the volumes).
+- **Deferred GS readbacks kept** ([readback plan](../plans/graphics/GS_READBACK_PLAN.md), "Deferred readbacks"): the
+  game's copies of the shown picture at fight starts no longer wait for the GPU queue. Full replays: 4 of the 19 copy
+  moments over 20 ms against 15 synchronous (live 14). `BT2_SYNC_READBACKS=1` gives the old behaviour; the
+  paraLLEl-GS patch `tools/graphics/gpu/parallel_gs_deferred_readbacks.patch` is in `config/parallel_gs.lock.json`.
 
-**Built, uncommitted: deferred readbacks** ([readback plan](../plans/graphics/GS_READBACK_PLAN.md), "Deferred
-readbacks"). The GPU snapshots GS memory at the copy; the bytes reach guest memory when the game first could see them
-(the next field, a DMA reading that memory, a SIF DMA, the scratchpad or IPU, the evidence dumps).
-- Files: `ee/gs_downloads_later.*` (new, with `tests/gs_downloads_later_tests.cpp`), `ee/ee_gs_readback.cpp`,
-  `ee/ee_runtime.h`, `ee/ps2_runtime_memory.cpp`, `ee/ee_sound_dispatch.cpp`, `ee/ps2_runtime_syscalls.cpp`,
-  `gs/cpu/gs_command_sink.*`, `gs/gpu/gpu_gs_backend.*`, `gs/gpu/gpu_gs_mirror.h`, `probe/entry_probe.cpp`,
-  `probe/probe_reports.cpp`; the paraLLEl-GS patch `tools/graphics/gpu/parallel_gs_deferred_readbacks.patch` (last in
-  `config/parallel_gs.lock.json`, applied in the local checkout). `BT2_SYNC_READBACKS=1` gives the old behaviour.
-- Diagnostics added: `BT2_SAMPLE_FROM`/`TO` now also limit the GS-thread and worker samplers; `BT2_SAMPLE_THREAD`
-  knows `presenter` (TOOLS.md).
-- **Checked:** unit tests; replay to flip 6,420 with `BT2_STATE_HASH`: all 10,657 fields' guest memory hashes and
-  the 6,193,152 readback bytes (`BT2_READBACK_DUMP`) equal to the synchronous run.
-- **Not shown to help:** the replays' graphics timing is unlike live play (next section), so the wait moved but did
-  not vanish: headless paced 45 late fight fields against 35 synchronous; silent windowed: fight 1's readbacks no
-  longer late, the worst 42.9 ms at field 10,597.
+**Next** (the implementation plan's items 1 to 3):
+1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone.
+2. Fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647, in-between pictures not ready; varies
+   between runs: 11 long gaps live and deferred, 3 synchronous).
+3. Mid-fight in-between pictures 2 to 5 ms late (about 14 a minute in the replay), with the in-between renderer's
+   submit stalls.
 
-**Open: replays do not time like live play.** In every replay of fight 1's start (flips 2,100 to 2,450), windowed or
-fullscreen, pictures wait 80 to 150 ms where live waited at most 33 ms. Ruled out, each by a replay: my change (the
-build of `cf00b7b` the same), HD textures, `BT2_VIEWER_STATS`, the window in the background (it was in front), other
-GPU users (none; the probe's 3D engine 50 to 80% busy a second). Seen: the presenter thread waits on the picture's
-copy fence (42% of its samples) while the game and GS threads idle; per-flip GPU pass times stay under 25 ms. Not yet
-tried: the player's own path (`BT2_PLAYER_SETTINGS`, `BT2_HOST_INPUT`).
-
-**Next** (the implementation plan's items 1 to 4):
-1. A replay that times like live play: through the player's path first; else time the whole graphics queue per
-   picture over flips 2,100 to 2,250.
-2. On it: deferred against synchronous readbacks; keep the change only if it helps, else revert it and the patch.
-   Then the gate, docs, commit.
-3. Fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647, in-between pictures not ready).
-4. Mid-fight in-between pictures 2 to 5 ms late (13 a minute), with the in-between renderer's submit stalls.
-
-**Replay tools** (scratch, not committed, in `C:\Users\oric2\AppData\Local\Temp\claude\s\346500664770\scratchpad`):
-`replay_env.py <bench> <flips> KEY=VALUE...` (the bench's `replay.py` plus variables; `KEY=-` removes one) and
-`stretch.py <latency.log> <first flip> <last flip>` (gaps of a stretch). Silent fullscreen replay: `BT2_VIEWER=1
-BT2_VIEWER_CLOSE=1 BT2_VIEWER_FULLSCREEN=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0 BT2_VARIABLE_REFRESH=1
-BT2_VIEWER_STATS=- BT2_LATENCY_LOG=<file>`. Without `BT2_VIEWER_CLOSE` the window stays open after the run.
+**Replaying the benchmark windowed and silent** (about 12 minutes for all fights; times like live play):
+`replay.py`'s variables plus `BT2_VIEWER=1 BT2_VIEWER_CLOSE=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0
+BT2_VARIABLE_REFRESH=1 BT2_LATENCY_LOG=<file>` and without `BT2_VIEWER_STATS` (add `BT2_VIEWER_FULLSCREEN=1` for
+fullscreen); `BT2_FRAME_LIMIT=2700` stops after fight 1's start. Then `latency_report.py <file> --fights`. Scratch
+helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\423460272746\scratchpad`:
+`replay_env.py <bench> <flips> KEY=VALUE...` (`KEY=-` removes one), `stretch.py <log> <first> <last>`,
+`at_flips.py <logs>` (the worst gap at each of the 19 readback flips).
 
 ## Waiting for the user
 
@@ -136,7 +112,7 @@ Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with hou
 
 - **Rebuild Release (all) before handing a build over;** a build fails to link while a game window is open.
 - **Measure at the user's settings and content;** headless for processor work, the window for what the player sees;
-  a replay's graphics timing is not yet the live one (above): check it against the live log before trusting it.
+  a silent replay times like live play only since the fast-loading fix (2026-12-15): check a new replay setup against the live log before trusting it.
 - **Show a timing change helps before the gate;** an exact change without a gain is not kept.
 - **Smoothness is judged on the display's side** and runs of the same setup can differ: repeat a run before believing
   a change.

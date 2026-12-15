@@ -36,6 +36,8 @@
 #include "services/devices/pad_input.h"
 #include "services/sound_sampler.h"
 #include "stopped_dma_channels.h"
+#include "gs_downloads_later.h"
+#include "dma_chain.h"
 #include "vu/vif1.h"
 #include <memory>
 struct EeExecutionOwner;
@@ -523,6 +525,17 @@ public:
     // CSR, and counters. gs_download_source supplies local->host pixels when the GPU renderer holds VRAM.
     struct GsReadback {bool fdr=false,busdir=false;unsigned finishes_cleared=0,downloads=0;std::uint64_t dma_qwords=0,fifo_qwords=0;} gs_readback;
     std::function<void(std::span<std::uint8_t>)> gs_download_source;
+    // Deferred readbacks (gs_downloads_later.h): set, gs_download_take hands over the oldest deferred transfer's bytes
+    // and DMA to memory writes them when settled (settleGsDownloads) instead of waiting for the graphics card.
+    GsDownloadsLater::Take gs_download_take;
+    GsDownloadsLater gs_downloads_later;
+    std::uint64_t gs_download_starts_seen=0;
+    void settleGsDownloads();
+    // Before a DMA reads guest memory [address, address + size): the deferred parts there are written first.
+    void settleGsDownloadsIn(std::uint32_t address,std::size_t size) {if(gs_downloads_later.overlaps(address,size))settleGsDownloads();}
+    // A source chain about to be sent, walked again when its tags or data held deferred parts (now written).
+    DmaChain walkSettledChain(std::uint32_t tadr,const char* channel);
+    void noteGsDownloadStarts();
     bool gsFinishPending() const {return gs_sink.state.finishes!=gs_readback.finishes_cleared;}
     void frameVif1Codes(std::span<const std::uint32_t> words);
     void frameVif1Send(std::uint32_t value);

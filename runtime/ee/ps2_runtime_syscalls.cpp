@@ -45,6 +45,7 @@ void EeRuntime::handleSyscall(std::uint8_t* rdram, R5900Context* context, std::u
     if(code==0 && main_priority_admissions && !startup_scheduler_active && current_thread_id==1
         && handleAdmittedIntcSyscall(rdram,selector,context)) return;
     // Native SIF RPC services (runtime/services/) answer the game's requests and DMA status polls.
+    if(code==0 && selector==0x77) settleGsDownloads(); // SIF DMA reads guest memory (deferred GS readbacks, gs_downloads_later.h).
     if(code==0 && selector==0x77 && handleNativeSifDma(rdram,context))return;
     if(code==0 && selector==0x76 && handleNativeDmaStat(context))return;
     // SIF registers, SIF0 chain, DMAC handlers and channels, SIF system commands (services/sif_system.cpp).

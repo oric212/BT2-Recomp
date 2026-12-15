@@ -184,6 +184,7 @@ void EeRuntime::deliverVblank(std::uint8_t* rdram,R5900Context* interrupted) {
         throw std::runtime_error("Bootstrap execution budget exceeded; no display flip for "+std::to_string(flipless_field_limit)+" fields"+where);
     }
     nativeCriVblank(interrupted); // CRI stream buffers returned for this field; a paced run waits for the field's deadline here.
+    settleGsDownloads();          // Readbacks deferred in the field that ended land now, after its deadline (gs_downloads_later.h).
     nativePadVblank(rdram);       // Pad state for this field, before EE handlers run; live input is read after that wait.
     runIntcHandlers(rdram,interrupted,cause,"VBLANK_START handler");
     runReadyThreads(rdram,interrupted); // Woken threads above the interrupted one run on return.
