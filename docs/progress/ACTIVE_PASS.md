@@ -7,8 +7,8 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-15 15:43 with deferred readbacks and the fast-loading fix (battle hash `aeff76be1011da3b`,
-  31 of 31 comparisons).
+- **Gate:** passed 2026-12-15 17:22 with the GPU memory reserve (battle hash `aeff76be1011da3b`, 31 of 31
+  comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
   broadly, not one stutter at a time; refactor where it helps; silent windowed replays are fine for testing.
@@ -26,20 +26,29 @@ Updated 2026-12-15. The state for the next pass; finished work with its numbers 
   moments over 20 ms against 15 synchronous (live 14). `BT2_SYNC_READBACKS=1` gives the old behaviour; the
   paraLLEl-GS patch `tools/graphics/gpu/parallel_gs_deferred_readbacks.patch` is in `config/parallel_gs.lock.json`.
 
+- **GPU memory made ahead for fights** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Memory grown
+  mid-fight"): renderers growing GPU memory mid-fight (a 64 MB block from the driver, 2 to 6 ms under Granite's
+  memory lock) made in-between pictures late. `gs/gpu/gpu_memory_reserve.*` makes the blocks at the load before a
+  fight and gives them back 5 s after it; Granite patch `tools/graphics/gpu/granite_memory_reserve.patch` in the lock.
+  The start table is the most the user's 7 fights used; the user's aim is about 6 GB of video memory in use.
+
 **Next** (the implementation plan's items 1 to 3):
-1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone.
+1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.
 2. Fight 4's first 0.3 s at 30 pictures a second (flips 10,640 to 10,647, in-between pictures not ready; varies
    between runs: 11 long gaps live and deferred, 3 synchronous).
-3. Mid-fight in-between pictures 2 to 5 ms late (about 14 a minute in the replay), with the in-between renderer's
-   submit stalls.
+3. Mid-fight in-between pictures 2 to 5 ms late (about 14 a minute in the replay): the in-between renderer's GS
+   thread slow at heavy frames (fight 1's flips 2,220, 2,353, 2,832: 20 to 33 ms; about 100 late pictures a replay),
+   then GPU work or copies finishing late (about 45).
 
 **Replaying the benchmark windowed and silent** (about 12 minutes for all fights; times like live play):
 `replay.py`'s variables plus `BT2_VIEWER=1 BT2_VIEWER_CLOSE=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0
 BT2_VARIABLE_REFRESH=1 BT2_LATENCY_LOG=<file>` and without `BT2_VIEWER_STATS` (add `BT2_VIEWER_FULLSCREEN=1` for
 fullscreen); `BT2_FRAME_LIMIT=2700` stops after fight 1's start. Then `latency_report.py <file> --fights`. Scratch
-helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\423460272746\scratchpad`:
+helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\186568751148\scratchpad`:
 `replay_env.py <bench> <flips> KEY=VALUE...` (`KEY=-` removes one), `stretch.py <log> <first> <last>`,
-`at_flips.py <logs>` (the worst gap at each of the 19 readback flips).
+`at_flips.py <logs>` (the worst gap at each of the 19 readback flips), `run_bench.sh <name> [KEY=VALUE...]` (a
+replay with all logs; `FLIPS=<n>` stops early), `classify2.py <log>` (each late picture's cause from the picture
+line and the early-times CSV), `abreport.py <runs>` (fight 1's first 40 s).
 
 ## Waiting for the user
 

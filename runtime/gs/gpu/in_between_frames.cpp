@@ -269,14 +269,22 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
                 picture_=mirror_.vsync(display,crt_mode,field);
                 const auto after=Clock::now()-field_end;
                 // BT2_EARLY_TIMES_LOG=<file>: each early in-between picture's times in ms after its field's end (the task's
-                // start, its submit, the scanout done, the usual moment before it) and the frame's streamed parts in ms.
-                static std::ofstream times=[] {const char* p=std::getenv("BT2_EARLY_TIMES_LOG");std::ofstream f;if(p) {f.open(p);f<<"field,task,submitted,scanned,usual,take,blend,run,finish,streamed,pairing,aligned,edits\n";}return f;}();
+                // start, its submit, the scanout done, the usual moment before it), the frame's streamed parts in ms, and the field's end
+                // when the list began to stream (steady clock, us), and its GS thread's time since the last one (ms).
+                static std::ofstream times=[] {const char* p=std::getenv("BT2_EARLY_TIMES_LOG");std::ofstream f;if(p) {f.open(p);f<<"field,task,submitted,scanned,usual,take,blend,run,finish,streamed,pairing,aligned,edits,field_end_us,list_us,gs_busy,gs_processor,gs_paused\n";}return f;}();
                 if(times.is_open()) {
                     const auto ms=[&](Clock::time_point t){return std::chrono::duration<double,std::milli>(t-field_end).count();};
                     const auto& s=stream_.split;
                     times<<field<<','<<ms(task_begin)<<','<<ms(submitted)<<','<<std::chrono::duration<double,std::milli>(after).count()<<','
                          <<std::chrono::duration<double,std::milli>(early_moment_.now()).count()<<','<<s.take*1e3<<','<<s.blend*1e3<<','<<s.run*1e3<<','
-                         <<s.finish*1e3<<','<<stream_.seconds*1e3<<','<<stream_.pairing*1e3<<','<<stream_.aligned<<','<<stream_.edits<<'\n';
+                         <<s.finish*1e3<<','<<stream_.seconds*1e3<<','<<stream_.pairing*1e3<<','<<stream_.aligned<<','<<stream_.edits<<','
+                         <<std::chrono::duration_cast<std::chrono::microseconds>(field_end.time_since_epoch()).count()<<','
+                         <<std::chrono::duration_cast<std::chrono::microseconds>(stream_.began.time_since_epoch()).count()<<',';
+                    // The renderer's GS thread since the last early picture: working (wall), its processor time, standing still.
+                    static GsRenderThread::Totals last;
+                    const auto gs=mirror_.renderThreadTotals();
+                    times<<(gs.busy-last.busy)*1e3<<','<<(gs.processor-last.processor)*1e3<<','<<(gs.paused-last.paused)*1e3<<'\n';
+                    last=gs;
                 }
                 if(!picture_.first || after>limit)++early_late;
                 else {
@@ -314,7 +322,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     const auto begin=Clock::now();
     const double begin_processor=threadProcessorSeconds();
     if(first) {
-        stream_=Stream{};early_drawn_=false;
+        stream_=Stream{};stream_.began=begin;early_drawn_=false;
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
         mirror_.takeState(primary_,slot);

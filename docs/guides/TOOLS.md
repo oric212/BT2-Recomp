@@ -785,7 +785,7 @@ Cache).
   tool run, as F8 does in play.
 - **`BT2_LATENCY_LOG=<file>`** (with the window) writes each shown flip's time and when it was handed over. The
   presenter adds `<file>.presents` with each present and the refresh Windows reported for it, and a line
-  `picture,<flip returned>,<kind>,<flip called>` per picture (kinds: `F` handed over by the game's or GS thread, `C` a cut's frame repeated at the in-between moment, `B`
+  `picture,<presented>,<kind>,<flip called>,<presented for>,<due>,<taken>,<GPU done>` per picture (times in us; kinds: `F` handed over by the game's or GS thread, `C` a cut's frame repeated at the in-between moment, `B`
   in-between, `E` early in-between, `M` a frame's held picture, `P` predicted, `R` shown again); `<file>.replaced`
   lists pictures a newer one replaced before they were presented.
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
@@ -819,8 +819,14 @@ Cache).
   the BT3 port does, so the presenter keeps its 60 a second instead of a gap of two fields.
 - **`BT2_EARLY_TIMES_LOG=<file>`** writes a CSV line per early in-between picture of a 60 fps fight: when its task
   began, its submit and scanout ended, and the usual moment, in ms after its field's end; the frame's streamed parts
-  (state taken, blend, of it the pairing, VIF1/VU1 run, submits) in ms; the alignment's length and edits
-  (`gs/gpu/in_between_frames.cpp`). Late pictures are those scanned out well past the usual moment.
+  (state taken, blend, of it the pairing, VIF1/VU1 run, submits) in ms; the alignment's length and edits; when its
+  field ended and its list came (us); and the in-between renderer's GS thread during it: busy, on a processor (cycle
+  counted, `host/thread_time.h`) and paused, in ms (`gs/gpu/in_between_frames.cpp`). Late pictures are those scanned
+  out well past the usual moment.
+- **`BT2_GPU_MEMORY_RESERVE=0`** turns off the GPU memory made ahead for fights (`gs/gpu/gpu_memory_reserve.h`): by
+  default it is made at the load before a fight and given back 5 s after it. The run ends with what was made ahead,
+  still grown mid-fight and given back, and each kind's most in use (the form of the start table in
+  `gpu_memory_reserve.cpp`).
 - **`BT2_LATE_KEEPS_GRID=0`** times a 60 fps fight frame's own picture a field after its early in-between picture as
   presented, as before 2026-12-14; by default a field after the in-between picture's planned moment, at least half a
   field after a late one (`probe/entry_probe.cpp`, show_early_sixty).

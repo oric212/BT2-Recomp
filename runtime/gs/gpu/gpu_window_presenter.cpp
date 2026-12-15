@@ -457,7 +457,7 @@ void GpuWindowPresenter::run() {
             const auto flipped=std::chrono::steady_clock::now();
             last_present_=present_at==at?flipped:at;
             if(!(prepared?state_->wsi->flip():state_->wsi->end_frame()))throw std::runtime_error("GPU presenter: presenting failed");
-            logPresent(request.queued_us,done,request.kind,flipped);
+            logPresent(request.queued_us,done,request.kind,flipped,present_at,request.due,started);
             if(request.kind!='R') {std::lock_guard counted(presents_lock_);++presents_.count;presents_.last=flipped;}
             dump_->presented(*device_,request.kind,flipped);
             std::lock_guard guard(lock_);last_shown_=std::move(request);
@@ -470,11 +470,15 @@ std::chrono::steady_clock::duration GpuWindowPresenter::usualCompletion(std::chr
     return completion_.note(std::max(took,std::chrono::steady_clock::duration::zero()));
 }
 
-void GpuWindowPresenter::logPresent(long long queued_us,std::chrono::steady_clock::time_point done,char kind,std::chrono::steady_clock::time_point flipped) {
+void GpuWindowPresenter::logPresent(long long queued_us,std::chrono::steady_clock::time_point done,char kind,std::chrono::steady_clock::time_point flipped,
+                                    std::chrono::steady_clock::time_point planned,std::chrono::steady_clock::time_point due,std::chrono::steady_clock::time_point started) {
     static std::ofstream log=[] {const char* p=std::getenv("BT2_LATENCY_LOG");return p?std::ofstream(std::string(p)+".presents"):std::ofstream();}();
     if(!log.is_open())return;
     const auto now_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    log<<"picture,"<<now_us<<','<<kind<<','<<std::chrono::duration_cast<std::chrono::microseconds>(flipped.time_since_epoch()).count()<<'\n';
+    const auto us=[](std::chrono::steady_clock::time_point t){return std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count();};
+    // Then the time it was presented for (its due time plus the usual GPU completion), its due time (the time asked for, or
+    // when handed over), when this thread took it, and when its GPU work and copy were done.
+    log<<"picture,"<<now_us<<','<<kind<<','<<us(flipped)<<','<<us(planned)<<','<<us(due)<<','<<us(started)<<','<<us(done)<<'\n';
     std::uint64_t last=0,shown=0;std::int64_t shown_qpc=0;
     if(!state_->wsi->get_dxgi_frame_statistics(last,shown,shown_qpc))return;
     log<<"present,"<<last<<','<<queued_us<<','<<now_us<<','<<std::chrono::duration_cast<std::chrono::microseconds>(done.time_since_epoch()).count()<<'\n';

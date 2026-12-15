@@ -72,9 +72,12 @@ private:
     // BT2_LATENCY_LOG=<path>: <path>.presents gets each present (its DXGI present count, when it was handed
     // over, when presented and when its copy was done on the GPU) and each present the display has shown
     // since (its count and the refresh's time), in microseconds of the steady clock; and for each present a line
-    // "picture,<presented>,<kind>,<flip called>" (showPicture's kinds; presented: when the flip returned), and
+    // "picture,<presented>,<kind>,<flip called>,<presented for>,<due>,<taken>,<GPU done>" (showPicture's kinds; presented:
+    // when the flip returned; presented for: its due time plus the usual completion), and
     // "replaced,<kind>,<kind>" for a picture handed over that a newer one replaced before it was presented.
-    void logPresent(long long queued_us,std::chrono::steady_clock::time_point done,char kind,std::chrono::steady_clock::time_point flipped);
+    void logPresent(long long queued_us,std::chrono::steady_clock::time_point done,char kind,std::chrono::steady_clock::time_point flipped,
+                    std::chrono::steady_clock::time_point planned,std::chrono::steady_clock::time_point due,
+                    std::chrono::steady_clock::time_point started);
     // BT2_PRESENT_DUMP=<first>:<count>:<absolute folder> (a check of what the screen shows): the renderer's pictures
     // presented from the <first>-th on (counted from 1), made 480 pixels wide, written as <folder>/<n>.ppm with
     // <folder>/index.txt ("<n> <kind> <present time in us>") once <count> are taken.

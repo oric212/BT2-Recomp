@@ -1,0 +1,441 @@
+diff --git a/Granite/vulkan/memory_allocator.cpp b/Granite/vulkan/memory_allocator.cpp
+index f272816b..be280e05 100644
+--- a/Granite/vulkan/memory_allocator.cpp
++++ b/Granite/vulkan/memory_allocator.cpp
+@@ -461,7 +461,7 @@ void DeviceAllocator::internal_free(uint32_t size, uint32_t memory_type, Allocat
+ 
+ 	heap.blocks.push_back({ memory, size, memory_type, mode });
+ 	if (memory_heap_is_budget_critical[mem_props.memoryTypes[memory_type].heapIndex])
+-		heap.garbage_collect(device);
++		collect(heap);
+ }
+ 
+ void DeviceAllocator::internal_free_no_recycle(uint32_t size, uint32_t memory_type, VkDeviceMemory memory)
+@@ -474,7 +474,206 @@ void DeviceAllocator::internal_free_no_recycle(uint32_t size, uint32_t memory_ty
+ void DeviceAllocator::garbage_collect()
+ {
+ 	for (auto &heap : heaps)
+-		heap.garbage_collect(device);
++		collect(heap);
++}
++
++void DeviceAllocator::collect(Heap &heap)
++{
++	for (auto &block : heap.blocks)
++		for (auto &k : kinds)
++			if (k.size == block.size && k.type == block.type && k.mode == block.mode && k.live)
++				k.live--;
++	heap.garbage_collect(device);
++}
++
++DeviceAllocator::Kind &DeviceAllocator::kind(uint32_t size, uint32_t type, AllocationMode mode)
++{
++	for (auto &k : kinds)
++		if (k.size == size && k.type == type && k.mode == mode)
++			return k;
++	Kind k = {};
++	k.size = size;
++	k.type = type;
++	k.mode = mode;
++	kinds.push_back(k);
++	return kinds.back();
++}
++
++uint32_t DeviceAllocator::free_count(const Kind &k) const
++{
++	uint32_t count = 0;
++	for (auto &block : heaps[mem_props.memoryTypes[k.type].heapIndex].blocks)
++		if (block.size == k.size && block.type == k.type && block.mode == k.mode)
++			count++;
++	return count;
++}
++
++void DeviceAllocator::note_in_use(Kind &k)
++{
++	uint32_t free = free_count(k);
++	uint32_t in_use = k.live > free ? k.live - free : 0;
++	if (fight)
++	{
++		k.peak = (std::max)(k.peak, in_use);
++		// A spare taken or a block grown: one more is made ahead.
++		if (k.grew_in_fight && free == 0 && on_reserve_wanted)
++			on_reserve_wanted();
++	}
++}
++
++void DeviceAllocator::set_fight(bool fight_)
++{
++	if (fight == fight_)
++		return;
++	fight = fight_;
++	if (fight)
++	{
++		for (auto &k : kinds)
++		{
++			k.peak = 0;
++			k.failed = false;
++		}
++		if (on_reserve_wanted)
++			on_reserve_wanted();
++	}
++	else
++	{
++		for (auto &k : kinds)
++			k.learnt = (std::max)(k.learnt, k.peak);
++	}
++}
++
++std::vector<DeviceAllocator::KindReport> DeviceAllocator::reserve_report() const
++{
++	std::vector<KindReport> out;
++	for (auto &k : kinds)
++		out.push_back({ k.size, k.mode, mem_props.memoryTypes[k.type].propertyFlags, (std::max)(k.learnt, k.peak), k.live, k.grown });
++	return out;
++}
++
++void DeviceAllocator::seed_reserve(uint32_t size, AllocationMode mode, VkMemoryPropertyFlags properties, uint32_t blocks)
++{
++	for (uint32_t type = 0; type < mem_props.memoryTypeCount; type++)
++	{
++		if (mem_props.memoryTypes[type].propertyFlags != properties)
++			continue;
++		auto &k = kind(size, type, mode);
++		k.learnt = (std::max)(k.learnt, blocks);
++		k.grew_in_fight = true;
++		return;
++	}
++}
++
++bool DeviceAllocator::reserve_request(ReserveRequest *request)
++{
++	if (!fight)
++		return false;
++	HeapBudget budgets[VK_MAX_MEMORY_HEAPS];
++	get_memory_budget_nolock(budgets);
++	for (auto &k : kinds)
++	{
++		if (!k.grew_in_fight || k.failed)
++			continue;
++		uint32_t free = free_count(k);
++		uint32_t in_use = k.live > free ? k.live - free : 0;
++		uint32_t wanted = (std::max)(k.learnt, in_use) + 1;
++		if (k.live >= wanted)
++			continue;
++		// Never past reserve_max_bytes in use on the heap, nor three quarters of its budget.
++		auto &budget = budgets[mem_props.memoryTypes[k.type].heapIndex];
++		if (budget.device_usage + k.size > (std::min)(reserve_max_bytes, budget.budget_size / 4 * 3))
++		{
++			reserve_stats.capped++;
++			continue;
++		}
++		*request = { k.size, k.type, k.mode };
++		return true;
++	}
++	return false;
++}
++
++VkMemoryAllocateInfo DeviceAllocator::allocate_info(uint32_t size, uint32_t memory_type, AllocationMode mode,
++                                                    VkMemoryPriorityAllocateInfoEXT *priority,
++                                                    VkMemoryAllocateFlagsInfo *flags) const
++{
++	VkMemoryAllocateInfo info = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, size, memory_type };
++	if (device->get_device_features().memory_priority_features.memoryPriority)
++	{
++		*priority = { VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT };
++		switch (mode)
++		{
++		case AllocationMode::LinearDeviceHighPriority:
++		case AllocationMode::OptimalRenderTarget:
++			priority->priority = 1.0f;
++			break;
++		case AllocationMode::LinearDevice:
++		case AllocationMode::OptimalResource:
++			priority->priority = 0.5f;
++			break;
++		default:
++			priority->priority = 0.0f;
++			break;
++		}
++		priority->pNext = info.pNext;
++		info.pNext = priority;
++	}
++	if (device->get_device_features().vk12_features.bufferDeviceAddress && allocation_mode_supports_bda(mode))
++	{
++		*flags = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO };
++		flags->flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
++		flags->pNext = info.pNext;
++		info.pNext = flags;
++	}
++	return info;
++}
++
++VkResult DeviceAllocator::make_reserved_block(const ReserveRequest &request, VkDeviceMemory *memory)
++{
++	VkMemoryPriorityAllocateInfoEXT priority;
++	VkMemoryAllocateFlagsInfo flags;
++	auto info = allocate_info(request.size, request.type, request.mode, &priority, &flags);
++	return table->vkAllocateMemory(device->get_device(), &info, nullptr, memory);
++}
++
++void DeviceAllocator::reserve_failed(const ReserveRequest &request, VkResult result)
++{
++	kind(request.size, request.type, request.mode).failed = true;
++	reserve_stats.failed++;
++	reserve_stats.last_failure = int32_t(result);
++}
++
++void DeviceAllocator::add_reserved_block(const ReserveRequest &request, VkDeviceMemory memory)
++{
++	auto &heap = heaps[mem_props.memoryTypes[request.type].heapIndex];
++	heap.size += request.size;
++	heap.blocks.push_back({ memory, request.size, request.type, request.mode });
++	kind(request.size, request.type, request.mode).live++;
++	reserve_stats.reserved++;
++}
++
++std::vector<VkDeviceMemory> DeviceAllocator::take_free_blocks()
++{
++	std::vector<VkDeviceMemory> out;
++	for (auto &heap : heaps)
++	{
++		for (auto &block : heap.blocks)
++		{
++			out.push_back(block.memory);
++			heap.size -= block.size;
++			auto &k = kind(block.size, block.type, block.mode);
++			if (k.live)
++				k.live--;
++		}
++		heap.blocks.clear();
++	}
++	reserve_stats.released += uint32_t(out.size());
++	return out;
++}
++
++void DeviceAllocator::free_blocks(const std::vector<VkDeviceMemory> &blocks)
++{
++	for (auto memory : blocks)
++		table->vkFreeMemory(device->get_device(), memory, nullptr);
+ }
+ 
+ void *DeviceAllocator::map_memory(const DeviceAllocation &alloc, MemoryAccessFlags flags,
+@@ -602,7 +801,9 @@ bool DeviceAllocator::internal_allocate(
+ 			                       0, reinterpret_cast<void **>(host_memory)) != VK_SUCCESS)
+ 				return false;
+ 		}
++		auto &k = kind(size, memory_type, mode);
+ 		heap.blocks.erase(itr);
++		note_in_use(k);
+ 		return true;
+ 	}
+ 
+@@ -636,7 +837,7 @@ bool DeviceAllocator::internal_allocate(
+ 		{
+ 			LOGW("Will exceed memory budget, cleaning up ...\n");
+ 			log_heap_index();
+-			heap.garbage_collect(device);
++			collect(heap);
+ 		}
+ 
+ 		get_memory_budget_nolock(budgets);
+@@ -747,6 +948,18 @@ bool DeviceAllocator::internal_allocate(
+ 	{
+ 		heap.size += size;
+ 		*memory = device_memory;
++		if (dedicated_object == 0 && !external && !memory_heap_is_budget_critical[heap_index])
++		{
++			auto &k = kind(size, memory_type, mode);
++			k.live++;
++			if (fight)
++			{
++				k.grew_in_fight = true;
++				k.grown++;
++				reserve_stats.grown_in_fights++;
++			}
++			note_in_use(k);
++		}
+ 
+ 		if (host_visible)
+ 		{
+diff --git a/Granite/vulkan/memory_allocator.hpp b/Granite/vulkan/memory_allocator.hpp
+index 8af7d2b1..ac5c8d79 100644
+--- a/Granite/vulkan/memory_allocator.hpp
++++ b/Granite/vulkan/memory_allocator.hpp
+@@ -37,6 +37,7 @@
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <vector>
++#include <functional>
+ 
+ namespace Vulkan
+ {
+@@ -274,7 +275,73 @@ public:
+ 	void internal_free(uint32_t size, uint32_t memory_type, AllocationMode mode, VkDeviceMemory memory, bool is_mapped);
+ 	void internal_free_no_recycle(uint32_t size, uint32_t memory_type, VkDeviceMemory memory);
+ 
++	// BT2 Recomp patch (granite_memory_reserve.patch): memory reserved for fights. Getting a block from the driver
++	// takes 2 to 6 ms, under the device's memory lock, so a renderer that grows mid-fight stalls every thread that
++	// allocates. Each kind of block (size, memory type, mode) the allocator got from the driver is counted. During a
++	// fight a kind that grew is kept at its learnt peak in use plus a spare; the blocks are made by reserve_request,
++	// make_reserved_block (outside the lock) and add_reserved_block. At a fight's end the peak is learnt and the free
++	// blocks are taken back (take_free_blocks, freed outside the lock by free_blocks). Called under the memory lock
++	// unless said otherwise; on_reserve_wanted is called (under it) when a block should be made.
++	struct ReserveRequest
++	{
++		uint32_t size;
++		uint32_t type;
++		AllocationMode mode;
++	};
++	void set_fight(bool fight);
++	bool reserve_request(ReserveRequest *request);
++	VkResult make_reserved_block(const ReserveRequest &request, VkDeviceMemory *memory); // Without the lock.
++	void add_reserved_block(const ReserveRequest &request, VkDeviceMemory memory);
++	void reserve_failed(const ReserveRequest &request, VkResult result);
++	std::vector<VkDeviceMemory> take_free_blocks();
++	void free_blocks(const std::vector<VkDeviceMemory> &blocks); // Without the lock.
++	std::function<void ()> on_reserve_wanted;
++	// The kinds by size, mode and memory properties (portable between cards): what fights used at most (learnt), and
++	// seed, before any fight, the most expected (the recorded fights'); the reserve stays under max_bytes in use on the heap.
++	struct KindReport
++	{
++		uint32_t size;
++		AllocationMode mode;
++		VkMemoryPropertyFlags properties;
++		uint32_t learnt;
++		uint32_t live;
++		uint32_t grown; // Blocks of the kind grown during fights.
++	};
++	std::vector<KindReport> reserve_report() const;
++	void seed_reserve(uint32_t size, AllocationMode mode, VkMemoryPropertyFlags properties, uint32_t blocks);
++	VkDeviceSize reserve_max_bytes = VkDeviceSize(6) << 30;
++	struct ReserveStats
++	{
++		uint32_t grown_in_fights = 0; // Blocks a renderer had to get from the driver during a fight.
++		uint32_t reserved = 0; // Blocks made ahead.
++		uint32_t released = 0; // Free blocks given back at fights' ends.
++		uint32_t failed = 0; // Blocks the driver refused to make ahead.
++		int32_t last_failure = 0; // Its VkResult.
++		uint32_t capped = 0; // Blocks not made ahead: the heap at reserve_max_bytes or its budget.
++	};
++	ReserveStats reserve_stats;
++
+ private:
++	struct Kind
++	{
++		uint32_t size;
++		uint32_t type;
++		AllocationMode mode;
++		uint32_t live = 0; // Blocks from the driver, in use or free.
++		uint32_t peak = 0; // The most in use during this fight.
++		uint32_t learnt = 0; // The most in use during a fight so far.
++		bool grew_in_fight = false;
++		uint32_t grown = 0;
++		bool failed = false; // The driver refused a block made ahead: not asked again this fight.
++	};
++	std::vector<Kind> kinds;
++	bool fight = false;
++	Kind &kind(uint32_t size, uint32_t type, AllocationMode mode);
++	uint32_t free_count(const Kind &k) const;
++	void note_in_use(Kind &k);
++	VkMemoryAllocateInfo allocate_info(uint32_t size, uint32_t memory_type, AllocationMode mode,
++	                                   VkMemoryPriorityAllocateInfoEXT *priority, VkMemoryAllocateFlagsInfo *flags) const;
++
+ 	Util::ObjectPool<MiniHeap> object_pool;
+ 	std::vector<std::unique_ptr<Allocator>> allocators;
+ 	Device *device = nullptr;
+@@ -297,6 +364,7 @@ private:
+ 	};
+ 
+ 	std::vector<Heap> heaps;
++	void collect(Heap &heap); // BT2 Recomp patch: garbage_collect with the kinds counted.
+ 	bool memory_heap_is_budget_critical[VK_MAX_MEMORY_HEAPS] = {};
+ 	void get_memory_budget_nolock(HeapBudget *heaps);
+ };
+diff --git a/Granite/vulkan/device.hpp b/Granite/vulkan/device.hpp
+--- a/Granite/vulkan/device.hpp
++++ b/Granite/vulkan/device.hpp
+@@ -273,6 +273,16 @@ public:
+ 
+ 	void wait_idle();
+ 
++	// BT2 Recomp patch (granite_memory_reserve.patch): memory reserved for fights (DeviceAllocator). The driver's
++	// allocations and frees run outside the memory lock.
++	void set_memory_fight(bool fight);
++	bool reserve_memory_block(); // One block made ahead; false when none is wanted.
++	void release_free_memory(); // The free blocks given back to the driver.
++	void set_memory_reserve_wanted(std::function<void ()> wanted);
++	DeviceAllocator::ReserveStats memory_reserve_stats();
++	std::vector<DeviceAllocator::KindReport> memory_reserve_report();
++	void seed_memory_reserve(uint32_t size, AllocationMode mode, VkMemoryPropertyFlags properties, uint32_t blocks);
++
+ 	void end_frame_context();
+ 
+ 	// RenderDoc integration API for app-guided captures.
+diff --git a/Granite/vulkan/device.cpp b/Granite/vulkan/device.cpp
+--- a/Granite/vulkan/device.cpp
++++ b/Granite/vulkan/device.cpp
+@@ -2640,6 +2640,64 @@ void Device::wait_idle_nolock()
+ 	}
+ }
+ 
++void Device::set_memory_fight(bool fight)
++{
++	LOCK_MEMORY();
++	managers.memory.set_fight(fight);
++}
++
++bool Device::reserve_memory_block()
++{
++	DeviceAllocator::ReserveRequest request;
++	{
++		LOCK_MEMORY();
++		if (!managers.memory.reserve_request(&request))
++			return false;
++	}
++	VkDeviceMemory memory;
++	VkResult result = managers.memory.make_reserved_block(request, &memory);
++	LOCK_MEMORY();
++	if (result == VK_SUCCESS)
++		managers.memory.add_reserved_block(request, memory);
++	else
++		managers.memory.reserve_failed(request, result);
++	return true;
++}
++
++void Device::release_free_memory()
++{
++	std::vector<VkDeviceMemory> blocks;
++	{
++		LOCK_MEMORY();
++		blocks = managers.memory.take_free_blocks();
++	}
++	managers.memory.free_blocks(blocks);
++}
++
++void Device::set_memory_reserve_wanted(std::function<void ()> wanted)
++{
++	LOCK_MEMORY();
++	managers.memory.on_reserve_wanted = std::move(wanted);
++}
++
++DeviceAllocator::ReserveStats Device::memory_reserve_stats()
++{
++	LOCK_MEMORY();
++	return managers.memory.reserve_stats;
++}
++
++std::vector<DeviceAllocator::KindReport> Device::memory_reserve_report()
++{
++	LOCK_MEMORY();
++	return managers.memory.reserve_report();
++}
++
++void Device::seed_memory_reserve(uint32_t size, AllocationMode mode, VkMemoryPropertyFlags properties, uint32_t blocks)
++{
++	LOCK_MEMORY();
++	managers.memory.seed_reserve(size, mode, properties, blocks);
++}
++
+ void Device::promote_read_write_caches_to_read_only()
+ {
+ 	// Components which could potentially call into these must hold global reader locks.

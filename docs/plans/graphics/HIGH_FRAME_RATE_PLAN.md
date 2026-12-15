@@ -336,6 +336,39 @@ presents by the kinds around it:
   renderer's submit waiting 14 to 20 ms (flips 920 and 1,008: its command buffers behind the main renderer's frame
   change); a few pictures 4 to 7 ms late with ordinary parts (the usual moment's margin).
 
+## Memory grown mid-fight (2026-12-15)
+
+The benchmark's replays (the user's 7 recorded fights, windowed and silent) were searched for what makes in-between
+pictures late, by each picture's parts (`BT2_EARLY_TIMES_LOG` with the GS thread's busy, processor and paused times;
+the presenter's picture line with due, taken and GPU done). Of 165 gaps more than 2 ms off in one replay: 66 early
+in-between pictures late because their work was slow (the in-between renderer's GS thread 8 to 15 ms instead of
+about 6), 47 pictures whose GPU work or copy finished late, 19 the usual moment's margin.
+
+- **Found:** the slow frames repeat at the same flips in every replay (fight 1: 2,220, 2,353, 2,509, 2,832). At each,
+  a renderer's GS thread got a new 64 MB block of GPU memory from the driver: Granite calls `vkAllocateMemory` (2 to
+  6 ms) under the device's memory lock, so every thread allocating or freeing GPU memory waited too. Freed blocks are
+  only recycled at the same size and kind, and memory only grows during a run.
+- **Kept** (`gs/gpu/gpu_memory_reserve.*`, Granite patch `granite_memory_reserve.patch`): Granite counts each kind
+  of block (size, memory type, allocation mode) and the most of each in use during a fight. At the game's load before
+  a fight (its loading waits come about 4 flips before the first fight frame) a thread of its own makes the blocks
+  ahead, outside the memory lock, up to what fights used so far plus a spare of each kind; the game's thread waits for
+  it at that load (up to 0.25 s; without the wait the fight's first frames still grew 17 blocks). A spare taken
+  mid-fight is made again at once. Five seconds after a fight's last frame the free blocks go back to the driver; the
+  reserve made at a menu's load is held until a fight has been. Before a session's first fight the start is the most
+  the user's 7 fights used at 16x with HD (in 64 MB blocks: render targets 21 plus 2 of 68 MB, buffers 18, textures
+  12, host-visible 6 and 7, 2 more), the super-sampled kinds scaled to the setting; about 4 GB. The user: aim at
+  about 6 GB of video memory in use, more only where needed (`reserve_max_bytes`, never past three quarters of the
+  budget). Only with 60 fps fights on. `BT2_GPU_MEMORY_RESERVE=0` turns it off.
+- **Measured:** blocks grown mid-fight in a full replay from about 12 to 17 in fight 1's start alone to 2 over all 7
+  fights (272 made ahead, none capped by the aim). Fight 1's first 40 s (flips 1,918 to 3,150), alternating runs: more
+  than 2 ms off 28 and 30 without, 17 and 22 with; gaps over 1.5 fields 3 and 3 against 1 and 2. At the four slow
+  flips the in-between GS thread's work dropped by about 5 ms (2,509 15 to 9 ms), but 2,220, 2,353 and 2,832 stay
+  slow (20 to 33 ms): heavy frames, not memory. The fights' load before the fight takes about 0.2 s longer. All 7
+  fights: 99.17% within 1 ms of a field, 17.0 a minute more than 2 ms off, 12 longer than 1.5 fields: within the
+  replays' spread (99.10 to 99.27%, 13.3 to 18.0 a minute, 6 to 16).
+- **Left:** the slow in-between work at heavy frames (the second renderer's GS thread; 103 of the replay's late
+  pictures), GPU work or copies finishing late (about 45), fight 4's first 0.3 s.
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

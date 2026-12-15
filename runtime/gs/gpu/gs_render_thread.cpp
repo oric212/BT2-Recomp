@@ -110,7 +110,9 @@ void GsRenderThread::pauseHere(std::unique_lock<std::mutex>& guard) {
     if(failure && !failure_)failure_=failure;
     paused_=true;
     changed_.notify_all();
+    const auto still=std::chrono::steady_clock::now();
     changed_.wait(guard,[this]{return at_pause_==nullptr;});
+    if(was_busy)totals_.paused+=std::chrono::duration<double>(std::chrono::steady_clock::now()-still).count();
     paused_=false;busy_=was_busy;
     changed_.notify_all();
 }

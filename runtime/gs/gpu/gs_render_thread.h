@@ -40,7 +40,7 @@ public:
     // The thread's working time since the last call, in seconds.
     double takeBusySeconds();
     // The thread's working time and its processor time in it, in seconds, since it started.
-    struct Totals {double busy=0,processor=0;};
+    struct Totals {double busy=0,processor=0,paused=0;}; // paused: standing still for frame changes (whilePaused), within busy.
     Totals totals();
     static constexpr std::size_t chunk_bytes=64*1024;
 private:

@@ -1028,6 +1028,14 @@ int main(int argc, char** argv) {
                 static const bool exact_in_between = in_between && (in_between->replay_only || in_between->scan_replay || std::getenv("BT2_SIXTY_FPS_SNAPSHOT"));
                 if (in_between) try {if (exact_in_between) in_between_ready = in_between->wait();else in_between->keepPace(pacer && !pacer->freeRun());} catch (const std::exception& e) {stop_in_between(e);}
                 gpu_mirror.flip();
+                {
+                    // GPU memory reserved for 60 fps fights at the load before them (gs/gpu/gpu_memory_reserve.h); without
+                    // the in-between pictures nothing is reserved, and what was is given back after the fight.
+                    static unsigned last_load_waits = 0;
+                    const unsigned load_waits = runtime.load_poll_idles + runtime.file_load_idles + runtime.asset_poll_idles;
+                    gpu_mirror.noteFight(in_between && sixty_fps::fight_waits > 0, in_between && load_waits != last_load_waits);
+                    last_load_waits = load_waits;
+                }
                 if (in_between) gpu_mirror.keepState(flip % GpuGsBackend::kept_slots); // The state the next frame starts from, for its in-between picture.
                 // The next frame goes to the worker when this flip's own work is done (its picture shown):
                 // the presenter's frame context would otherwise wait for the worker.

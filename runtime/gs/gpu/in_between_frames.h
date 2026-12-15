@@ -173,7 +173,7 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;double pairing=0;std::size_t aligned=0,edits=0;}; // bones: the pieces' bones left at the newer pose.
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;double pairing=0;std::size_t aligned=0,edits=0;std::chrono::steady_clock::time_point began{};}; // bones: the pieces' bones left at the newer pose.
     Stream stream_;
     // Whether the newer frame's transfers all paired with the older frame's, but for spare ones past the other's last
     // (vif1SpareTransfer: run as they are, or left out).

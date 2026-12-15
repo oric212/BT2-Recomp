@@ -11,8 +11,8 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-15 12:14 on the committed code (31 of 31 comparisons with the original, the scripted fight
-  on its recorded hash `aeff76be1011da3b`). Uncommitted work in progress (deferred GS readbacks) has not been gated.
+- **Gate:** passed 2026-12-15 17:22 on the committed code (31 of 31 comparisons with the original, the scripted fight
+  on its recorded hash `aeff76be1011da3b`).
 
 ## What works
 
@@ -45,7 +45,8 @@ runs interpret nothing.
      the game first uses it; exact (memory of 10,657 fields and all copied bytes equal). On the benchmark's replay, of
      the 19 copies' moments 4 have a gap over 20 ms instead of 15 (live 14).
    - **Fight 4's first 0.3 s** at 30 pictures a second: its in-between pictures were not ready.
-   - **Mid-fight:** an in-between picture 2 to 5 ms late, about 13 a minute.
+   - **Mid-fight:** an in-between picture 2 to 5 ms late, about 13 a minute. GPU memory grown mid-fight was one
+     cause (fixed 2026-12-15, not yet played); left are heavy frames' in-between work and GPU work finishing late.
 2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
    108 ms). Next: run-ahead, one game frame (about 33 ms) less; planned and measured, not built.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
@@ -57,6 +58,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | 60 fps fights: the GPU memory a fight needs is made at the load before it and given back after it, so the renderers no longer stop 2 to 6 ms to grow mid-fight (fight 1's first 40 s: 17 and 22 gaps more than 2 ms off instead of 28 and 30). |
 | 2026-12-15 | Fight starts: the game's copies of the picture back from the GS no longer wait for the graphics card (most of the 2 or 3 gaps of 25 to 34 ms a fight). Fast loading no longer runs fields with sound free when the volume is 0 (silent replays now time like live play). |
 | 2026-12-15 | The user's 7 recorded fights became the 60 fps benchmark, replayable exactly (`bt2-game` passes `BT2_PAD_RECORD` on). |
 | 2026-12-14 | 60 fps fights: an afterimage no longer makes its in-between picture late (pairing 1.6 to 4 ms instead of 14 to 20); a late in-between picture no longer delays the frame's picture after it. |

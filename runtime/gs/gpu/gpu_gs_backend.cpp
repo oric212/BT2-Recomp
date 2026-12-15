@@ -2,6 +2,7 @@
 #include "gs/gpu/pipeline_warmup.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "gs/gpu/gpu_window_presenter.h"
+#include "gs/gpu/gpu_memory_reserve.h"
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
@@ -19,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <span>
@@ -68,6 +70,7 @@ struct GpuGsBackend::State {
     int shown_slot=-1; // showHeld: the held picture the window shows (-1: the last scanout).
     const GpuGsBackend* shown_from=nullptr; // The renderer whose picture the window shows (null: this one).
     std::unique_ptr<GpuWindowPresenter> presenter; // Destroyed first: it waits for the device.
+    std::unique_ptr<GpuMemoryReserve> reserve; // The main renderer's: GPU memory reserved for fights (gpu_memory_reserve.h).
     // keepState's slots. A second renderer on the compute queue takes one there: `written` (keepState's copy
     // done) is waited for by its takeState, `read` (takeState's copy done) by the next keepState into the slot.
     struct Kept {Vulkan::BufferHandle vram,clut;Vulkan::Semaphore written,read;};
@@ -112,7 +115,7 @@ struct GpuGsBackend::State {
     // The work before each of the last frame changes (awaitFrameChange, markFrameChange): one fewer than the frame contexts.
     std::array<Vulkan::Fence,frame_contexts-1> frame_changes;unsigned next_frame_change=0;
     std::mutex frame_change_lock; // The game's thread and the presenter's thread.
-    ~State() {presenter.reset();picture.reset();for(auto& h:held)h.reset();}
+    ~State() {presenter.reset();reserve.reset();picture.reset();for(auto& h:held)h.reset();}
 };
 
 GpuGsBackend::GpuGsBackend()=default;
@@ -149,6 +152,8 @@ void GpuGsBackend::init(unsigned super_sampling) {
     // would wait for the second renderer's open work and for the GPU while holding the device.
     state->gs.set_frame_boundaries(false);
     state->native=std::make_unique<NativePasses>(state->gs,*state->device);
+    if(const char* reserve=std::getenv("BT2_GPU_MEMORY_RESERVE");!reserve || std::string_view(reserve)!="0")
+        state->reserve=std::make_unique<GpuMemoryReserve>(*state->device,super_sampling);
     // BT2_GS_MEMORY_HASHES=<file>: after each flip, the flip and a hash of GS memory (its first plane), to compare
     // runs with and without native passes at 1x (docs/plans/graphics/HYBRID_RENDERING_PLAN.md).
     if(const char* hashes=std::getenv("BT2_GS_MEMORY_HASHES")) {
@@ -467,6 +472,8 @@ void GpuGsBackend::privileged(unsigned index,std::uint64_t value) {
 }
 
 void GpuGsBackend::submit() {state_->gs.flush();}
+
+void GpuGsBackend::noteFight(bool fight,bool loading) {if(state_->reserve)state_->reserve->flip(fight,loading);}
 
 void GpuGsBackend::awaitFrameChange() {
     auto& s=*state_;
