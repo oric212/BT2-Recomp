@@ -6,7 +6,11 @@
 // kept only where they differ and resolved as the renderer resolves a 16-bit buffer.
 #extension GL_EXT_shader_16bit_storage : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
+#extension GL_EXT_control_flow_attributes : require
 layout(local_size_x = 8, local_size_y = 8) in;
+// Samples per pixel, 1, 4 or 16 (a square grid), a constant: the loops over samples unroll and the samples stay in
+// registers (read at run time, the per-sample arrays went to memory).
+layout(constant_id = 0) const uint SAMPLES = 16u;
 
 layout(set = 0, binding = 0, std430) buffer GSMemory { uint16_t halves[]; };
 layout(set = 0, binding = 1, std430) readonly buffer Scratch { uint results[]; };
@@ -18,7 +22,6 @@ layout(push_constant) uniform Pass
 	uint block;     // The 16-bit buffer's block and width.
 	uint width;
 	uint plane;     // Halfwords per plane of GS memory.
-	uint samples;   // Per pixel: 1, 4 or 16 (a square grid).
 	uint reference; // Non-zero: GS memory has super-sample planes.
 	uint extend;    // Non-zero: edge samples extended down within their game pixel (not for the outline "Fine").
 } pass;
@@ -36,7 +39,8 @@ uint ct16_half(uint block, uint width, uvec2 p)
 uvec2 position(uint s) { return uvec2(((s >> 1u) & 1u) | ((s >> 2u) & 2u), (s & 1u) | ((s >> 1u) & 2u)); }
 uint sample_at(uvec2 q) { return (q.y & 1u) | ((q.x & 1u) << 1u) | ((q.y & 2u) << 1u) | ((q.x & 2u) << 2u); }
 
-uint result(uvec2 local, uint s) { return results[(local.y * pass.size.x + local.x) * pass.samples + s]; }
+// The scratch buffer holds the area sample by sample (ink_edges.comp).
+uint result(uvec2 local, uint s) { return results[(s * pass.size.y + local.y) * pass.size.x + local.x]; }
 
 uint expand16(uint c)
 {
@@ -54,17 +58,17 @@ void main()
 	if (any(greaterThanEqual(local, pass.size)))
 		return;
 	uint h = ct16_half(pass.block, pass.width, pass.origin + local);
-	if (pass.samples == 1u)
+	if (SAMPLES == 1u)
 	{
 		halves[h] = uint16_t(result(local, 0u));
 		if (pass.reference != 0u)
 			halves[h + pass.plane] = uint16_t(0u);
 		return;
 	}
-	uint side = pass.samples == 4u ? 2u : 4u;
-	uint v[16];
+	const uint side = SAMPLES == 4u ? 2u : 4u;
+	uint v[SAMPLES];
 	bool differ = false;
-	for (uint s = 0u; s < pass.samples; s++)
+	[[unroll]] for (uint s = 0u; s < SAMPLES; s++)
 	{
 		uint value = result(local, s);
 		if ((value & 0x7FFFu) == 0u && pass.extend != 0u)
@@ -95,21 +99,21 @@ void main()
 		halves[h + pass.plane] = uint16_t(0u);
 		return;
 	}
-	vec4 sum[16];
-	for (uint s = 0u; s < pass.samples; s++)
+	vec4 sum[SAMPLES];
+	[[unroll]] for (uint s = 0u; s < SAMPLES; s++)
 	{
 		halves[h + (s + 2u) * pass.plane] = uint16_t(v[s]);
 		sum[s] = unpackUnorm4x8(expand16(v[s]));
 	}
 	// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
-	for (uint stride = pass.samples >> 1u; stride >= 1u; stride >>= 1u)
+	[[unroll]] for (uint stride = SAMPLES >> 1u; stride >= 1u; stride >>= 1u)
 	{
-		vec4 next[16];
-		for (uint s = 0u; s < pass.samples; s++)
+		vec4 next[SAMPLES];
+		[[unroll]] for (uint s = 0u; s < SAMPLES; s++)
 			next[s] = sum[s] + sum[s ^ stride];
-		for (uint s = 0u; s < pass.samples; s++)
+		[[unroll]] for (uint s = 0u; s < SAMPLES; s++)
 			sum[s] = next[s];
 	}
-	halves[h] = uint16_t(pack16(packUnorm4x8(sum[0] / float(pass.samples))));
+	halves[h] = uint16_t(pack16(packUnorm4x8(sum[0] / float(SAMPLES))));
 	halves[h + pass.plane] = uint16_t(0xFFFFu);
 }

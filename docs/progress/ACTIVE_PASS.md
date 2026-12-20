@@ -1,13 +1,13 @@
 # Handoff
 
-Updated 2026-12-15 (evening). The state for the next pass; finished work with its numbers is in the
+Updated 2026-12-20 (evening). The state for the next pass; finished work with its numbers is in the
 [December history](2026-12.md), the overall state in [PROG.md](../PROG.md), the order of work in the
 [implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-15 19:10 with the GPU clock diagnostic (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-20 22:30 with the cheaper outline passes (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -61,6 +61,11 @@ Updated 2026-12-15 (evening). The state for the next pass; finished work with it
    gain, reverted; the native layers' refusals measured (the rest of the effect passes need the native fight plan's
    step B); the two-stage GS thread not started. Bounded the same day: neither less GPU shading (4x) nor a faster GS thread
    gives fewer gaps; way 5 is for GPU load, way 6 for about 2 ms of input lag.
+   **GPU load, 2026-12-20 evening** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The native passes'
+   GPU cost"): ink-band and ink-edges made cheaper with the same output (main renderer 9.9 to 8.7 ms a fight frame;
+   about 2.3 ms less GPU per game frame with both renderers); glow tried, no gain. Next for GPU load: which of the
+   small passes are the HUD's (the user asked), glow's shading, the blur chains (native plan step B). Late pictures
+   did not change with the load.
 3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
    frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
    they cover two frames), then GPU work or copies finishing late.

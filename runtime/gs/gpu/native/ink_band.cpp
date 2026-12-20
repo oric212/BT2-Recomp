@@ -15,7 +15,7 @@
 namespace {
 using namespace ParallelGS;
 
-struct Push {std::uint32_t origin[2],size[2],frame,frame_width,edges,edges_width,plane,samples,strength;};
+struct Push {std::uint32_t origin[2],size[2],frame,frame_width,edges,edges_width,plane,strength;};
 // The alpha where edges are all around a sample: the thin band needs more than the game's 0x80 to darken as much as
 // its band three game pixels tall.
 constexpr std::uint32_t band_strength=0xFF;
@@ -23,7 +23,7 @@ constexpr std::uint32_t band_strength=0xFF;
 int floorDiv16(int v) {return v>>4;} // Arithmetic: rounds toward minus infinity.
 }
 
-void inkBandPrepare(Vulkan::Device& device) {nativeComputeProgram(device,ink_band_spv,1,sizeof(Push));}
+void inkBandPrepare(Vulkan::Device& device) {nativeComputeProgram(device,ink_band_spv,1,sizeof(Push),0,0,1);}
 
 // Sprites into a PSMCT32 frame writing only its alpha, without fog, antialiasing or a destination alpha test: flat ones
 // (the clear) or ones reading a PSMCT16 texture with an alpha test (the copies).
@@ -90,11 +90,13 @@ bool inkBand(const NativeRenderPass& pass,NativeContext& context) {
 
     auto& gs=context.gs;
     const Push push{{std::uint32_t(lo_x),std::uint32_t(lo_y)},{std::uint32_t(hi_x-lo_x+1),std::uint32_t(hi_y-lo_y+1)},
-                    frame.FBP*32u,frame.FBW,edges.TBP0,edges.TBW,gs.get_vram_size()/4u,
-                    1u<<(inst.sampling_rate_x_log2+inst.sampling_rate_y_log2),band_strength};
-    auto* program=nativeComputeProgram(context.device,ink_band_spv,1,sizeof push); // As inkBandPrepare.
+                    frame.FBP*32u,frame.FBW,edges.TBP0,edges.TBW,gs.get_vram_size()/4u,band_strength};
+    const std::uint32_t samples=1u<<(inst.sampling_rate_x_log2+inst.sampling_rate_y_log2); // A constant of the shader.
+    auto* program=nativeComputeProgram(context.device,ink_band_spv,1,sizeof push,0,0,1); // As inkBandPrepare.
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
+        cmd.set_specialization_constant_mask(1);
+        cmd.set_specialization_constant(0,samples);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.push_constants(&push,0,sizeof push);
         cmd.dispatch((push.size[0]+7)/8,(push.size[1]+7)/8,1);

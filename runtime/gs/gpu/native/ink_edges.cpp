@@ -26,7 +26,7 @@ constexpr std::uint32_t flagTextured=1,flagTcc=2,flagBlend=4,flagColclamp=8; // 
 
 struct Layer {std::uint32_t rect[4],state[4];std::int32_t offset[4];};
 struct Uniforms {std::uint32_t area[4],buffers[4],texture[4],memory[4];Layer layers[maxLayers];};
-struct ResolvePush {std::uint32_t origin[2],size[2],block,width,plane,samples,reference,extend;};
+struct ResolvePush {std::uint32_t origin[2],size[2],block,width,plane,reference,extend;};
 
 struct Rect {int x0,y0,x1,y1;};
 // One layer: consecutive sprites drawn with the same state, colour, texture and texel offset.
@@ -59,7 +59,7 @@ std::uint32_t blendFields(std::uint32_t mode,std::uint32_t fix) {
 // no antialiasing, fog, alpha or destination alpha test.
 // Its programs (also made when the passes start: gpu/pipeline_warmup.h).
 void inkEdgesPrepare(Vulkan::Device& device) {
-    nativeComputeProgram(device,ink_edges_spv,2,0,1);nativeComputeProgram(device,ink_edges_resolve_spv,2,sizeof(ResolvePush));
+    nativeComputeProgram(device,ink_edges_spv,2,0,1);nativeComputeProgram(device,ink_edges_resolve_spv,2,sizeof(ResolvePush),0,0,1);
 }
 
 InkOutline inkOutline() {
@@ -201,10 +201,10 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
     const bool fine=outline==InkOutline::Fine && context.ink_band_on;
     uniforms.memory[3]=(outline!=InkOutline::Game?1u:0u)|(fine?2u:0u);
     const ResolvePush push{{std::uint32_t(area.x0),std::uint32_t(area.y0)},{width,height},frame.FBP*32u,frame.FBW,
-                           plane_words*2u,samples,reference,fine?0u:1u};
+                           plane_words*2u,reference,fine?0u:1u};
 
     auto* edges=nativeComputeProgram(context.device,ink_edges_spv,2,0,1);
-    auto* resolve=nativeComputeProgram(context.device,ink_edges_resolve_spv,2,sizeof push); // As inkEdgesPrepare.
+    auto* resolve=nativeComputeProgram(context.device,ink_edges_resolve_spv,2,sizeof push,0,0,1); // As inkEdgesPrepare.
     const auto& scratch=context.scratch(VkDeviceSize(width)*height*samples*4u);
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(edges);
@@ -215,6 +215,8 @@ bool inkEdges(const NativeRenderPass& pass,NativeContext& context) {
         cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
         cmd.set_program(resolve);
+        cmd.set_specialization_constant_mask(1);
+        cmd.set_specialization_constant(0,samples); // Its samples a constant.
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.set_storage_buffer(0,1,scratch);
         cmd.push_constants(&push,0,sizeof push);

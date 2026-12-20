@@ -642,6 +642,24 @@ timing, not their load), and a faster GS thread moves the shown moment about 2 m
 5 is worth it for GPU load and power (weaker cards), not for this PC's stutters; way 6 for about 2 ms of input lag
 only. Neither is started; the stutters left are the timing tail of both renderers, for the margin and the presenting.
 
+### The native passes' GPU cost (2026-12-20, evening; the user: "they should not cost this much")
+
+Fight 1, flips 3,000 to 3,700, the main renderer at 16x (before, after): native passes 3.85 and 2.64 ms a frame; the
+whole frame 9.88 and 8.71 ms.
+
+| Pass | Before | After | What it was |
+| --- | --- | --- | --- |
+| ink-band | 1.00 ms | 0.07 ms | the sample count read at run time: per-sample arrays in memory; 9 neighbour reads per sample |
+| ink-edges | 0.73 ms | 0.43 ms | the resolve's samples at run time; the scratch buffer written 16 words apart per lane |
+| glow | 1.17 ms | 1.2 ms | its shading: about 450 triangles over the screen, some 23 deep, each covered sample shaded |
+| screen layers | 0.28 ms | 0.27 ms | |
+
+Output unchanged (GS memory compared at every flip with synchronous readbacks). Late pictures unchanged within the
+runs' spread. Left for GPU load: glow's shading per sample (a cheaper rate would change its look: the user's eye), the
+blur and bloom chains' full-screen passes at 16x (about 2.7 ms a frame: the native fight plan's step B), and about 23
+small passes a frame of which most go to small buffers at blocks 0x1F6 to 0x1FC (about 0.5 ms; which of them, if any,
+are the HUD's is not measured: the HUD draws into the frames among other layers).
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.
