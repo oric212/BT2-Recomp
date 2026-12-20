@@ -1,13 +1,13 @@
 # Handoff
 
-Updated 2026-12-20 (evening). The state for the next pass; finished work with its numbers is in the
+Updated 2026-12-21. The state for the next pass; finished work with its numbers is in the
 [December history](2026-12.md), the overall state in [PROG.md](../PROG.md), the order of work in the
 [implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-20 23:49 with glow shaded per 2 x 2 samples (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-21 00:19 with the faster GS packet blend (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -38,6 +38,16 @@ Updated 2026-12-20 (evening). The state for the next pass; finished work with it
   memory freed under the lock is freed after it. No lock hold over 2 ms in any fight. The committed
   `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
   and the whole stack now round-trips with `fetch_parallel_gs.py`.
+
+**Done 2026-12-21: the glow stutter** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The glow stutter
+found"): the in-between picture's GS packet blend (`vu/gs_packet_blend.cpp`) searched each glow triangle's partner
+among hundreds; now outward from its x with an early stop, byte-identical output, 8.2 to 1.5 ms on glow frames and
+47 to 2.1 ms after fight 3's super attack (60 fps no longer rests there for 6 s). Waiting: the user's play.
+**Next, asked by the user:** a whole frame's GPU cost, by a plan first ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
+"Next for a whole frame's GPU cost"): the effect chains native at whole pixels, the in-between renderer reusing the
+main renderer's uploads and palettes. Scratch helpers of this pass: `C:\Users\oric2\AppData\Local\Temp\claude\s\591508161373\scratchpad`
+(`run_bench.sh`, `replay_env.py`, `blend_bench.cpp`: times the blend on `BT2_VIF1_DUMP` folders and hashes it;
+the dumps in `work/vif1-glow/`).
 
 **Next** (the implementation plan's items 1 to 3):
 1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.

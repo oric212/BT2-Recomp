@@ -11,7 +11,7 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-20 23:49 with glow shaded per 2 x 2 samples (31 of 31 comparisons with the original, the scripted fight
+- **Gate:** passed 2026-12-21 00:19 with the faster GS packet blend (31 of 31 comparisons with the original, the scripted fight
   on its recorded hash `aeff76be1011da3b`).
 
 ## What works
@@ -39,6 +39,10 @@ runs interpret nothing.
 
 1. **Stutters in 60 fps fights** (the user, 2026-12-15: "still stutters, but fewer than before"). Measured on the
    user's 7 recorded fights (Numbers, below). Left:
+   - **The glow stutter found and fixed (2026-12-21):** processor work, not the GPU. The in-between picture's blend
+     of the game's own GS packets took 8 ms on glow frames and 47 ms after fight 3's super attack, where 60 fps
+     rested and the fight showed 30 pictures a second for 6 s; now 1.5 and 2.1 ms, the same output. Not yet played
+     by the user.
    - **Revised 2026-12-20:** the graphics card's clock is high from each fight's first frame (read from its driver;
      the half clock of 2026-12-15 does not come back), and the GPU works 44% of each frame with both renderers (an
      overlay's 90% adds its two queues). Two thirds of the late pictures left are the in-between picture's processor
@@ -64,6 +68,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | The glow stutter: the in-between picture's GS packet blend 4 to 22 times faster (same output); no more 6 s at 30 fps after a super attack. |
 | 2026-12-20 | Glow a third cheaper on the GPU (shaded per 2 x 2 samples at 16x); the HUD found to cost nothing measurable. |
 | 2026-12-20 | The outline's native passes cheaper: 2.3 ms less GPU work per fight frame at 16x, the picture unchanged. |
 | 2026-12-15 | 60 fps fights: GPU memory calls no longer hold up the renderers (blocks stay mapped, frees after the memory lock): the longest stutter of nearly every fight is gone. |

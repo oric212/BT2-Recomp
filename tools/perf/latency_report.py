@@ -16,7 +16,9 @@ its GPU work's end if later) and how many are within 1 and 2 ms of a field.
 
 Instead, each fight of a 60 fps session apart (a stretch of in-between pictures, kind B or E, with no break over 3 s,
 at least 20 s long): the gaps between its pictures as presented, how many are within 1 ms of a field, more than
-2 ms off and longer than 1.5 fields, and the longest gaps with the flip before them.
+2 ms off, and longer than 1.5 fields, and the longest gaps with the flip before them. Then the pauses: breaks of in-between
+pictures of 3 s to under 10 s between two stretches (60 fps resting after slow in-between pictures; such a pause splits
+a fight in two, and a frame without an in-between picture is shown twice, so the gaps do not show it).
 """
 import argparse, bisect, statistics
 from pathlib import Path
@@ -91,6 +93,12 @@ def fights(rows, pause_us=3_000_000, shortest_us=20_000_000):
     return [(a, b) for a, b in found if b - a >= shortest_us]
 
 
+def pauses(rows, pause_us=3_000_000, longest_us=10_000_000):
+    """Breaks of in-between pictures from pause_us to under longest_us: (last in-between picture before, first after)."""
+    between = [at for at, kind in rows if kind in 'BE']
+    return [(a, b) for a, b in zip(between, between[1:]) if pause_us <= b - a < longest_us]
+
+
 def fight_gaps(rows, first, last):
     """Gaps in microseconds between the pictures presented from first to last: (gap, when it began)."""
     stretch = [at for at, _ in rows if first <= at <= last]
@@ -125,6 +133,8 @@ def report_fights(log, flips):
     if totals[0]:
         print(f'all fights ({totals[4]:.2f} min): {totals[1] / totals[0]:.2%} within 1 ms of a field, '
               f'{totals[2] / totals[4]:.1f} a minute more than 2 ms off, {totals[3]} longer than 1.5 fields')
+    for first, last in pauses(rows):
+        print(f'60 fps paused {(last - first) / 1e6:.1f} s, flips {at_flip(first)} to {at_flip(last)}')
 
 
 def summary(values):

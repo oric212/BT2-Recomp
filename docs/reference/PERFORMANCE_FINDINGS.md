@@ -97,6 +97,10 @@ time (`BT2_GPU_PASS_TIMES`; the native passes named by a local diagnostic, not k
 - **Late pictures do not follow the GPU's load.** Over all 7 fights, late pictures came on 0.24% of frames without glow
   and 0.30 to 0.36% with it; 4x super-sampling (a quarter of the shading) gave no fewer late pictures. A cheaper GPU
   frame lowers load, heat and power and gives weaker cards room; the stutters left are the two renderers' timing tail.
+- **The glow stutter was the in-between picture's processor work** (2026-12-21): pairing a glow layer's 1,700
+  triangles of one kind with the older frame's tried each against hundreds (8 ms a frame, 47 ms after a super attack,
+  where 60 fps then rested for 6 s). Searching outward and stopping at the best found: 1.5 and 2.1 ms, same output.
+  Look for a stutter in what the report does not count too: pauses of 60 fps, frames without an in-between picture.
 - **Whole-frame GPU totals vary by about 0.7 ms between runs** of the same build (8.0 and 8.7 ms for fight 1's same
   stretch); compare one pass's own time, or many runs.
 

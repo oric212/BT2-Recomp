@@ -82,6 +82,23 @@ void gsPacketTests() {
     const auto cut=blendVif1(cut_older,cut_newer,0.5f);
     check(cut && (word(*cut,0,0,4)&0xFFFF)==620*16 && (word(*cut,0,2,4)&0xFFFF)==620*16,"a polygon cut at the clip edge moves halfway");
     check((word(*cut,0,1,4)&0xFFFF)==608*16 && (word(*cut,0,3,4)&0xFFFF)==608*16,"its corners on the edge stay there");
+    // Two candidates of its kind equally near (5 pixels left and right): the first in x order is taken.
+    const auto tie=blendVif1(flames({{0x2BA0,100,100,30000,1},{0x2BA0,110,100,30000,1}},0x00400040u),
+                             flames({{0x2BA0,105,100,30000,1}},0x00400040u),0.5f);
+    check(tie && (word(*tie,0,0,4)&0xFFFF)==1640,"of two equally near, the one first across is taken");
+    // A glow's layer: hundreds of flames of one kind 9 pixels apart over the screen, all moved 3 pixels right and 2 down,
+    // sent in the other order. Each takes its own (the nearest), wherever its neighbours are.
+    std::vector<Flame> layer_older,layer_newer;
+    for(unsigned row=0;row<20;++row)for(unsigned col=0;col<30;++col)layer_older.push_back({0x2BB0,20+col*9,20+row*9,30000,1});
+    for(auto f=layer_older.rbegin();f!=layer_older.rend();++f)layer_newer.push_back({0x2BB0,f->x+3,f->y+2,30000,2});
+    const auto layer=blendVif1(flames(layer_older,0x00400040u),flames(layer_newer,0x00400040u),0.5f);
+    check(layer.has_value(),"a glow's layer blends");
+    bool halfway=true;
+    for(std::size_t f=0;f<layer_newer.size();++f)for(unsigned corner=0;corner<4;++corner) {
+        const auto xy=word(*layer,f,corner,4);
+        halfway=halfway && (xy&0xFFFF)==(layer_newer[f].x+(corner&1)*8)*16-24 && (xy>>16)==(layer_newer[f].y+(corner>>1)*8)*16-16;
+    }
+    check(halfway,"each flame of a layer moves halfway to its own");
 }
 }
 

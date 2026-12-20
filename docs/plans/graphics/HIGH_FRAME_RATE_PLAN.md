@@ -675,6 +675,35 @@ are the HUD's is not measured: the HUD draws into the frames among other layers)
   runs' spread, no gain. Glow frames are not where the replay's stutters are; the user sees them in fullscreen
   play at 4K, which the windowed replay may not reproduce.
 
+### The glow stutter found (2026-12-21; the user: "the most noticeable ones")
+
+- **The cause is processor work.** In fight 3's super attack (flips 9,709 to 9,741) the in-between picture's blend
+  took 8 to 10 ms a frame (2 to 2.7 usually) and its picture was ready 1.5 to 3.8 ms after its field's end; from
+  flip 10,453 it took 47 to 51 ms, 60 fps rested twice (90 flips each) and the fight showed 30 pictures a second for
+  6.2 s. Same in the replays of 2026-12-15 and 2026-12-20 and in this one. Sampled (in-between thread, flips 9,700 to
+  10,460): about half its processor work was `blendGsPackets` and the `std::max` of its inner loop.
+- **Why:** a glow's layer is one DIRECT block of about 1,720 triangles of one kind. Each newer triangle was tried
+  against every older one of its kind whose first vertex lay within the 128-pixel limit across (about 236; half
+  already taken), re-reading the packet words each time: 430,000 tries a frame. The frames from 10,453 have no
+  unpacks at all, 9,547 blended vertices.
+- **Done:** positions read once per block; candidates taken outward from the triangle's x, stopped where the x alone
+  is farther than the best found; the same choice and tie rule (`vu/gs_packet_blend.cpp`). Byte-identical output on
+  the 19 dumped pairs (`BT2_VIF1_DUMP`, flips 9,710 to 9,717 and 10,449 to 10,460); 8.2 to 1.5 ms and 47 to 2.1 ms.
+  Replay of fights 1 to 3: fight 3 at 60 fps throughout, glow frames' blend 7.8 to 2.3 ms (mean, flips 9,700 to
+  9,745), their pictures ready 4.0 ms early instead of 0.8 ms late.
+- **Why it was missed:** `latency_report.py --fights` splits fights at breaks of in-between pictures over 3 s, so the
+  6 s at 30 lay between "fight 3" and "fight 4"; and a frame without an in-between picture is shown twice, so its
+  gaps look even. The report now lists such pauses; the unpaired log (`BT2_UNPAIRED_LOG`, "older frame not drawn as
+  it came") counts the frames.
+
+### Next for a whole frame's GPU cost (2026-12-21, the user: a broader GS work for performance)
+
+Fight 1 at 16x, the main renderer's passes (8.1 ms of the 8.7): the game's blur, bloom and depth-of-field chains on
+the frame (blended full-screen passes under 64 primitives) about 2.9 ms; native passes 2.0; the 3D 1.8; beside them
+palette updates, uploads and copies (about 3 ms, 2026-12-20). The in-between renderer does nearly all of it again.
+The two larger ways, each a plan of its own before work: the effect chains native at whole pixels (the native fight
+plan's step B), and the in-between renderer reusing the main renderer's uploads and palettes.
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

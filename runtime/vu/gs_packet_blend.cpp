@@ -11,15 +11,22 @@ namespace {
 // 64-bit value (REGLIST, A+D) rather than a packed quadword. XYZ3 and XYZF3 (no drawing kick) count too.
 struct Vertex {std::size_t at;bool fog,wide;};
 struct Unit {std::uint64_t key;std::size_t first,count;bool used;};
-struct Parsed {std::vector<Vertex> vertices;std::vector<Unit> units;};
+struct Position {std::int64_t x,y,z;};
+// positions: each vertex's as read once (the pairing compares each unit with hundreds of candidates).
+struct Parsed {std::vector<Vertex> vertices;std::vector<Position> positions;std::vector<Unit> units;};
 
 std::uint64_t mix(std::uint64_t h,std::uint64_t v) {return h^(v+0x9E3779B97F4A7C15ull+(h<<6)+(h>>2));}
 bool isXyz(unsigned reg) {return reg==0x04 || reg==0x05 || reg==0x0C || reg==0x0D;}
 bool isFog(unsigned reg) {return reg==0x04 || reg==0x0C;}
 
+Position read(std::span<const std::uint32_t> w,const Vertex& v) {
+    if(v.wide)return {w[v.at]&0xFFFF,w[v.at]>>16,v.fog?w[v.at+1]&0xFFFFFF:w[v.at+1]};
+    return {w[v.at]&0xFFFF,w[v.at+1]&0xFFFF,v.fog?(w[v.at+2]>>4)&0xFFFFFF:w[v.at+2]};
+}
+
 // The vertices of one block, grouped by GIF tag. A tag whose data runs past the block ends the walk.
 void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,Parsed& p) {
-    p.vertices.clear();p.units.clear();
+    p.vertices.clear();p.positions.clear();p.units.clear();
     std::uint64_t prim=0,tex0=0;
     std::size_t at=start;
     const std::size_t end=start+words;
@@ -34,6 +41,7 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
         const auto vertex=[&](std::size_t a,unsigned reg,bool wide) {
             if(!keyed) {key=mix(mix(key,prim),tex0);keyed=true;} // The state of the tag's first vertex.
             p.vertices.push_back({a,isFog(reg),wide});
+            p.positions.push_back(read(w,p.vertices.back()));
         };
         if(flg==0) { // PACKED
             const std::size_t size=std::size_t(nloop)*nreg*4;
@@ -69,11 +77,6 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
     }
 }
 
-struct Position {std::int64_t x,y,z;};
-Position read(std::span<const std::uint32_t> w,const Vertex& v) {
-    if(v.wide)return {w[v.at]&0xFFFF,w[v.at]>>16,v.fog?w[v.at+1]&0xFFFFFF:w[v.at+1]};
-    return {w[v.at]&0xFFFF,w[v.at+1]&0xFFFF,v.fog?(w[v.at+2]>>4)&0xFFFFFF:w[v.at+2]};
-}
 void write(std::uint32_t* out,const Vertex& v,const Position& p) {
     const auto x=std::uint32_t(p.x)&0xFFFF,y=std::uint32_t(p.y)&0xFFFF;
     if(v.wide) {
@@ -139,34 +142,51 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
         if(x.words==y.words && std::memcmp(older.data()+x.start,newer.data()+y.start,x.words*4)==0)continue;
         parse(older,x.start,x.words,pa);parse(newer,y.start,y.words,pb);
         keyed.clear();
-        for(std::size_t u=0;u<pa.units.size();++u)keyed.emplace_back(pa.units[u].key,read(older,pa.vertices[pa.units[u].first]).x,u);
+        for(std::size_t u=0;u<pa.units.size();++u)keyed.emplace_back(pa.units[u].key,pa.positions[pa.units[u].first].x,u);
         std::sort(keyed.begin(),keyed.end());
         for(const auto& unit:pb.units) {
-            std::size_t best=SIZE_MAX;std::int64_t best_distance=0;
-            // Only candidates of its kind whose first vertex is within the limit across (sorted that way).
-            const std::int64_t x=read(newer,pb.vertices[unit.first]).x;
-            for(auto c=std::lower_bound(keyed.begin(),keyed.end(),std::tuple<std::uint64_t,std::int64_t,std::size_t>(unit.key,x-limit,0));
-                c!=keyed.end() && std::get<0>(*c)==unit.key && std::get<1>(*c)<=x+limit;++c) {
-                const std::size_t index=std::get<2>(*c);
+            // The nearest candidate of its kind: the one whose farthest vertex moved least, the first in (x, unit) order
+            // among equals. Its first vertex is within the limit across; candidates are taken outward from the unit's x,
+            // and a side ends where that x alone is farther than the best found (a glow's layer holds about 1,700
+            // triangles of one kind in a block: tried in x order through the limit's whole width, about 236 each,
+            // 8.5 ms a frame; fight 3 of the user's recorded fights, 2026-12-21).
+            const Position* q0=&pb.positions[unit.first];
+            const std::int64_t at=q0->x;
+            using Key=std::tuple<std::uint64_t,std::int64_t,std::size_t>;
+            const auto lo=std::lower_bound(keyed.begin(),keyed.end(),Key(unit.key,at-limit,0));
+            const auto hi=std::upper_bound(lo,keyed.end(),Key(unit.key,at+limit,SIZE_MAX));
+            const auto mid=std::lower_bound(lo,hi,Key(unit.key,at,0));
+            std::size_t best=SIZE_MAX;std::int64_t best_distance=0,best_x=0;
+            const auto consider=[&](const Key& c) {
+                const std::size_t index=std::get<2>(c);
                 const auto& candidate=pa.units[index];
-                if(candidate.used || candidate.count!=unit.count)continue;
+                if(candidate.used || candidate.count!=unit.count)return;
                 // Every vertex within the limit, and all moving alike (a quarter of the limit around the first move):
                 // a polygon the game clips anew each frame (the sky) has its corners on other edges. A coordinate
                 // the same in both frames is held by the edge the game clips to (the destroyed Namek's backdrop:
                 // triangles cut at its guard band, x 541.69 and -29.75, y -26, the other corners moving 34 pixels)
                 // and is not compared: counted, it left the whole backdrop at the newer frame's place, and the
                 // lava behind it showed through where neither frame has it (2026-11-11).
+                const Position* p=&pa.positions[candidate.first];
                 std::int64_t distance=0,dx0=0,dy0=0;
                 bool alike=true,moved_x=false,moved_y=false;
                 for(std::size_t n=0;n<unit.count && alike;++n) {
-                    const Position p=read(older,pa.vertices[candidate.first+n]),q=read(newer,pb.vertices[unit.first+n]);
-                    const std::int64_t dx=q.x-p.x,dy=q.y-p.y;
+                    const std::int64_t dx=q0[n].x-p[n].x,dy=q0[n].y-p[n].y;
                     if(dx && !moved_x) {dx0=dx;moved_x=true;}
                     if(dy && !moved_y) {dy0=dy;moved_y=true;}
-                    distance=std::max({distance,std::abs(dx),std::abs(dy)});
+                    const std::int64_t far=std::max(std::abs(dx),std::abs(dy));
+                    if(far>distance)distance=far;
                     alike=distance<=limit && (!dx || std::abs(dx-dx0)<=limit/4) && (!dy || std::abs(dy-dy0)<=limit/4);
                 }
-                if(alike && (best==SIZE_MAX || distance<best_distance)) {best=index;best_distance=distance;}
+                const std::int64_t cx=std::get<1>(c);
+                if(alike && (best==SIZE_MAX || distance<best_distance || (distance==best_distance && (cx<best_x || (cx==best_x && index<best)))))
+                    {best=index;best_distance=distance;best_x=cx;}
+            };
+            for(auto left=mid,right=mid;left!=lo || right!=hi;) {
+                const bool take_left=left!=lo && (right==hi || at-std::get<1>(*(left-1))<=std::get<1>(*right)-at);
+                const std::int64_t across=take_left?at-std::get<1>(*(left-1)):std::get<1>(*right)-at;
+                if(best!=SIZE_MAX && across>best_distance)break; // Every candidate left is at least that far.
+                if(take_left)consider(*--left);else consider(*right++);
             }
             if(best!=SIZE_MAX)pa.units[best].used=true;
             add(unit,best!=SIZE_MAX?&pa.units[best]:nullptr,j);

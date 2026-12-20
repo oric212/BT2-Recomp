@@ -36,6 +36,9 @@ class LatencyReportTest(unittest.TestCase):
         self.assertEqual(latency_report.fights(rows), [(0, 30_000_000)])
         self.assertEqual(latency_report.fight_gaps([(0, 'E'), (16_700, 'M'), (60_000, 'E'), (90_000, 'M')], 0, 60_000),
                          [(16_700, 0), (43_300, 16_700)])
+        # The 10 s break is no pause (between fights); the 5 s break is, as a 6 s one.
+        self.assertEqual(latency_report.pauses(rows), [(40_000_000, 45_000_000)])
+        self.assertEqual(latency_report.pauses([(0, 'E'), (6_000_000, 'B'), (6_016_700, 'E')]), [(0, 6_000_000)])
 
     def test_off_field(self):
         self.assertAlmostEqual(latency_report.off_field(17_683), 1000, delta=1)

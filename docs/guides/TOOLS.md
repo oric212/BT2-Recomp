@@ -799,7 +799,9 @@ Cache).
   lists pictures a newer one replaced before they were presented.
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
   the rhythm a variable-refresh display shows; with `--fights`, each fight of a 60 fps session apart (gaps within
-  1 ms of a field, more than 2 ms off, longer than 1.5 fields, the longest with their flips).
+  1 ms of a field, more than 2 ms off, longer than 1.5 fields, the longest with their flips), then each pause of 60
+  fps of 3 s to under 10 s (60 fps resting: such a pause splits a fight in two, and frames without an in-between
+  picture are shown twice, so the gaps do not show them; `BT2_UNPAIRED_LOG` counts those frames).
 - **`BT2_PRESENT_DUMP=<first>:<count>:<absolute folder>`** writes the presented pictures from the `<first>`-th on,
   480 pixels wide, as `<n>.ppm` with `index.txt` (`<n> <kind> <present time in us>`): what the screen got, in order,
   for checking motion between presents (`gs/gpu/gpu_window_presenter.cpp`; the [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)).
