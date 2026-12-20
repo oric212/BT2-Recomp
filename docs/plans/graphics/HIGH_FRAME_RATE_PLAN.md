@@ -651,7 +651,7 @@ whole frame 9.88 and 8.71 ms.
 | --- | --- | --- | --- |
 | ink-band | 1.00 ms | 0.07 ms | the sample count read at run time: per-sample arrays in memory; 9 neighbour reads per sample |
 | ink-edges | 0.73 ms | 0.43 ms | the resolve's samples at run time; the scratch buffer written 16 words apart per lane |
-| glow | 1.17 ms | 1.2 ms | its shading: about 450 triangles over the screen, some 23 deep, each covered sample shaded |
+| glow | 0.80 ms a call | 0.54 ms a call | texture reads per sample: now shaded per 2 x 2 samples at 16x (the user: "looks fine") |
 | screen layers | 0.28 ms | 0.27 ms | |
 
 Output unchanged (GS memory compared at every flip with synchronous readbacks). Late pictures unchanged within the
@@ -659,6 +659,21 @@ runs' spread. Left for GPU load: glow's shading per sample (a cheaper rate would
 blur and bloom chains' full-screen passes at 16x (about 2.7 ms a frame: the native fight plan's step B), and about 23
 small passes a frame of which most go to small buffers at blocks 0x1F6 to 0x1FC (about 0.5 ms; which of them, if any,
 are the HUD's is not measured: the HUD draws into the frames among other layers).
+
+**Then glow and the HUD (the user: "do both"; "most of the stutters happen when the glow pass is active").**
+- **The HUD costs nothing measurable:** its pieces collapsed to points (a local experiment at the widescreen HUD's
+  hook) took about 1.2 passes a frame away and no GPU time beyond run noise (7.71 against 7.45 ms a frame).
+- **Glow, per call in fight 1 (16x):** 0.80 ms; without its texture reads 0.50; culling triangles per tile, loading
+  the samples otherwise or unrolling its loops no gain; reorganised to shade after the depth test 0.77 (exact);
+  shaded per 2 x 2 samples 0.54; once per pixel 0.48 (game-pixel blocks). The heaviest super-attack frames (fight
+  3, flips 9,945 to 10,317) spend 5.5 ms a renderer in glow. Kept: per 2 x 2 samples at 16x, per sample at 4x
+  (`shaders/glow.comp`); pictures of flips 9,945, 10,009 and 10,310 both ways at 4x the output resolution in
+  `work/frames/glow-quad/` differ in the water's shimmer, slightly blockier up close; the user: "looks fine".
+- **Late pictures against glow:** over all 7 fights, 0.24% of frames without glow had a late picture, 0.33% with
+  glow under 1 ms, 0.36% with 1 to 2 ms and 0.30% with more. With the cheaper glow, all 7 fights: 7.8 late
+  pictures a minute against 11.1, but fights 3 and 4 repeated gave 15.2 and 11.4 against 12.5 and 10.1: the
+  runs' spread, no gain. Glow frames are not where the replay's stutters are; the user sees them in fullscreen
+  play at 4K, which the windowed replay may not reproduce.
 
 ## Order of work
 

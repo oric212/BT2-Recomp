@@ -73,6 +73,33 @@ Every change kept the output exact: pictures byte-identical (main and in-between
 | Rewriting the hand-written VU1 programs further | already SIMD per instruction pair; no hot line, exactness risk |
 | Spreading the hitches at screen changes over fields | would change the game's timing; only faster code helps |
 
+## The GPU's load in 60 fps fights (2026-12-20, RX 9070 XT)
+
+Measured on the user's 7 recorded fights replayed at their settings (windowed, silent), with each render pass's GPU
+time (`BT2_GPU_PASS_TIMES`; the native passes named by a local diagnostic, not kept). Details: the
+[60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The native passes' GPU cost"; the
+[December history](../progress/2026-12.md).
+
+- **Where a fight picture's GPU time goes** (main renderer, fight 1, 16x): about 8 to 10 ms a picture, done twice per
+  game frame (the in-between renderer repeats nearly all of it), on two queues at once: the card works about 44% of
+  the time; an overlay's 90% adds the two queues. The same stretch at 4x: 3.1 ms. Most of the load is 16x super-sampling
+  through a compute rasterizer: blended full-screen layers (blur and bloom chains, about 2.7 ms), the 3D, palettes.
+- **Native passes are written for registers:** a sample count read at run time made the outline's per-sample arrays
+  spill to memory (ink-band 1.00 ms at 16x, 0.09 at 4x: 11 times for 4 times the samples). As a specialization constant
+  with unrolled loops, and each neighbour's edges read once as a sample mask: 0.07 ms. Scratch buffers are written so
+  that neighbouring lanes write neighbouring words (ink-edges 0.73 to 0.43 ms). A large gap between 4x and 16x beyond
+  4 times is the sign to look for.
+- **Glow's cost is texture reads per sample:** about 450 triangles over the screen, some 23 deep; without texture reads
+  40% less, culling triangles per tile and loading samples differently no gain. Shaded per 2 x 2 samples at 16x
+  (the user found it to look the same): 0.80 to 0.54 ms a call; the heaviest super-attack frames 5.5 ms a renderer
+  before.
+- **The HUD costs nothing measurable** (its pieces collapsed: no change beyond run noise).
+- **Late pictures do not follow the GPU's load.** Over all 7 fights, late pictures came on 0.24% of frames without glow
+  and 0.30 to 0.36% with it; 4x super-sampling (a quarter of the shading) gave no fewer late pictures. A cheaper GPU
+  frame lowers load, heat and power and gives weaker cards room; the stutters left are the two renderers' timing tail.
+- **Whole-frame GPU totals vary by about 0.7 ms between runs** of the same build (8.0 and 8.7 ms for fight 1's same
+  stretch); compare one pass's own time, or many runs.
+
 ## Measuring without fooling oneself
 
 - **Headless and paced runs measure different things.** An unpaced headless run is GPU-bound at 16x: the processor queues many frames ahead, and anything that waits for the GPU waits for all of them. The game's readbacks in the CPU fight's opening took 60 to 160 ms each headless but 11 to 16 ms paced in fullscreen. Compare processor work headless; judge waits, latency and shown pictures paced (fullscreen at the user's settings).
@@ -89,5 +116,5 @@ The tools: `BT2_PROFILE_TOTALS`, `BT2_SAMPLE_PROFILE` and `BT2_SAMPLE_GS_THREADS
 1. **60 fps latency (24.5 ms):** an in-between picture finished a few milliseconds sooner after the flip. Its thread waits mostly on the second renderer's GS thread, whose remaining time is paraLLEl-GS's intake: a patch there (a faster packed-vertex path, fewer per-primitive checks) is the only large lever left, and earlier bulk-intake work saved little.
 2. **Presentation:** variable refresh rate or presents allowed to tear (about 3 to 4 ms; they change the look, so they would be settings the user chooses).
 3. **Hitches at screen changes (22 to 47 ms):** faster per-call dispatch and memory checks in the recompiled code (about a third of those fields), and the film-style picture decoding (22% of them) with SIMD.
-4. **GPU load:** lower super-sampling (4x or 8x) is the practical lever; the per-sample effect layers are the game's data.
+4. **GPU load:** lower super-sampling (4x or 8x) is the practical lever; the per-sample effect layers are the game's data. The native passes were made cheaper on 2026-12-20 (above); left: the blur and bloom chains (the native fight plan's step B).
 5. **Small items** (0.1 ms each): the in-between thread's unpack walk, the palette copies from drawn pages, the sink's per-vertex work.

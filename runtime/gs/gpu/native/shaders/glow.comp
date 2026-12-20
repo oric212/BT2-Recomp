@@ -8,6 +8,8 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 // Samples per pixel, 4 or 16, a constant: the loops over samples unroll and the samples stay in registers.
 layout(constant_id = 0) const uint SAMPLES = 16u;
+// Samples shaded together: at 16x a 2 x 2 quarter of the pixel (samples 4g to 4g + 3), at 4x each sample.
+const uint GROUP = SAMPLES == 16u ? 4u : 1u;
 
 layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
 
@@ -222,9 +224,11 @@ void main()
 		Slot slot = pass.slots[slot_index];
 		bool minus_destination = (flags & FLAG_MINUS_DESTINATION) != 0u;
 		uint mask = triangles[n].info.z;
-		// The colour is shaded at each covered sample, as the renderer interpolates these triangles' attributes per
-		// sample: shaded once per pixel, everything the pass draws (clouds, a dashing fighter's afterimages, glows) came
-		// out in game-pixel blocks at 16x. Coordinates per sample of a replacement (2D art) are centred as the renderer
+		// The colour is shaded per sample at 4x and per quarter of the pixel at 16x (below), as the renderer interpolates
+		// these triangles' attributes per sample: shaded once per pixel, everything the pass draws (clouds, a dashing
+		// fighter's afterimages, glows, the water's shimmer) came out in game-pixel blocks at 16x; per quarter it costs a
+		// third less than per sample (fewer texture reads: 0.80 to 0.54 ms a call in fight 1, 2026-12-20) and the user
+		// found it to look the same. Coordinates per sample of a replacement (2D art) are centred as the renderer
 		// centres them: their samples' average at the pixel. (The renderer shades once per pixel what it takes for flat
 		// 2D art, equal depths without perspective, unless its depth lies among the render pass's 3D; the runs this pass
 		// takes are drawn among the scene's 3D.)
@@ -243,6 +247,8 @@ void main()
 			}
 			loaded = true;
 		}
+		// The samples the triangle covers and whose depth test passes.
+		uint passed = 0u;
 		for (uint s = 0u; s < SAMPLES; s++)
 		{
 			if ((covered & (1u << s)) == 0u)
@@ -254,7 +260,18 @@ void main()
 				if (z_greater ? z <= depth[s] : z < depth[s])
 					continue;
 			}
-			vec2 at = vec2(sample_offset(s, side)) - shift;
+			passed |= 1u << s;
+		}
+		// Shaded once per group of GROUP samples (at 16x a quarter of the pixel, at its four samples' centre), blended
+		// per sample.
+		for (uint g = 0u; g < SAMPLES / GROUP; g++)
+		{
+			uint bits = (passed >> (g * GROUP)) & ((1u << GROUP) - 1u);
+			if (bits == 0u)
+				continue;
+			// A quarter's samples sit 4 apart in 1/16 pixels from (8, 8) times its x (bit 1 of g) and y (bit 0).
+			vec2 at = (GROUP == 1u ? vec2(sample_offset(g, side)) :
+			           vec2(8.0 * float(g >> 1u) + 2.0, 8.0 * float(g & 1u) + 2.0)) - shift;
 			vec3 w = w0 + wx * at.x + wy * at.y;
 			vec4 vertex = (flags & FLAG_GOURAUD) != 0u ?
 			              floor(channels(colours.x) * w.x + channels(colours.y) * w.y + channels(colours.z) * w.z + 0.5) :
@@ -270,13 +287,19 @@ void main()
 				source.a = vertex.a;
 			float factor = (flags & FLAG_FIX) != 0u ? float(triangles[n].info.y) : source.a;
 			vec3 term = floor(source.rgb * factor / 128.0);
-			vec3 dest = channels(colour[s]).rgb;
-			// (Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128 + Cd.
-			vec3 sum = (minus_destination ? floor((source.rgb - dest) * factor / 128.0) : term) + dest;
-			sum = (flags & FLAG_COLCLAMP) != 0u ? clamp(sum, vec3(0.0), vec3(255.0)) : mod(sum, 256.0);
-			uvec4 r = uvec4(uvec3(sum), uint(source.a));
-			uint result = r.x | (r.y << 8u) | (r.z << 16u) | (r.w << 24u);
-			colour[s] = (result & ~mask) | (colour[s] & mask);
+			for (uint i = 0u; i < GROUP; i++)
+			{
+				uint s = g * GROUP + i;
+				if ((bits & (1u << i)) == 0u)
+					continue;
+				vec3 dest = channels(colour[s]).rgb;
+				// (Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128 + Cd.
+				vec3 sum = (minus_destination ? floor((source.rgb - dest) * factor / 128.0) : term) + dest;
+				sum = (flags & FLAG_COLCLAMP) != 0u ? clamp(sum, vec3(0.0), vec3(255.0)) : mod(sum, 256.0);
+				uvec4 r = uvec4(uvec3(sum), uint(source.a));
+				uint result = r.x | (r.y << 8u) | (r.z << 16u) | (r.w << 24u);
+				colour[s] = (result & ~mask) | (colour[s] & mask);
+			}
 			changed = true;
 		}
 	}

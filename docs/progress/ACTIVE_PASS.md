@@ -7,7 +7,7 @@ Updated 2026-12-20 (evening). The state for the next pass; finished work with it
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-20 22:30 with the cheaper outline passes (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-20 23:49 with glow shaded per 2 x 2 samples (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -66,6 +66,11 @@ Updated 2026-12-20 (evening). The state for the next pass; finished work with it
    about 2.3 ms less GPU per game frame with both renderers); glow tried, no gain. Next for GPU load: which of the
    small passes are the HUD's (the user asked), glow's shading, the blur chains (native plan step B). Late pictures
    did not change with the load.
+   **Then, the same night:** the HUD costs nothing measurable; glow shaded per 2 x 2 samples at 16x (0.80 to 0.54 ms
+   a call; the user: "looks fine"); late pictures no more frequent on glow frames, and no fewer with the cheaper
+   glow beyond the runs' spread. Waiting: the user's fullscreen play, whether stutters still come with glow there.
+   **Experiments run from copies** of `bt2-entry-probe.exe` (the scratch `replay_env.py` takes `EXP_EXE`); the
+   Release folder keeps the committed build, which the user plays from.
 3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
    frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
    they cover two frames), then GPU work or copies finishing late.

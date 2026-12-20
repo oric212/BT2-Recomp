@@ -11,7 +11,7 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-20 22:30 with the cheaper outline passes (31 of 31 comparisons with the original, the scripted fight
+- **Gate:** passed 2026-12-20 23:49 with glow shaded per 2 x 2 samples (31 of 31 comparisons with the original, the scripted fight
   on its recorded hash `aeff76be1011da3b`).
 
 ## What works
@@ -46,7 +46,8 @@ runs interpret nothing.
      those late ones by about two thirds in replays, for pictures 2.2 ms later.
      Pipelines compiled mid-fight: 2 a session from 8 or 9 with a completed list.
    - **GPU load** (2026-12-20, evening): the main renderer's GPU work in a fight 9.9 to 8.7 ms a frame at 16x (the
-     outline's passes 1.7 to 0.5 ms), the same again in the in-between renderer; late pictures about as before.
+     outline's passes 1.7 to 0.5 ms), the same again in the in-between renderer; glow a third cheaper the same
+     night. Late pictures about as before, and no more frequent on glow frames in the replays.
    - **Now and then a picture 2 to 5 ms late mid-fight**, about 12 a minute: heavy frames' in-between work, and
      graphics work finishing late.
    - **A long gap at some fights' first seconds** (one or two, 26 to 34 ms).
@@ -63,6 +64,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-20 | Glow a third cheaper on the GPU (shaded per 2 x 2 samples at 16x); the HUD found to cost nothing measurable. |
 | 2026-12-20 | The outline's native passes cheaper: 2.3 ms less GPU work per fight frame at 16x, the picture unchanged. |
 | 2026-12-15 | 60 fps fights: GPU memory calls no longer hold up the renderers (blocks stay mapped, frees after the memory lock): the longest stutter of nearly every fight is gone. |
 | 2026-12-15 | 60 fps fights: the GPU memory a fight needs is made at the load before it and given back after it. |

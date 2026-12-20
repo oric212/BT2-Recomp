@@ -1,7 +1,7 @@
 // Native pass "glow": runs of textured triangles blended into the frame ((Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128
 // + Cd), depth-tested without depth writes, as a super attack's glow and the layers between them draw them (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3). paraLLEl-GS
-// shades every sample of them, which at 16x costs up to 10 ms a frame; this pass shades each triangle once per game
-// pixel and does coverage, the depth test and the blend per sample (shaders/glow.comp). With super-sampling only: at
+// shades every sample of them, which at 16x costs up to 10 ms a frame; this pass shades each triangle per sample at 4x
+// and per quarter pixel at 16x, and does coverage, the depth test and the blend per sample (shaders/glow.comp). With super-sampling only: at
 // 1x the renderer draws them, exact by construction.
 #include "gs/gpu/native/native_pass.h"
 #include "gs/gpu/native/shaders/glow_spv.h"
