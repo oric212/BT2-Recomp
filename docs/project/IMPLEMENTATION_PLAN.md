@@ -60,16 +60,15 @@ then the glitches players reported. In order:
    "Deferred readbacks"): whether the 2 or 3 hitches 1 to 3 s into each fight are gone. The benchmark replays
    windowed and silent like the live session (`BT2_MASTER_VOLUME=0` with the fast-loading fix); use it for every
    timing change below.
-2. **Fight 4's first 0.3 s at 30 pictures a second** (flips 10,640 to 10,652): the GPU, not late in-between work: at
-   every fight's start passes run 1.8 times slower for 0.7 to 13 s (not HD textures, not the memory reserve); likely the
-   card's clocks ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a
-   while"). **Confirmed 2026-12-15** (`BT2_GPU_BUSY`): the shader clock is at half in menus, loads and intros, and
-   reaches full 0.5 to 11 s into each fight; only a near-saturating load raises it, over about a second. **Chosen
-   2026-12-15 (the user): cheaper frames by native fights, on any vendor's card** ([native fight rendering
-   plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md), "Revision of 2026-12-15": the game's effect chains
-   native first, then the 3D in compute; target 14 ms a frame at half clock). Tried and not kept the same day: the
-   copy shader optimised, in-between pictures dropped early, RT64's idle GPU work; driver clock interfaces are per
-   vendor.
+2. **Stutters by cause, revised 2026-12-20** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The GPU's
+   load measured"): the half clock of 2026-12-15 does not reproduce (the card's clock read from its driver: high
+   throughout; fight 4's start 11 to 12.5 ms a frame), and the GPU works 44% of each frame with both renderers (an
+   overlay's 90% adds the two queues). Of the replay's late pictures, two thirds are the in-between picture's
+   processor work (blend and second GS thread 2 to 5 times their usual time), a fifth GPU work queued late. In that
+   order: (a) the in-between picture's processor work on its late frames, (b) GPU work ordered by when it is due,
+   (c) the GPU's measured costs (native passes 3.7 ms, palettes 1.5, the second renderer's duplicated uploads).
+   Native fights ([plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md), "Revision of 2026-12-20") only where a
+   step cuts a measured cost. The user's decision on this order is open.
 3. **In-between pictures 2 to 5 ms late mid-fight** (about 14 a minute in the benchmark). GPU memory calls no longer
    wait under Granite's memory lock (2026-12-15, [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory
    calls without waits": each fight's longest gap). Left: heavy frames' in-between work (the GS thread's time follows

@@ -1,0 +1,362 @@
+#version 450
+// Native pass "fighters" (runtime/gs/gpu/native/fighters.cpp): the fighters' textured triangles rasterized in compute
+// into paraLLEl-GS's samples. A fighter's piece is two layers at the same positions: an opaque base ((Cs - Cd) x FIX /
+// 128 + Cd with FIX 0x80: the source), depth-tested greater or equal with depth writes, and its cel shading subtracted
+// ((0 - Cs) x FIX / 128 + Cd, RGB only); a triangle may carry both (FLAG_LAYERED). One lane a game pixel, an 8 x 8
+// pixel tile a workgroup, the tile's triangles in the game's order from a list made on the processor. Per sample: the
+// coverage on the renderer's sample grid with the GS's top-left rule, the depth test and write, the colour (both
+// layers' texels, the vertex colour) as the renderer shades them. GS memory as paraLLEl-GS holds it: per 32-bit word the resolved value, the
+// super-sample reference one plane on, sample s at plane s + 2; a pixel keeps samples only where they differ, the
+// colour resolved in the renderer's order of sums, the depth to its smallest sample under the word's top byte.
+layout(local_size_x = 8, local_size_y = 8) in;
+// Samples per pixel, 1, 4 or 16: the loops over samples unroll and the samples stay in registers.
+layout(constant_id = 0) const uint SAMPLES = 16u;
+
+layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
+
+struct Triangle
+{
+	ivec4 x;      // Vertices' x in 1/16 pixels (after the offset); w: the box's first pixel x.
+	ivec4 y;      // y; w: the box's first pixel y.
+	uvec4 z;      // 24-bit depths; w: the box's last pixel x (low 16 bits) and y (high 16 bits).
+	uvec4 rgba;   // Colours (flat: all three the provoking vertex's).
+	vec4 s;       // The base layer's S, T and Q (or U and V in texels with Q 1).
+	vec4 t;
+	vec4 q;
+	vec4 s2;      // The cel-shading layer's (FLAG_LAYERED).
+	vec4 t2;
+	vec4 q2;
+	uvec4 info;   // x: flags; y: the base's FIX, the cel layer's FIX << 8; z: unused; w: the slots, base | cel << 8.
+};
+
+layout(set = 0, binding = 1, std430) readonly buffer Triangles { Triangle triangles[]; };
+// Per run (pass.memory.w), per tile (row by row over the area): its list's first entry and length; then the entries,
+// triangle indices.
+layout(set = 0, binding = 2, std430) readonly buffer Lists { uint lists[]; };
+
+struct Slot
+{
+	vec4 scale;  // Texels to the image's coordinates: xy multiply, zw add.
+	vec4 size;   // Width and height in texels; z, w non-zero: S, T clamped to the region.
+	vec4 region; // The first and last texels of the clamp (x, y, x, y).
+};
+
+layout(set = 0, binding = 3, std140) uniform Pass
+{
+	uvec4 area;     // First pixel x, y; size in pixels.
+	uvec4 buffers;  // The frame's block and width; the depth buffer's block and width (64-word blocks, 64-pixel units).
+	uvec4 memory;   // Words per plane, reference planes (1: present), tiles across, the run's tile lists' first entry.
+	Slot slots[16];
+} pass;
+
+layout(set = 0, binding = 4) uniform sampler2D texture0;
+layout(set = 0, binding = 5) uniform sampler2D texture1;
+layout(set = 0, binding = 6) uniform sampler2D texture2;
+layout(set = 0, binding = 7) uniform sampler2D texture3;
+layout(set = 0, binding = 8) uniform sampler2D texture4;
+layout(set = 0, binding = 9) uniform sampler2D texture5;
+layout(set = 0, binding = 10) uniform sampler2D texture6;
+layout(set = 0, binding = 11) uniform sampler2D texture7;
+layout(set = 0, binding = 12) uniform sampler2D texture8;
+layout(set = 0, binding = 13) uniform sampler2D texture9;
+layout(set = 0, binding = 14) uniform sampler2D texture10;
+layout(set = 0, binding = 15) uniform sampler2D texture11;
+layout(set = 0, binding = 16) uniform sampler2D texture12;
+layout(set = 0, binding = 17) uniform sampler2D texture13;
+layout(set = 0, binding = 18) uniform sampler2D texture14;
+layout(set = 0, binding = 19) uniform sampler2D texture15;
+
+vec4 sample_slot(uint slot, vec2 uv)
+{
+	switch (slot)
+	{
+	case 0u: return textureLod(texture0, uv, 0.0);
+	case 1u: return textureLod(texture1, uv, 0.0);
+	case 2u: return textureLod(texture2, uv, 0.0);
+	case 3u: return textureLod(texture3, uv, 0.0);
+	case 4u: return textureLod(texture4, uv, 0.0);
+	case 5u: return textureLod(texture5, uv, 0.0);
+	case 6u: return textureLod(texture6, uv, 0.0);
+	case 7u: return textureLod(texture7, uv, 0.0);
+	case 8u: return textureLod(texture8, uv, 0.0);
+	case 9u: return textureLod(texture9, uv, 0.0);
+	case 10u: return textureLod(texture10, uv, 0.0);
+	case 11u: return textureLod(texture11, uv, 0.0);
+	case 12u: return textureLod(texture12, uv, 0.0);
+	case 13u: return textureLod(texture13, uv, 0.0);
+	case 14u: return textureLod(texture14, uv, 0.0);
+	default: return textureLod(texture15, uv, 0.0);
+	}
+}
+
+const uint FLAG_GOURAUD = 1u, FLAG_PERSPECTIVE = 2u, FLAG_TCC = 4u, FLAG_DECAL = 8u, FLAG_SUBTRACT = 16u;
+const uint FLAG_LAYERED = 32u, FLAG_ZGREATER = 64u, FLAG_ZWRITE = 128u, FLAG_KEEP_ALPHA = 256u;
+const uint FLAG_PERSPECTIVE2 = 512u;
+
+uint word_at(uint block, uint width, uvec2 p, uint block_xor)
+{
+	uint bx = (p.x & 63u) >> 3u, by = (p.y & 31u) >> 3u;
+	uint b = ((bx & 1u) | ((by & 1u) << 1u) | ((bx & 2u) << 1u) | ((by & 2u) << 2u) | ((bx & 4u) << 2u)) ^ block_xor;
+	uint px = p.x & 7u, py = p.y & 7u;
+	uint pixel = (px & 1u) | ((py & 1u) << 1u) | ((px & 6u) << 1u) | ((py & 6u) << 3u);
+	return (block * 64u + ((p.y >> 5u) * width + (p.x >> 6u)) * 2048u + b * 64u + pixel) & 0xFFFFFu;
+}
+
+// Sample s's place in the pixel as the renderer lays it out (bits 0 and 2 are y, bits 1 and 3 are x), in 1/16 pixels.
+ivec2 sample_offset(uint s, uint side)
+{
+	uint x = ((s >> 1u) & 1u) | ((s >> 2u) & 2u), y = (s & 1u) | ((s >> 1u) & 2u);
+	return ivec2(x, y) * int(16u / side);
+}
+
+// The edge from a to b at p, positive inside once the triangle's vertices are ordered (main); evaluated with its ends
+// in one order whichever way round it is asked for, so two triangles sharing an edge get exactly opposite values.
+float edge(ivec2 a, ivec2 b, ivec2 p)
+{
+	bool flip = a.y > b.y || (a.y == b.y && a.x > b.x);
+	ivec2 lo = flip ? b : a, hi = flip ? a : b;
+	float v = float(hi.x - lo.x) * float(p.y - lo.y) - float(hi.y - lo.y) * float(p.x - lo.x);
+	return flip ? -v : v;
+}
+
+bool owns_tie(ivec2 d)
+{
+	return d.y < 0 || (d.y == 0 && d.x > 0);
+}
+
+vec4 channels(uint c)
+{
+	return vec4(c & 255u, (c >> 8u) & 255u, (c >> 16u) & 255u, c >> 24u);
+}
+
+vec4 texel(uint slot_index, vec3 stq, bool perspective)
+{
+	Slot slot = pass.slots[slot_index];
+	vec2 texels = perspective ? stq.xy / stq.z * slot.size.xy : stq.xy;
+	vec2 clamped = clamp(texels, slot.region.xy + 0.5, slot.region.zw + 0.5);
+	texels = mix(texels, clamped, notEqual(slot.size.zw, vec2(0.0)));
+	return floor(sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0 + 0.5);
+}
+
+void main()
+{
+	uvec2 local = gl_GlobalInvocationID.xy;
+	bool inside_area = all(lessThan(local, pass.area.zw));
+	uvec2 p = pass.area.xy + local;
+	uint plane = pass.memory.x;
+	bool reference = pass.memory.y != 0u && SAMPLES > 1u;
+	const uint side = SAMPLES == 16u ? 4u : (SAMPLES == 4u ? 2u : 1u);
+
+	uint ci = word_at(pass.buffers.x, pass.buffers.y, p, 0u);
+	uint zi = word_at(pass.buffers.z, pass.buffers.w, p, 0x18u);
+
+	uint colour[SAMPLES];
+	uint depth[SAMPLES];
+	bool loaded = false, colour_changed = false, depth_changed = false;
+
+	ivec2 base = ivec2(p) * 16;
+	int reach = 16 - int(16u / side);
+
+	uint tile = gl_WorkGroupID.y * pass.memory.z + gl_WorkGroupID.x;
+	uint first = lists[pass.memory.w + 2u * tile], count = inside_area ? lists[pass.memory.w + 2u * tile + 1u] : 0u;
+	for (uint i = 0u; i < count; i++)
+	{
+		uint n = lists[first + i];
+		ivec2 lo = ivec2(triangles[n].x.w, triangles[n].y.w);
+		uint packed = triangles[n].z.w;
+		ivec2 hi = ivec2(packed & 0xFFFFu, packed >> 16u);
+		if (any(lessThan(ivec2(p), lo)) || any(greaterThan(ivec2(p), hi)))
+			continue;
+
+		ivec3 xs = triangles[n].x.xyz, ys = triangles[n].y.xyz;
+		vec3 zs = vec3(triangles[n].z.xyz);
+		uvec3 colours = triangles[n].rgba.xyz;
+		vec3 ss = triangles[n].s.xyz, ts = triangles[n].t.xyz, qs = triangles[n].q.xyz;
+		vec3 ss2 = triangles[n].s2.xyz, ts2 = triangles[n].t2.xyz, qs2 = triangles[n].q2.xyz;
+		ivec2 v0 = ivec2(xs.x, ys.x), v1 = ivec2(xs.y, ys.y), v2 = ivec2(xs.z, ys.z);
+		float area = edge(v0, v1, v2);
+		if (area == 0.0)
+			continue;
+		if (area < 0.0)
+		{
+			v1 = ivec2(xs.z, ys.z);
+			v2 = ivec2(xs.y, ys.y);
+			zs = zs.xzy;
+			colours = colours.xzy;
+			ss = ss.xzy; ts = ts.xzy; qs = qs.xzy;
+			ss2 = ss2.xzy; ts2 = ts2.xzy; qs2 = qs2.xzy;
+			area = -area;
+		}
+		ivec2 from[3] = ivec2[3](v1, v2, v0);
+		ivec2 to[3] = ivec2[3](v2, v0, v1);
+
+		const float margin = 4096.0;
+		bool outside = false, whole = true;
+		for (int k = 0; k < 3; k++)
+		{
+			float e = edge(from[k], to[k], base);
+			vec2 step = vec2(-(to[k].y - from[k].y), to[k].x - from[k].x) * float(reach);
+			float low = e + min(step.x, 0.0) + min(step.y, 0.0), high = e + max(step.x, 0.0) + max(step.y, 0.0);
+			outside = outside || high < -margin;
+			whole = whole && low > margin;
+		}
+		if (outside)
+			continue;
+
+		uint covered = (1u << SAMPLES) - 1u;
+		if (!whole)
+		{
+			covered = 0u;
+			for (uint s = 0u; s < SAMPLES; s++)
+			{
+				ivec2 q = base + sample_offset(s, side);
+				bool in_all = true;
+				for (int k = 0; k < 3; k++)
+				{
+					float at = edge(from[k], to[k], q);
+					in_all = in_all && (at > 0.0 || (at == 0.0 && owns_tie(to[k] - from[k])));
+				}
+				if (in_all)
+					covered |= 1u << s;
+			}
+			if (covered == 0u)
+				continue;
+		}
+
+		float inv_area = 1.0 / area;
+		vec3 w0 = vec3(edge(v1, v2, base), edge(v2, v0, base), edge(v0, v1, base)) * inv_area;
+		vec3 wx = vec3(v1.y - v2.y, v2.y - v0.y, v0.y - v1.y) * inv_area, wy = vec3(v2.x - v1.x, v0.x - v2.x, v1.x - v0.x) * inv_area;
+		uint flags = triangles[n].info.x;
+		// The depth as the renderer interpolates it: vertex 0's, plus the others' differences weighted, rounded to nearest.
+		vec2 dz = vec2(zs.y - zs.x, zs.z - zs.x);
+		float z0 = dot(dz, w0.yz), zx = dot(dz, wx.yz), zy = dot(dz, wy.yz);
+
+		if (!loaded)
+		{
+			bool colour_samples = reference && words[ci + plane] == ~0u;
+			bool depth_samples = reference && (words[zi + plane] & 0xFFFFFFu) == 0xFFFFFFu;
+			for (uint s = 0u; s < SAMPLES; s++)
+			{
+				colour[s] = colour_samples ? words[ci + (s + 2u) * plane] : words[ci];
+				depth[s] = (depth_samples ? words[zi + (s + 2u) * plane] : words[zi]) & 0xFFFFFFu;
+			}
+			loaded = true;
+		}
+
+		// The depth test per covered sample (greater or equal, or greater), and the depth written where it passes.
+		bool greater = (flags & FLAG_ZGREATER) != 0u, z_write = (flags & FLAG_ZWRITE) != 0u;
+		uint passed = 0u;
+		for (uint s = 0u; s < SAMPLES; s++)
+		{
+			if ((covered & (1u << s)) == 0u)
+				continue;
+			vec2 o = vec2(sample_offset(s, side));
+			uint z = uint(clamp(zs.x + roundEven(z0 + zx * o.x + zy * o.y), 0.0, 16777215.0));
+			if (greater ? z <= depth[s] : z < depth[s])
+				continue;
+			passed |= 1u << s;
+			if (z_write && depth[s] != z)
+			{
+				depth[s] = z;
+				depth_changed = true;
+			}
+		}
+		if (passed == 0u)
+			continue;
+
+		// The colour at each passing sample, as the renderer shades these triangles (once per pixel, the fighters'
+		// textures came out in game-pixel steps at 16x).
+		uint slots = triangles[n].info.w;
+		uint fixes = triangles[n].info.y;
+		bool subtract = (flags & FLAG_SUBTRACT) != 0u, keep_alpha = (flags & FLAG_KEEP_ALPHA) != 0u;
+		for (uint s = 0u; s < SAMPLES; s++)
+		{
+			if ((passed & (1u << s)) == 0u)
+				continue;
+			vec2 at = vec2(sample_offset(s, side));
+			vec3 w = w0 + wx * at.x + wy * at.y;
+			vec4 vertex = (flags & FLAG_GOURAUD) != 0u ?
+			              floor(channels(colours.x) * w.x + channels(colours.y) * w.y + channels(colours.z) * w.z + 0.5) :
+			              channels(colours.x);
+			vec4 t = texel(slots & 0xFFu, vec3(dot(ss, w), dot(ts, w), dot(qs, w)), (flags & FLAG_PERSPECTIVE) != 0u);
+			vec4 source = (flags & FLAG_DECAL) != 0u ? t : min(floor(t * vertex / 128.0), vec4(255.0));
+			if ((flags & FLAG_TCC) == 0u)
+				source.a = vertex.a;
+			if ((flags & FLAG_LAYERED) != 0u)
+			{
+				vec4 cel = texel(slots >> 8u, vec3(dot(ss2, w), dot(ts2, w), dot(qs2, w)), (flags & FLAG_PERSPECTIVE2) != 0u);
+				source.rgb = max(source.rgb - floor(cel.rgb * float(fixes >> 8u) / 128.0), vec3(0.0));
+			}
+			uvec4 r = uvec4(source);
+			uint result = r.x | (r.y << 8u) | (r.z << 16u) | (r.w << 24u);
+			if (subtract)
+			{
+				// (0 - Cs) x FIX / 128 + Cd, clamped (COLCLAMP).
+				uvec3 d = uvec3(max(channels(colour[s]).rgb - floor(source.rgb * float(fixes & 0xFFu) / 128.0), vec3(0.0)));
+				result = d.x | (d.y << 8u) | (d.z << 16u) | (r.w << 24u);
+			}
+			if (keep_alpha)
+				result = (result & 0xFFFFFFu) | (colour[s] & 0xFF000000u);
+			colour_changed = colour_changed || result != colour[s];
+			colour[s] = result;
+		}
+	}
+
+	if (colour_changed)
+	{
+		bool differ = false;
+		for (uint s = 1u; s < SAMPLES; s++)
+			differ = differ || colour[s] != colour[0];
+		if (!differ || !reference)
+		{
+			words[ci] = colour[0];
+			if (reference)
+				words[ci + plane] = 0u;
+		}
+		else
+		{
+			vec4 sum[SAMPLES];
+			for (uint s = 0u; s < SAMPLES; s++)
+			{
+				words[ci + (s + 2u) * plane] = colour[s];
+				sum[s] = unpackUnorm4x8(colour[s]);
+			}
+			// The renderer's resolve: sums of samples a half, a quarter ... of the samples apart, as sample 0 sees them.
+			for (uint stride = SAMPLES >> 1u; stride >= 1u; stride >>= 1u)
+			{
+				vec4 next[SAMPLES];
+				for (uint s = 0u; s < SAMPLES; s++)
+					next[s] = sum[s] + sum[s ^ stride];
+				for (uint s = 0u; s < SAMPLES; s++)
+					sum[s] = next[s];
+			}
+			words[ci] = packUnorm4x8(sum[0] / float(SAMPLES));
+			words[ci + plane] = ~0u;
+		}
+	}
+
+	if (depth_changed)
+	{
+		bool differ = false;
+		uint smallest = depth[0];
+		for (uint s = 1u; s < SAMPLES; s++)
+		{
+			differ = differ || depth[s] != depth[0];
+			smallest = min(smallest, depth[s]);
+		}
+		uint top = words[zi] & 0xFF000000u;
+		if (!differ || !reference)
+		{
+			words[zi] = top | depth[0];
+			if (reference)
+				words[zi + plane] = 0u;
+		}
+		else
+		{
+			for (uint s = 0u; s < SAMPLES; s++)
+				words[zi + (s + 2u) * plane] = depth[s];
+			words[zi] = top | smallest;
+			words[zi + plane] = 0xFFFFFFu;
+		}
+	}
+}

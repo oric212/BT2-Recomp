@@ -41,15 +41,26 @@ Updated 2026-12-15 (evening). The state for the next pass; finished work with it
 
 **Next** (the implementation plan's items 1 to 3):
 1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.
-2. Fight 4's first 0.3 s at 30 pictures a second: the GPU runs passes 1.8 times slower at every fight's start for
-   0.7 to 13 s: the card's shader clock, **confirmed 2026-12-15** with `BT2_GPU_BUSY` (half clock after menus, loads
-   and intros; full only after near-full load for about a second; a 40% load raised nothing)
-   ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Fight starts: the graphics card slow for a while").
-   **Chosen (the user, 2026-12-15): cheaper frames by native fights, on any vendor's card;** the plan written in full
-   with seven ways compared ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md),
-   "Revision of 2026-12-15"): the effect chains native first (step 1: decode them from one GIF dump), then the 3D in
-   compute. Tried and not kept the same day ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)): `vram_copy`
-   built with `-O`, in-between pictures rested from a fight's start, RT64's idle GPU work (four alternating runs).
+2. **Revised 2026-12-20** (the user: clock steady and high in their fights, 90% load unreasonable, still stutters):
+   the half clock does not reproduce with the card's own clock read (`tools/perf/gpu_clock_log.py`); the GPU works
+   44% of each frame with both renderers; two thirds of late pictures are the in-between picture's processor work, a
+   fifth GPU work queued late ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The GPU's load measured",
+   with the revised order). The 2026-12-15 work, `screen-layers` (on by default) and the compute `fighters` pass (off) with their test, is
+   committed with the user's word of 2026-12-20 ("commit all after gate").
+   **Step (a) looked into the same day** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Step 1 looked
+   into"): late in-between pictures are the tail of a pipeline bound by the second renderer's GS thread (about 8.5 ms a
+   picture of a 16 ms budget), with the same data as on-time frames; not scheduling (above-normal priority: no change in
+   four alternating runs). The bound of the largest cut (the second renderer without texture names) made the work
+   3 ms faster but not fewer late: the shown moment follows the 99th percentile. **Done:** the early
+   moment's margin 3 ms instead of 1: early pictures late 59 to 21 in two replays each, gaps over 2 ms 14.4 to 8.7 a
+   minute, pictures 2.2 ms later. Committed with the gate; waiting: a fight played by the user
+   (the 2.2 ms and the stutters).
+   **Then the six further ways** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The ways tried"): the
+   pipeline list completed (compiles while drawing 2 a session from 8 or 9); the gap at flip 2,216 a
+   camera cut whose main picture is late on the GPU; the compute queue's priority and a cheaper ink-band tried, no
+   gain, reverted; the native layers' refusals measured (the rest of the effect passes need the native fight plan's
+   step B); the two-stage GS thread not started. Bounded the same day: neither less GPU shading (4x) nor a faster GS thread
+   gives fewer gaps; way 5 is for GPU load, way 6 for about 2 ms of input lag.
 3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
    frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
    they cover two frames), then GPU work or copies finishing late.

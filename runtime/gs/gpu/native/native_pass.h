@@ -9,13 +9,16 @@
 
 using NativeRenderPass=ParallelGS::GSInterface::NativeRenderPass;
 
-// What a pass's work may use besides GS memory: the renderer's device and a scratch buffer of its own (one per
-// renderer, reused: the renderer's work is ordered on its queue).
+// What a pass's work may use besides GS memory: the renderer's device, a scratch buffer and an upload buffer of its own
+// (one each per renderer, reused: the renderer's work is ordered on its queue).
 struct NativeContext {
     ParallelGS::GSInterface& gs;
     Vulkan::Device& device;
     Vulkan::BufferHandle scratch_buffer;
     const Vulkan::Buffer& scratch(VkDeviceSize bytes);
+    // A buffer the pass's processor-made data is copied into on the GPU (with cmd.update_buffer), kept the same.
+    Vulkan::BufferHandle upload_buffer;
+    const Vulkan::Buffer* upload(VkDeviceSize bytes);
     // The settings, read once as the renderer's passes start (the passes run per render pass: reading the environment
     // there cost each GS thread about 2% of its time): the passes on (nativePassEnabled) and dofStrength.
     bool ink_edges_on=false,ink_band_on=false;
@@ -57,6 +60,9 @@ void glowPrepare(Vulkan::Device& device);
 bool fightersDraw(const ParallelGS::RegisterState& registers); // fighters.cpp
 bool fighters(const NativeRenderPass& pass,NativeContext& context);
 void fightersPrepare(Vulkan::Device& device);
+bool screenLayersDraw(const ParallelGS::RegisterState& registers); // screen_layers.cpp
+bool screenLayers(const NativeRenderPass& pass,NativeContext& context);
+void screenLayersPrepare(Vulkan::Device& device);
 bool dofWeightDraw(const ParallelGS::RegisterState& registers); // dof_weight.cpp
 bool dofWeight(const NativeRenderPass& pass,NativeContext& context);
 void dofWeightPrepare(Vulkan::Device& device);

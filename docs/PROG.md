@@ -39,9 +39,12 @@ runs interpret nothing.
 
 1. **Stutters in 60 fps fights** (the user, 2026-12-15: "still stutters, but fewer than before"). Measured on the
    user's 7 recorded fights (Numbers, below). Left:
-   - **Fight 4's first 0.3 s** at 30 pictures a second: the graphics card runs slower for a while at every fight's
-     start: its clock is at half after menus and intros (confirmed 2026-12-15) and rises only under near-full load;
-     the way to keep it up is the user's choice.
+   - **Revised 2026-12-20:** the graphics card's clock is high from each fight's first frame (read from its driver;
+     the half clock of 2026-12-15 does not come back), and the GPU works 44% of each frame with both renderers (an
+     overlay's 90% adds its two queues). Two thirds of the late pictures left are the in-between picture's processor
+     work, a fifth GPU work queued late. A 3 ms margin for in-between pictures (2026-12-20) cut
+     those late ones by about two thirds in replays, for pictures 2.2 ms later.
+     Pipelines compiled mid-fight: 2 a session from 8 or 9 with a completed list.
    - **Now and then a picture 2 to 5 ms late mid-fight**, about 12 a minute: heavy frames' in-between work, and
      graphics work finishing late.
    - **A long gap at some fights' first seconds** (one or two, 26 to 34 ms).

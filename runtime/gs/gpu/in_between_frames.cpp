@@ -271,7 +271,7 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
                 // BT2_EARLY_TIMES_LOG=<file>: each early in-between picture's times in ms after its field's end (the task's
                 // start, its submit, the scanout done, the usual moment before it), the frame's streamed parts in ms, and the field's end
                 // when the list began to stream (steady clock, us), and its GS thread's time since the last one (ms).
-                static std::ofstream times=[] {const char* p=std::getenv("BT2_EARLY_TIMES_LOG");std::ofstream f;if(p) {f.open(p);f<<"field,task,submitted,scanned,usual,take,blend,run,finish,streamed,pairing,aligned,edits,field_end_us,list_us,gs_busy,gs_processor,gs_paused\n";}return f;}();
+                static std::ofstream times=[] {const char* p=std::getenv("BT2_EARLY_TIMES_LOG");std::ofstream f;if(p) {f.open(p);f<<"field,task,submitted,scanned,usual,take,blend,run,finish,streamed,pairing,aligned,edits,field_end_us,list_us,gs_busy,gs_processor,gs_paused,processor,sent_kb\n";}return f;}();
                 if(times.is_open()) {
                     const auto ms=[&](Clock::time_point t){return std::chrono::duration<double,std::milli>(t-field_end).count();};
                     const auto& s=stream_.split;
@@ -283,7 +283,8 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
                     // The renderer's GS thread since the last early picture: working (wall), its processor time, standing still.
                     static GsRenderThread::Totals last;
                     const auto gs=mirror_.renderThreadTotals();
-                    times<<(gs.busy-last.busy)*1e3<<','<<(gs.processor-last.processor)*1e3<<','<<(gs.paused-last.paused)*1e3<<'\n';
+                    times<<(gs.busy-last.busy)*1e3<<','<<(gs.processor-last.processor)*1e3<<','<<(gs.paused-last.paused)*1e3<<','
+                         <<s.processor*1e3<<','<<stream_.sent/1024<<'\n';
                     last=gs;
                 }
                 if(!picture_.first || after>limit)++early_late;
@@ -309,6 +310,7 @@ void InBetweenFrames::send(std::span<const std::uint8_t> data) {
         gif_dump_frame_.insert(gif_dump_frame_.end(),reinterpret_cast<const char*>(&size),reinterpret_cast<const char*>(&size)+4);
         gif_dump_frame_.insert(gif_dump_frame_.end(),reinterpret_cast<const char*>(data.data()),reinterpret_cast<const char*>(data.data())+data.size());
     }
+    stream_.sent+=data.size();
     sink_.transfer(data);
 }
 

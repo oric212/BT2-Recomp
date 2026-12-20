@@ -29,6 +29,7 @@
 #include "gs/textures/gs_texture_names.h"
 #include "vu/vif1.h"
 #include "vu/vif1_blend.h"
+#include <cstdlib>
 #include <array>
 #include <atomic>
 #include <bitset>
@@ -173,13 +174,18 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;double pairing=0;std::size_t aligned=0,edits=0;std::chrono::steady_clock::time_point began{};}; // bones: the pieces' bones left at the newer pose.
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;double pairing=0;std::size_t aligned=0,edits=0,sent=0;std::chrono::steady_clock::time_point began{};}; // bones: the pieces' bones left at the newer pose; sent: GS bytes to the renderer.
     Stream stream_;
     // Whether the newer frame's transfers all paired with the older frame's, but for spare ones past the other's last
     // (vif1SpareTransfer: run as they are, or left out).
     bool pairedToEnd() const;
     bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
-    UsualMoment early_moment_; // When early pictures were drawn after their field's end.
+    // When early pictures were drawn after their field's end. Its margin over the recent 99th percentile is 3 ms: the
+    // picture's processor work varies by a few ms from frame to frame with the same data, and a faster pipeline only
+    // moves the moment earlier; with 1 ms about 1% of early pictures came late, each a hitch (docs/plans/graphics/
+    // HIGH_FRAME_RATE_PLAN.md, "Step 1 looked into": 59 against 21 in two replays of fights 1 and 2, shown 2.2 ms later).
+    // BT2_EARLY_MARGIN_US=<microseconds> sets it (for comparisons).
+    UsualMoment early_moment_{std::chrono::microseconds(std::getenv("BT2_EARLY_MARGIN_US")?std::atoi(std::getenv("BT2_EARLY_MARGIN_US")):3000)};
     Vif1Overlay blended_; // The VIF1 list being run, blended: its changed blocks copied (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.

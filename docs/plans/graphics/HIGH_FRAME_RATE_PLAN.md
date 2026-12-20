@@ -487,6 +487,161 @@ about 6), 47 pictures whose GPU work or copy finished late, 19 the usual moment'
   ways are the card's minimum clock set in its driver (the player's own setting), or making the fight-start frames
   cheap enough at half clock (fight 4's start: 20 ms of main renderer work).
 
+## The GPU's load measured; the half-clock reading withdrawn (2026-12-20)
+
+The user (2026-12-20), from their overlay and their own fights: the card's clock is steady and high from a fight's
+first frame, its load about 90%, and fights still stutter; 90% is not reasonable for a PS2 game on this card. Measured
+the same day on the benchmark's windowed silent replay (to flip 10,800, the build of 2026-12-15 evening with
+`screen-layers` on), with the card's own clock and activity from its driver (`tools/perf/gpu_clock_log.py`, every
+50 ms) beside `BT2_GPU_BUSY`, `BT2_GPU_PASS_TIMES` and, in a second replay of fight 1, both renderers' raw GPU
+timestamps (a local diagnostic, not kept):
+
+- **The clock is not the cause.** The shader clock stays at 2,400 to 3,300 MHz through menus, loads, intros and
+  fights; the memory clock at 2,505. The meter reads 0.53 to 0.55 ms in menus and 0.45 to 0.47 in fights (the clock's
+  ratio), never the 0.87 of 2026-12-15. Fight 4's start costs the main renderer 11 to 12.5 ms a frame from its first
+  frame (20 to 27 on 2026-12-15). Why the card held a low clock on 2026-12-15 is not known (another program, a driver
+  state); it does not come back, so "Fight starts: the graphics card slow for a while" above no longer describes the
+  user's PC and the revision of the native fight plan it led to loses its reason (that plan, "Revision of
+  2026-12-20").
+- **The card is not full.** Fight 1, flips 3,000 to 3,800 (33.3 ms a frame): the main renderer's GPU work 13.2 ms a
+  frame on the graphics queue, the in-between renderer's 10.8 ms on the async compute queue, running at the same time:
+  the GPU works on either for 14.8 ms of every 33.3 (44%). Windows counts the two queues apart (3D about 50%, compute
+  about 40% for the game's process), and the driver's activity (85 to 100%) counts any engine busy: an overlay's 90%
+  is the two queues added, not a full card.
+- **Where the main renderer's 13.2 ms go:** small blended full-screen passes (under 64 primitives, 48 a frame) 4.0 ms;
+  native passes (outline, glow, depth-of-field weight, screen layers; 13.5 a frame) 3.7; palette updates (52 a frame)
+  1.5; the 3D passes (64 primitives and more) 1.9; texture uploads 0.9; VRAM copies 0.55; binning and triangle setup
+  0.27. The in-between renderer repeats nearly all of it (10.8 ms).
+- **What the stutters were in this replay** (fights 1 to 3, 99 pictures more than 2 ms off a field, about 25 a minute,
+  by the picture line and the early-times log): 65 early in-between pictures whose processor-side work finished late
+  (their blend 3.2 ms median, 10.5 at the 90th percentile, against 2.1 and 4.2 for those on time; the second GS
+  thread's processor time 9.7 and 15.9 against 7.9 and 9.5); 18 pictures whose GPU work or copy finished late; 11
+  with a usual completion already high; 5 lists streamed late. The longest gaps (26 to 28 ms, fight 1) are main
+  pictures with a high usual completion.
+
+**The revised way to fewer stutters** (decided by these numbers; the user's decision on it is open):
+
+1. **The in-between picture's processor work first** (two thirds of the late pictures): find why its blend and its
+   GS thread take 2 to 5 times their usual time on the late frames (heavier lists, the threads' below-normal priority
+   under the PC's other work, page faults), then make that work cheaper or earlier: the threads' priority while a
+   fight runs with free cores, the blend begun as the list streams, the repeated 1.95 MB of texture uploads a frame
+   kept from the second renderer.
+2. **GPU work finishing late** (a fifth): the card has room, so a late picture is one queued behind the other
+   renderer's work, not one the card cannot do. The in-between renderer's work and the pictures' copies ordered by
+   when each is due (queue priority, submission order), measured by the same timestamps.
+3. **GPU efficiency for headroom** (the user's point, and weaker cards): the native passes (3.7 ms, more than the 3D)
+   measured one by one and made cheaper; palette updates (52 a frame, 1.5 ms); the in-between renderer's duplicated
+   uploads and palettes. Native fights (the native plan's steps) continue only where they cut these measured costs.
+4. **Every step measured the same way:** the benchmark replay with `gpu_clock_log.py`, the picture line and the
+   early-times log, by cause; and in the user's own play, which is fullscreen at 4K where this replay was windowed.
+
+### Step 1 looked into (2026-12-20): the in-between picture's processor work
+
+- **The budget:** each fight frame's list comes 15.3 to 15.6 ms before its field's end; the early in-between
+  picture's processor work then takes 7.5 to 14.3 ms on frames shown on time (10th to 90th percentile), 10 to 21 ms on
+  late ones. The moment pictures are shown already follows the 99th percentile of the last 120
+  (`host/usual_moment.h`), so the late ones are its tail.
+- **Its critical path is the second renderer's GS thread:** the in-between thread blends (about 2 ms) and runs VIF1/VU1
+  (2 ms), then waits for that thread to drain (about 6.5 ms; 22% of its time). That thread works about 8.5 ms a
+  picture: paraLLEl-GS's intake 39% of it, the texture names and HD lookups 20%, Vulkan recording and the driver
+  20%, the sink's packet check 8%, the palette painter 4% (sampled, fight 1). The main renderer's GS thread is as busy
+  (33% of its time against 29%), so the second renderer's dropped texture cache is no large part.
+- **Late frames carry the same data:** GS bytes sent (about 3.9 MB), list length and edits as on time; the GS
+  thread's processor time does not follow the bytes (correlation 0.04).
+- **Not scheduling:** the in-between thread and its GS thread at above-normal priority (four alternating runs of
+  fights 1 and 2): 18.0 and 10.8 pictures a minute more than 2 ms off at normal, 15.1 and 11.5 above; within the runs'
+  spread. Not kept. In those runs the late frames' GS thread was off the processor 0.1 ms (median).
+- **Kept:** the early-times log's `processor` (the in-between thread's processor time for the frame) and `sent_kb`
+  (GS data handed to the second renderer).
+- **Less work does not mean fewer late pictures.** The bound of the largest cut (the second renderer without its
+  texture names, an experiment: wrong textures, right timing; fights 1 and 2): the picture's processor work 10.6 to
+  7.8 ms (median), 14.7 to 11.7 (99th percentile), its GS thread 8.3 to 5.5 ms; yet 26 early pictures late against
+  34 and 22, 12.6 pictures a minute more than 2 ms off against 18.0 and 10.8. The moment pictures are shown follows
+  the recent 99th percentile plus a margin (`host/usual_moment.h`), so a faster pipeline only shows them earlier
+  (1.2 ms); about 1% stay late whatever the speed. Splitting the GS thread in two stages (sink and names ahead,
+  paraLLEl-GS behind; the names' answers queued per piece, since the sink already hands paraLLEl-GS pieces that end
+  before every change the names follow) would buy about 1 ms of input lag, not fewer stutters: not built.
+- **Done: the early moment's margin 3 ms** (1 ms before; `gs/gpu/in_between_frames.h`, `BT2_EARLY_MARGIN_US` for
+  comparisons). Two replays of fights 1 and 2 each way: early pictures late 34 and 22 against 11 and 13; gaps more
+  than 2 ms off a field 18.0 and 10.8 a minute against 8.7 and 8.7 (fight 1: 17.0 and 12.8 against 4.8 and 5.8); by
+  cause, in-between work late 59 against 21 in all, the other causes about as before. Cost: fight pictures shown 2.2 ms
+  later (the moment's median -1.5 and -1.9 ms against +0.3 and +0.8 after the field's end). **2 ms tried** (the
+  user's request, two replays): early pictures late 19 and 19, gaps over 2 ms 13.7 and 11.2 a minute, in-between work
+  late 28 in all, the moment's median +0.2 and -0.5 ms: most of 3 ms's lag for under half its gain; 3 ms kept. Left:
+  fight 2's gaps (about 15 a minute either way: GPU or copies late, usual completion high), and the longest gaps.
+
+### Further ways, surveyed (2026-12-20)
+
+What is left after the 3 ms margin (fights 1 and 2 replayed, two runs: about 24 gaps more than 2 ms off a field each),
+measured the same day with one replay each (pipeline compiles logged with their flips, native passes timed by name; both
+local diagnostics, not kept):
+
+- **Pipelines compiled while drawing:** 8 or 9 a session; in the replay three at fight 1's first frame (flip 1,915), one
+  at 1,997, one at 2,459, all the native passes' own (with their specialisation constants), which the warm-up list does
+  not hold. A few ms each on a warm driver cache, far more after a driver update.
+- **The game's GS readbacks at fight starts:** flip 2,216 (the readback at 2,215) leaves a 25 to 27 ms gap in nearly
+  every replay; the other readback moments now and then (fight 2's 6,389).
+- **GPU work late:** 3 to 7 pictures a run; every queue is made at the same priority (Granite, 0.5).
+- **The main renderer's GPU, 10.4 ms a frame** (the in-between renderer about as much): 74 small textured full-screen
+  passes 4.2 ms, the 3D 1.4 (4,096+ primitives) and 0.8 (64 to 511), glow 1.4 (1.5 a frame, effects and super
+  attacks), the outline's ink-band 1.0 and ink-edges 0.7 (once a frame each: 3.4 ms of GPU a frame with both
+  renderers), screen layers 0.27, depth-of-field weight 0.15. The GPU works 44% of the time: these matter for weaker
+  cards and for power, little for this PC's stutters.
+
+The ways, by gain against effort:
+
+| Way | Removes | Effort |
+| --- | --- | --- |
+| 1. The native passes' pipelines compiled ahead (in the warm-up list or at their programs' preparation) | the compiles at a fight's first frames; long ones after driver updates | small |
+| 2. The readback moments' main pictures (what the picture at a readback flip still waits for) | the 25 ms gap at flip 2,216 and its kind (19 readback moments in the benchmark) | medium |
+| 3. The in-between renderer's queue at a higher priority (Granite patch) | some of the late GPU work | small; its effect on this driver unknown |
+| 4. The outline passes made cheaper (1.7 ms a frame a renderer) | GPU load, weaker cards | medium |
+| 5. The effect chains native ([native fight plan](NATIVE_FIGHT_RENDERING_PLAN.md), B) | GPU load (4.2 ms a frame a renderer) | large |
+| 6. The GS thread in two stages | about 1 ms of input lag | large |
+
+### The ways tried (2026-12-20, the user: "do all of them now")
+
+Each on replays of fights 1 and 2 at the user's settings, windowed and silent.
+
+1. **Done: the pipelines the list lacked, recorded** over the whole benchmark (`BT2_PIPELINE_RECORD`): 10 new lines in
+   `gs/gpu/pipeline_list.inc`, the native passes' among them. Compiled while drawing: 2 a session (both at the start's
+   first frame) against 8 or 9, of which 5 in fight 1's first seconds.
+2. **The gap at flip 2,216 is a camera cut, not the readback.** At a cut the frame's own picture goes out at the
+   in-between picture's moment and again a field later (`entry_probe.cpp`, "presentMain"); that frame is the one that
+   puts the game's whole-screen copy back (the fade after the readback), and its main picture finished 3.7 to 4 ms after
+   that moment in three replays (25.7, 27.2, 21.7 ms; then the repeat 7.7, 6.2, 11.8 ms later). A late GPU picture, so
+   way 3's; nothing changed.
+3. **Tried, no change: the in-between renderer's queue at priority 1.0** (Granite's are all 0.5): 7.6 and 7.6 gaps more
+   than 2 ms off a minute against 8.6 and 7.6 at 0.5 (four alternating replays, with ways 1 and the 3 ms margin); GPU
+   or copies late 7 and 4 against 6 and 3. Reverted.
+4. **Tried, no gain: ink-band reading each edge sample once** (36 reads a pixel at 16x instead of 144, the GS memory
+   identical in its unit test): 1.13 ms a frame against 0.99 in a run where every pass was 5 to 10% slower; no gain
+   beyond that. Its array indexed at run time likely spills to memory. Reverted; the pass's cost is elsewhere (its 16
+   sample writes and resolve per pixel; a fast path for pixels without edges near them is the next try).
+5. **Looked into: what the native layers refuse** (`screen-layers`, which runs a layer for about 0.04 ms where the
+   renderer takes 0.2 to 0.7 at 16x; a refusal log by rule, weighted by area, fights 1 and 2, both renderers): filtered
+   or replaced textures 11.2 G pixels (the blur and bloom chains), passes reading the frame they write or with more
+   than one frame 7.6 G, super-sampled textures read resolved 6.9 G, passes under a screen 4.2 G. The costly passes a
+   frame: two at 0.72 ms (a layer over frame 0x70, one of 8 into 0xE0), then 0.33, 0.32, 0.27, 0.21. Each kind needs
+   the renderer's choice of how a sprite reads a super-sampled texture, which triangle_setup.comp makes on the GPU by
+   a blur heuristic: the native fight plan's step B at full size, not a quick rule.
+6. **Not started: the GS thread in two stages.** Its bound (above) is about 1 ms of input lag and no fewer late
+   pictures.
+
+**Ways 5 and 6 bounded (2026-12-20, the user: "check 5 and 6").** With the 3 ms margin and the completed pipeline
+list, two replays of fights 1 and 2 each, gaps more than 2 ms off a field a minute:
+
+| Run | Gaps a minute | In-between work late | GPU or copies late | Shown (median after the field's end) |
+| --- | --- | --- | --- | --- |
+| As is (16x) | 8.6, 7.6 | 11, 10 | 6, 3 | +1.5, +0.6 ms |
+| 4x super-sampling: way 5's bound (the GPU's shading a quarter) | 13.7, 10.1 | 19, 9 | 12, 4 | +2.1, +1.6 ms |
+| Second renderer without texture names: way 6's bound | 8.3, 11.2 | 12, 10 | 3, 9 | -1.6, -0.5 ms |
+
+Neither bound has fewer gaps: less GPU work does not make the GPU's late pictures fewer (they follow the queues'
+timing, not their load), and a faster GS thread moves the shown moment about 2 ms earlier with as many late. So way
+5 is worth it for GPU load and power (weaker cards), not for this PC's stutters; way 6 for about 2 ms of input lag
+only. Neither is started; the stutters left are the timing tail of both renderers, for the margin and the presenting.
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.

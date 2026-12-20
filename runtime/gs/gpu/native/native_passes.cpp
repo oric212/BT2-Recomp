@@ -22,14 +22,18 @@ constexpr std::array passes{
     // A super attack's glow and the blended layers between its quads, shaded once per game pixel with super-sampling
     // (docs/plans/graphics/HYBRID_RENDERING_PLAN.md step 3); on (the user's decision of 2026-10-27).
     NativePass{"glow",NativePass::On,glowDraw,glow,glowPrepare},
-    // The fighters' render passes by the GPU's rasterizer (docs/plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md step 1):
-    // off by default (the user's decision of 2026-11-03). It needs the graphics queue, so with 60 fps it kept the
-    // in-between renderer there, ahead of every main picture's work on a GPU with one graphics queue: a main picture
-    // on screen 16.7 ms after its flip against 6.9 without it, for about 1 ms of the main renderer's GPU time.
+    // The fighters' render passes rasterized in compute (docs/plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md, revision
+    // step 6), on either queue. Off by default until checked; its first form, the GPU's rasterizer, was turned off by
+    // the user on 2026-11-03 because it kept the in-between renderer on the graphics queue.
     NativePass{"fighters",NativePass::Off,fightersDraw,fighters,fightersPrepare},
     // The depth of field's weights scaled by the user's setting "Depth of field" (docs/plans/graphics/IMAGE_QUALITY_PLAN.md
     // step 5b); at the game's strength the renderer draws the pass.
     NativePass{"dof-weight",NativePass::WithLighterDof,dofWeightDraw,dofWeight,dofWeightPrepare},
+    // Render passes of whole-pixel full-screen layers (the depth's tint, alpha clears and copies), each pixel's samples
+    // run through them with the renderer's arithmetic (docs/plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md, "Revision of
+    // 2026-12-15"). After dof-weight, whose weight layers keep render passes of their own. On (the user's decision of
+    // 2026-12-15: the fastest version measured).
+    NativePass{"screen-layers",NativePass::On,screenLayersDraw,screenLayers,screenLayersPrepare},
     // The picture under water drawn back through the game's wave from the frame's samples instead of its half-height copy
     // (underwater.cpp); with super-sampling only, on (the user, 2026-11-12: the underwater render low resolution).
     NativePass{"underwater",NativePass::On,underwaterDraw,underwater,underwaterPrepare},
@@ -84,6 +88,18 @@ const Vulkan::Buffer& NativeContext::scratch(VkDeviceSize bytes) {
         scratch_buffer=device.create_buffer(info);
     }
     return *scratch_buffer;
+}
+
+const Vulkan::Buffer* NativeContext::upload(VkDeviceSize bytes) {
+    // Made under the graphics device's lock, which stalls the other renderer's thread: only when it grows, then twice
+    // as large as asked.
+    if(!upload_buffer || upload_buffer->get_create_info().size<bytes) {
+        Vulkan::BufferCreateInfo info{};info.domain=Vulkan::BufferDomain::Device;
+        info.size=std::max<VkDeviceSize>(bytes*2,VkDeviceSize(1)<<20);
+        info.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        upload_buffer=device.create_buffer(info);
+    }
+    return upload_buffer.get();
 }
 
 struct NativePasses::State {

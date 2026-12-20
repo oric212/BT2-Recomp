@@ -2,6 +2,16 @@
 
 Decided by the user on 2026-11-01, as a revision of the [60 fps plan](HIGH_FRAME_RATE_PLAN.md)'s way of drawing: with 60 fps on, a fight's 3D scene is drawn natively by the GPU's own rasterizer and from the game's own scene data, in place of paraLLEl-GS emulating it twice a frame. This is step 5 of the [hybrid rendering plan](HYBRID_RENDERING_PLAN.md) ("whole native fights"), begun in its third form: native 3D under paraLLEl-GS's post-processing and HUD.
 
+## Revision of 2026-12-20: the half clock withdrawn
+
+The revision below rests on the card running at half clock at every fight's start. Measured again on 2026-12-20 with
+the card's own clock ([60 fps plan](HIGH_FRAME_RATE_PLAN.md), "The GPU's load measured"), it does not: the clock is
+high throughout, fight 4's start costs 11 to 12.5 ms a frame, and the GPU works 44% of each frame with both renderers.
+Two thirds of the remaining late pictures are the in-between picture's processor work, a fifth GPU work queued late.
+So native fights are no longer the first way to fewer stutters; their steps stay as a way to cut measured GPU costs
+(the native passes' 3.7 ms, the small full-screen passes' 4.0), taken only where a step's measurement shows the cut.
+The `screen-layers` and compute `fighters` work of 2026-12-15 is kept as measured below.
+
 ## Revision of 2026-12-15: native fights for cheap frames on any graphics card
 
 The user's request (2026-12-15): 60 fps must hold without driver settings, on any vendor's card, and the earlier
@@ -116,6 +126,44 @@ has seen it. No step waits for a later one.
 7. **The stage and the shadow map.**
 8. **The benchmark:** fight 4's start and all 7 fights replayed; the target reached or the next step chosen with the
    user (D, or E's patches).
+
+**Step 5 begun 2026-12-15: whole-pixel layers (`screen-layers`, on by default: the user's decision of 2026-12-15,
+the fastest version measured).** Flip 1,000 of the CPU fight decoded
+(about 20 full-screen layers, each 32 strips of 16 or 32 pixels: the depth's tint through palettes, alpha clears, the
+fight's fade, 1:1 copies). The pass takes render passes of untextured sprites and of CT32 or T8H sprites read one
+texel per pixel without filtering, without depth test or writes, and runs each pixel's samples through the layers with
+the ubershader's arithmetic (`runtime/gs/gpu/native/screen_layers.cpp`, `shaders/screen_layers.comp`; unit test
+`nativeScreenLayers`). Measured:
+- **Exactness:** GS memory the same as paraLLEl-GS's after each of the CPU fight's 1,300 flips at 1x; at 16x the
+  same except the fade at the fight's start (flips 76 to 106, one level in some pixels). There paraLLEl-GS's own
+  result changes with where its render passes break: with the pass on but taking nothing (its draw kind only splitting
+  the render passes) the renderer's memory already differs in the same flips.
+- **GPU time** (`BT2_GPU_PASS_TIMES`, headless): the CPU fight from flip 300 at full clock 5.18 to 5.06 ms a flip
+  (the pass 0.21 ms, the renderer 0.33 ms less, 60 to 70 render passes a flip); fight 4's first 20 flips at half
+  clock 20.5 to 19.1 ms, two seconds later 12.2 to 12.0.
+- **In a window at the user's settings** (the benchmark replayed to flip 10,800): fight 4's start 10 against 8 gaps
+  over 1.5 fields, the longest 46.7 against 45.4 ms, within run-to-run variation; the card at half clock for 24 against
+  74 of the meter's flips in fight 4's first seconds (lighter frames, the clock raised later).
+- **Not taken yet:** the filtered layers (the bloom's and the depth of field's blends back, bilinear), the layers
+  with depth writes, the 3D. The renderer's passes into the two frames still cost about 1.1 ms a flip each.
+
+**Step 6 tried 2026-12-15: the fighters in compute (`fighters`, off by default).** The pass's GPU rasterizer replaced
+by a compute rasterizer on the model of `glow`: the triangles and a list per 8 x 8 pixel tile made on the processor,
+one lane a game pixel, coverage, the depth test and depth writes per sample, the base and its cel shading in one
+triangle, runs of at most 16 textures (a fighter's render pass uses more). Either queue, so the in-between renderer
+keeps async compute with it. A unit test against the renderer at 16x and 1x: the depth buffer the same, the frame
+the same at 1x and within 8 levels at 16x.
+
+- **Shaded once per game pixel** (centroid), the fighters' textures came out in game-pixel steps at 16x (a close-up of
+  flip 800 of the CPU fight): against the look. **Shaded per sample**, flip 800 within 12 levels of the renderer's,
+  no pixel over 24.
+- **Cost, CPU fight at 16x from flip 300, full clock:** the renderer spends about 0.5 ms a flip on the render passes
+  the pass takes (shading 5.29 to 4.80 ms a flip without them); the pass per sample costs 11 ms. A lane serialises its
+  16 samples with their colours and depths in registers, where the renderer spreads them.
+- **What this means for the plan:** the fighters are about a tenth of a frame's GPU time at full clock, so even a
+  native pass at no cost saves about 0.5 ms a flip (about 1 ms at half clock, against fight 4's 21 ms). The 3D is not
+  the lever the comparison above estimated for the CPU fight; the effects (passes of 8 to 63 primitives, about 1.9 ms)
+  and the existing native passes (1.5 ms) are larger.
 
 ### Checks
 

@@ -1,18 +1,12 @@
-// Native pass "fighters": the fighters' render passes drawn by the GPU's rasterizer (docs/plans/graphics/
-// NATIVE_FIGHT_RENDERING_PLAN.md step 1), with 60 fps on, in both renderers. A fighter's piece is two layers at the same
-// positions: an opaque base ((Cs - Cd) x FIX / 128 + Cd with FIX 0x80, depth written) and the cel shading subtracted from
-// it ((0 - Cs) x FIX / 128 + Cd, RGB only). The pass loads the frame's and the depth buffer's samples from GS memory
-// into a single-sampled image with one pixel per super-sample (paraLLEl-GS's samples lie on a regular grid, so the image
-// is the game's size times the grid's side; shaders/fighters_load.frag), draws the triangles there with the GS's
-// depth test and the blends above (shaders/fighters.vert, fighters.frag), and stores the samples back as the renderer
-// leaves them (shaders/fighters_store.comp). Not exact against the renderer (the rasterizer's own rules and
-// interpolation); checked by pictures and by GS memory at 1x within limits.
+// Native pass "fighters": the fighters' render passes rasterized in compute (docs/plans/graphics/
+// NATIVE_FIGHT_RENDERING_PLAN.md, "Revision of 2026-12-15", step 6), in both renderers. A fighter's piece is two layers
+// at the same positions: an opaque base ((Cs - Cd) x FIX / 128 + Cd with FIX 0x80, depth written) and the cel shading
+// subtracted from it ((0 - Cs) x FIX / 128 + Cd, RGB only). The triangles go to the GPU with a list per 8 x 8 pixel
+// tile made here; shaders/fighters.comp takes each tile's triangles in order into paraLLEl-GS's samples: coverage, the
+// depth test and depth writes per sample, both layers' colour once per pixel. Not exact against the renderer (it
+// shades per sample); checked by pictures and by GS memory within limits.
 #include "gs/gpu/native/native_pass.h"
-#include "gs/gpu/native/shaders/fighters_frag_spv.h"
-#include "gs/gpu/native/shaders/fighters_load_frag_spv.h"
-#include "gs/gpu/native/shaders/fighters_load_vert_spv.h"
-#include "gs/gpu/native/shaders/fighters_store_spv.h"
-#include "gs/gpu/native/shaders/fighters_vert_spv.h"
+#include "gs/gpu/native/shaders/fighters_spv.h"
 #include "device.hpp"
 #include <algorithm>
 #include <climits>
@@ -23,11 +17,25 @@
 namespace {
 using namespace ParallelGS;
 
-constexpr std::uint32_t flagPerspective=1,flagTcc=2,flagDecal=4,flagSubtract=8,flagLayered=16,flagClampS=32,flagClampT=64; // shaders/fighters.frag
+constexpr std::uint32_t flagPerspective=1,flagTcc=2,flagDecal=4,flagSubtract=8; // A batch's.
+// shaders/fighters.comp
+constexpr std::uint32_t shaderGouraud=1,shaderPerspective=2,shaderTcc=4,shaderDecal=8,shaderSubtract=16,shaderLayered=32,
+    shaderZgreater=64,shaderZwrite=128,shaderKeepAlpha=256,shaderPerspective2=512;
+constexpr std::uint32_t slotCount=16;
 
 struct Vertex {std::int32_t x,y;std::uint32_t z,rgba;float s,t,q,s2,t2,q2;}; // s2, t2, q2: the cel-shading layer's (Draw).
-struct DrawPush {float area[4],image[4],scale[2][4],region[2][4],sizes[4];std::uint32_t mode[4];};
-struct MemoryPush {std::uint32_t area[4],buffers[4],memory[4];};
+struct Triangle {
+    std::int32_t x[4],y[4];
+    std::uint32_t z[4],rgba[4];
+    float s[4],t[4],q[4],s2[4],t2[4],q2[4];
+    std::uint32_t info[4];
+};
+struct Slot {float scale[4],size[4],region[4];};
+struct Uniforms {std::uint32_t area[4],buffers[4],memory[4];Slot slots[slotCount];};
+struct SlotKey {
+    std::uint32_t texture;bool clamp_s,clamp_t,linear;
+    bool operator==(const SlotKey&) const=default;
+};
 
 // Consecutive triangles drawn with the same texture and state.
 struct Batch {
@@ -41,35 +49,15 @@ struct Batch {
 
 std::uint32_t mode(std::uint32_t blend_mode,int offset,int bits) {return (blend_mode>>offset)&((1u<<bits)-1u);}
 
-// The image of one renderer's thread, kept for the next pass (each renderer draws on a thread of its own).
-struct Images {Vulkan::Device* device=nullptr;unsigned width=0,height=0;Vulkan::ImageHandle colour,depth;};
-thread_local Images images;
-struct Programs {Vulkan::Device* device=nullptr;Vulkan::Program *load=nullptr,*draw=nullptr,*store=nullptr;};
-thread_local Programs programs;
-
-Vulkan::Program* graphicsProgram(Vulkan::Device& device,std::span<const std::uint32_t> vert,std::span<const std::uint32_t> frag,
-                                 std::uint32_t inputs,bool buffer,bool texture,unsigned push_bytes) {
-    Vulkan::ResourceLayout v,f;
-    v.input_mask=inputs;v.push_constant_size=push_bytes;
-    f.output_mask=1;f.push_constant_size=push_bytes;
-    if(buffer) {f.sets[0].storage_buffer_mask=1;f.sets[0].meta[0].array_size=1;}
-    if(texture) {f.sets[0].sampled_image_mask=3;f.sets[0].fp_mask=3;f.sets[0].meta[0].array_size=1;f.sets[0].meta[1].array_size=1;}
-    auto* vs=device.request_shader(vert.data(),vert.size_bytes(),&v);
-    auto* fs=device.request_shader(frag.data(),frag.size_bytes(),&f);
-    return device.request_program(vs,fs);
-}
-
-void layout(Vulkan::CommandBuffer& cmd,const Vulkan::Image& image,VkImageLayout from,VkImageLayout to,VkPipelineStageFlags2 src_stage,
-            VkAccessFlags2 src_access,VkPipelineStageFlags2 dst_stage,VkAccessFlags2 dst_access) {
-    cmd.image_barrier(image,from,to,src_stage,src_access,dst_stage,dst_access);
-}
+// Whether a run of draws (fighters()) has no room for `more` textures.
+template<class Run> bool run_full(const Run& run,int more) {return run.keys.size()+std::size_t(more)>slotCount;}
 }
 
 // A triangle, strip or fan with a texture, depth-tested (greater or equal, or greater) into a PSMCT32 frame over a
 // 24-bit depth buffer: MODULATE or DECAL, one mip level, no fog, antialiasing, alpha or destination alpha test, the
 // frame written whole or without its alpha; blended as the fighters' two layers are.
-// Its compute program (also made when the passes start: gpu/pipeline_warmup.h; the graphics ones need a render pass).
-void fightersPrepare(Vulkan::Device& device) {nativeComputeProgram(device,fighters_store_spv,1,sizeof(MemoryPush),0,2);}
+// Its program (also made when the passes start: gpu/pipeline_warmup.h).
+void fightersPrepare(Vulkan::Device& device) {nativeComputeProgram(device,fighters_spv,3,0,1,slotCount,1);}
 
 bool fightersDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
@@ -220,111 +208,133 @@ bool fighters(const NativeRenderPass& pass,NativeContext& context) {
         draws.push_back({&x,nullptr});
     }
 
+    // The triangles as the shader takes them, in runs of consecutive draws that use at most slotCount textures (a
+    // fighter's render pass uses more): one dispatch each, in order, with each triangle's slots in its run.
+    struct Run {std::uint32_t first,count,lists;std::vector<SlotKey> keys;};
+    thread_local std::vector<Run> runs;runs.clear();
+    thread_local std::vector<Triangle> triangles;triangles.clear();
+    for(const auto& draw:draws) {
+        const auto& batch=*draw.base;
+        const SlotKey base_key{batch.texture,batch.clamp_s,batch.clamp_t,batch.linear};
+        const SlotKey cel_key=draw.cel?SlotKey{draw.cel->texture,draw.cel->clamp_s,draw.cel->clamp_t,draw.cel->linear}:base_key;
+        const auto missing=[](const Run& run,const SlotKey& key){return std::find(run.keys.begin(),run.keys.end(),key)==run.keys.end();};
+        if(runs.empty() || run_full(runs.back(),missing(runs.back(),base_key)+(cel_key==base_key?0:missing(runs.back(),cel_key))))
+            runs.push_back({std::uint32_t(triangles.size()),0,0,{}});
+        auto& run=runs.back();
+        const auto slot=[&](const SlotKey& key)->std::uint32_t {
+            auto at=std::find(run.keys.begin(),run.keys.end(),key);
+            if(at==run.keys.end()) {run.keys.push_back(key);at=run.keys.end()-1;}
+            return std::uint32_t(at-run.keys.begin());
+        };
+        std::uint32_t flags=shaderGouraud|((batch.flags&flagPerspective)?shaderPerspective:0u)|((batch.flags&flagTcc)?shaderTcc:0u)
+            |((batch.flags&flagDecal)?shaderDecal:0u)|((batch.flags&flagSubtract)?shaderSubtract:0u)
+            |(batch.greater?shaderZgreater:0u)|(batch.depth_write?shaderZwrite:0u)|(batch.write_mask==0x7u?shaderKeepAlpha:0u);
+        std::uint32_t slots=slot(base_key),fixes=batch.fix;
+        if(draw.cel) {
+            flags|=shaderLayered|((draw.cel->flags&flagPerspective)?shaderPerspective2:0u);
+            slots|=slot(cel_key)<<8;fixes|=draw.cel->fix<<8;
+        }
+        for(std::uint32_t n=0;n<batch.count;++n) {
+            const Vertex* v=&vertices[(batch.first+n)*3];
+            Triangle tri{};
+            int bx0=INT_MAX,by0=INT_MAX,bx1=INT_MIN,by1=INT_MIN;
+            for(int k=0;k<3;++k) {
+                tri.x[k]=v[k].x;tri.y[k]=v[k].y;tri.z[k]=v[k].z;tri.rgba[k]=v[k].rgba;
+                tri.s[k]=v[k].s;tri.t[k]=v[k].t;tri.q[k]=v[k].q;tri.s2[k]=v[k].s2;tri.t2[k]=v[k].t2;tri.q2[k]=v[k].q2;
+                bx0=std::min(bx0,v[k].x);by0=std::min(by0,v[k].y);bx1=std::max(bx1,v[k].x);by1=std::max(by1,v[k].y);
+            }
+            // The pixels whose samples it may cover (a sample is at most 12/16 of a pixel right of or below the pixel's
+            // corner), within the pass's area.
+            bx0=std::max(lo_x,(bx0-15)>>4);by0=std::max(lo_y,(by0-15)>>4);bx1=std::min(hi_x,bx1>>4);by1=std::min(hi_y,by1>>4);
+            if(bx1<bx0 || by1<by0)continue;
+            tri.x[3]=bx0;tri.y[3]=by0;tri.z[3]=std::uint32_t(bx1)|(std::uint32_t(by1)<<16);
+            tri.info[0]=flags;tri.info[1]=fixes;tri.info[3]=slots;
+            triangles.push_back(tri);++run.count;
+        }
+    }
+    if(triangles.empty())return false;
+
+    // Per run, a list per 8 x 8 pixel tile of its triangles whose box reaches the tile, in order: per tile its first
+    // entry and length, then the entries.
+    const std::uint32_t width=std::uint32_t(hi_x-lo_x+1),height=std::uint32_t(hi_y-lo_y+1);
+    const std::uint32_t tiles_x=(width+7)/8,tiles_y=(height+7)/8,tiles=tiles_x*tiles_y;
+    thread_local std::vector<std::uint32_t> lists;lists.clear();
+    const auto tile_range=[&](const Triangle& tri,std::uint32_t& x0,std::uint32_t& y0,std::uint32_t& x1,std::uint32_t& y1) {
+        x0=std::uint32_t(tri.x[3]-lo_x)/8;y0=std::uint32_t(tri.y[3]-lo_y)/8;
+        x1=std::uint32_t(int(tri.z[3]&0xFFFFu)-lo_x)/8;y1=std::uint32_t(int(tri.z[3]>>16)-lo_y)/8;
+    };
+    for(auto& run:runs) {
+        if(!run.count)continue;
+        const std::size_t head=lists.size();
+        run.lists=std::uint32_t(head);
+        lists.resize(head+2u*tiles,0u);
+        std::uint64_t entries=0;
+        for(std::uint32_t n=run.first;n<run.first+run.count;++n) {
+            std::uint32_t x0,y0,x1,y1;tile_range(triangles[n],x0,y0,x1,y1);
+            for(std::uint32_t y=y0;y<=y1;++y)for(std::uint32_t x=x0;x<=x1;++x)++lists[head+2*(y*tiles_x+x)+1];
+            entries+=std::uint64_t(x1-x0+1)*(y1-y0+1);
+        }
+        std::uint32_t next=std::uint32_t(head+2u*tiles);
+        for(std::uint32_t k=0;k<tiles;++k) {lists[head+2*k]=next;next+=lists[head+2*k+1];lists[head+2*k+1]=0;}
+        lists.resize(std::size_t(next));
+        for(std::uint32_t n=run.first;n<run.first+run.count;++n) {
+            std::uint32_t x0,y0,x1,y1;tile_range(triangles[n],x0,y0,x1,y1);
+            for(std::uint32_t y=y0;y<=y1;++y)for(std::uint32_t x=x0;x<=x1;++x) {
+                const std::size_t k=head+2*(y*tiles_x+x);
+                lists[lists[k]+lists[k+1]++]=n;
+            }
+        }
+    }
+
     auto& device=context.device;
     auto& gs=context.gs;
-    const unsigned side=1u<<rate;
-    const std::uint32_t width=std::uint32_t(hi_x-lo_x+1),height=std::uint32_t(hi_y-lo_y+1);
-    if(images.device!=&device || images.width<width*side || images.height<height*side) {
-        images.device=&device;images.width=std::max(images.width,width*side);images.height=std::max(images.height,height*side);
-        auto info=Vulkan::ImageCreateInfo::render_target(images.width,images.height,VK_FORMAT_R8G8B8A8_UNORM);
-        info.usage|=VK_IMAGE_USAGE_SAMPLED_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
-        images.colour=device.create_image(info);
-        info=Vulkan::ImageCreateInfo::render_target(images.width,images.height,VK_FORMAT_D32_SFLOAT);
-        info.usage|=VK_IMAGE_USAGE_SAMPLED_BIT;info.initial_layout=VK_IMAGE_LAYOUT_UNDEFINED;
-        images.depth=device.create_image(info);
-        if(!images.colour || !images.depth)return false;
-    }
-    // The programs once per renderer's thread. Buffers and images are made under the graphics device's lock, which
-    // stalls the other renderer's thread: the vertices go into the command buffer's own memory instead.
-    if(programs.device!=&device) {
-        programs.device=&device;
-        programs.load=graphicsProgram(device,fighters_load_vert_spv,fighters_load_frag_spv,0,true,false,sizeof(MemoryPush));
-        programs.draw=graphicsProgram(device,fighters_vert_spv,fighters_frag_spv,0x1F,false,true,sizeof(DrawPush));
-        programs.store=nativeComputeProgram(device,fighters_store_spv,1,sizeof(MemoryPush),0,2);
-    }
-    auto* load=programs.load;auto* draw=programs.draw;auto* store=programs.store;
-
-    MemoryPush memory{};
-    memory.area[0]=std::uint32_t(lo_x);memory.area[1]=std::uint32_t(lo_y);memory.area[2]=side;memory.area[3]=pass.super_sample_reference?1u:0u;
-    memory.buffers[0]=frame.FBP*32u;memory.buffers[1]=frame.FBW;memory.buffers[2]=zbuf.ZBP*32u;memory.buffers[3]=frame.FBW;
-    memory.memory[0]=gs.get_vram_size()/4u;memory.memory[1]=width;memory.memory[2]=height;
+    const VkDeviceSize triangle_bytes=(VkDeviceSize(triangles.size())*sizeof(Triangle)+255)&~VkDeviceSize(255);
+    const VkDeviceSize list_bytes=VkDeviceSize(lists.size())*4u;
+    const auto* upload=context.upload(triangle_bytes+list_bytes);
+    if(!upload)return false;
+    Uniforms uniforms{};
+    uniforms.area[0]=std::uint32_t(lo_x);uniforms.area[1]=std::uint32_t(lo_y);uniforms.area[2]=width;uniforms.area[3]=height;
+    uniforms.buffers[0]=frame.FBP*32u;uniforms.buffers[1]=frame.FBW;uniforms.buffers[2]=zbuf.ZBP*32u;uniforms.buffers[3]=frame.FBW;
+    uniforms.memory[0]=gs.get_vram_size()/4u;uniforms.memory[1]=pass.super_sample_reference?1u:0u;uniforms.memory[2]=tiles_x;
+    auto* program=nativeComputeProgram(device,fighters_spv,3,0,1,slotCount,1); // As fightersPrepare.
+    const auto& buffer=*upload;
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
-        auto& colour=*images.colour;auto& depth=*images.depth;
-        // GS memory as earlier work left it, read by the load pass's fragments.
-        cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_WRITE_BIT,VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
-        layout(cmd,colour,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,0,
-               VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
-        layout(cmd,depth,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,0,
-               VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT|VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-               VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT|VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
-        Vulkan::RenderPassInfo info;
-        info.color_attachments[0]=&colour.get_view();info.num_color_attachments=1;info.depth_stencil=&depth.get_view();
-        info.store_attachments=1;info.op_flags=Vulkan::RENDER_PASS_OP_STORE_DEPTH_STENCIL_BIT;
-        info.render_area={{0,0},{width*side,height*side}};
-        cmd.begin_render_pass(info);
-        cmd.set_opaque_state();
-        cmd.set_cull_mode(VK_CULL_MODE_NONE);
-        cmd.set_viewport({0,0,float(width*side),float(height*side),0,1});
-        cmd.set_scissor({{0,0},{width*side,height*side}});
-        // The samples from GS memory: colour and depth as the earlier work left them.
-        cmd.set_program(load);
+        // The buffer's earlier contents read by an earlier pass before they are replaced.
+        cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT,VK_PIPELINE_STAGE_2_COPY_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        std::memcpy(cmd.update_buffer(buffer,0,triangles.size()*sizeof(Triangle)),triangles.data(),triangles.size()*sizeof(Triangle));
+        std::memcpy(cmd.update_buffer(buffer,triangle_bytes,list_bytes),lists.data(),list_bytes);
+        cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT|VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT|VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        cmd.set_program(program);
+        cmd.set_specialization_constant_mask(1);
+        cmd.set_specialization_constant(0,1u<<(2*rate));
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
-        cmd.set_depth_test(true,true);cmd.set_depth_compare(VK_COMPARE_OP_ALWAYS);
-        cmd.push_constants(&memory,0,sizeof memory);
-        cmd.draw(3);
-        // The triangles, batch by batch in the draws' order.
-        cmd.set_program(draw);
-        std::memcpy(cmd.allocate_vertex_data(0,vertices.size()*sizeof(Vertex),sizeof(Vertex)),vertices.data(),vertices.size()*sizeof(Vertex));
-        cmd.set_vertex_attrib(0,0,VK_FORMAT_R32G32_SINT,offsetof(Vertex,x));
-        cmd.set_vertex_attrib(1,0,VK_FORMAT_R32_UINT,offsetof(Vertex,z));
-        cmd.set_vertex_attrib(2,0,VK_FORMAT_R8G8B8A8_UINT,offsetof(Vertex,rgba));
-        cmd.set_vertex_attrib(3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Vertex,s));
-        cmd.set_vertex_attrib(4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Vertex,s2));
-        cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-        const auto layer=[&](const Batch& batch,unsigned n,DrawPush& push) {
-            const auto& texture=rp.textures[batch.texture];
-            const auto& tex0=pass.tex0[batch.texture];
-            const auto& region=texture.info.region;
-            const float scale[4]={texture.info.sizes.z,texture.info.sizes.w,texture.info.bias.x,texture.info.bias.y};
-            const float clamp[4]={region.x,region.y,region.z,region.w};
-            std::memcpy(push.scale[n],scale,sizeof scale);std::memcpy(push.region[n],clamp,sizeof clamp);
-            push.sizes[2*n]=float(1u<<tex0.TW);push.sizes[2*n+1]=float(1u<<tex0.TH);
-            push.mode[2*n]=batch.flags|(batch.clamp_s?flagClampS:0u)|(batch.clamp_t?flagClampT:0u);push.mode[2*n+1]=batch.fix;
-            const bool clamped=batch.clamp_s || batch.clamp_t;
-            cmd.set_texture(0,n,*texture.view,batch.linear?(clamped?Vulkan::StockSampler::LinearClamp:Vulkan::StockSampler::LinearWrap)
-                                                            :(clamped?Vulkan::StockSampler::NearestClamp:Vulkan::StockSampler::NearestWrap));
-        };
-        for(const auto& draw:draws) {
-            const auto& batch=*draw.base;
-            DrawPush push{{float(lo_x),float(lo_y),float(side),0},{float(width*side),float(height*side),0,0},{},{},{},{}};
-            layer(batch,0,push);
-            layer(draw.cel?*draw.cel:batch,1,push); // Bound either way: the layout has both.
-            if(draw.cel)push.mode[0]|=flagLayered;
-            cmd.push_constants(&push,0,sizeof push);
-            cmd.set_depth_test(true,batch.depth_write);
-            cmd.set_depth_compare(batch.greater?VK_COMPARE_OP_GREATER:VK_COMPARE_OP_GREATER_OR_EQUAL);
-            cmd.set_color_write_mask(batch.write_mask);
-            if(batch.flags&flagSubtract) {
-                cmd.set_blend_enable(true);
-                cmd.set_blend_factors(VK_BLEND_FACTOR_ONE,VK_BLEND_FACTOR_ONE);
-                cmd.set_blend_op(VK_BLEND_OP_REVERSE_SUBTRACT);
-            } else cmd.set_blend_enable(false);
-            cmd.draw(batch.count*3,1,batch.first*3);
+        cmd.set_storage_buffer(0,1,buffer,0,triangle_bytes);
+        cmd.set_storage_buffer(0,2,buffer,triangle_bytes,list_bytes);
+        bool first=true;
+        for(const auto& run:runs) {
+            if(!run.count)continue;
+            if(!first)cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT|VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            first=false;
+            Uniforms u=uniforms;
+            u.memory[3]=run.lists;
+            for(std::uint32_t s=0;s<slotCount;++s) {
+                const auto& key=run.keys[std::min<std::size_t>(s,run.keys.size()-1)];
+                const auto& texture=rp.textures[key.texture];
+                const auto& tex0=pass.tex0[key.texture];
+                const auto& region=texture.info.region;
+                u.slots[s]={{texture.info.sizes.z,texture.info.sizes.w,texture.info.bias.x,texture.info.bias.y},
+                            {float(1u<<tex0.TW),float(1u<<tex0.TH),key.clamp_s?1.0f:0.0f,key.clamp_t?1.0f:0.0f},
+                            {region.x,region.y,region.z,region.w}};
+                const bool clamp=key.clamp_s || key.clamp_t;
+                const auto sampler=key.linear?(clamp?Vulkan::StockSampler::LinearClamp:Vulkan::StockSampler::LinearWrap)
+                                             :(clamp?Vulkan::StockSampler::NearestClamp:Vulkan::StockSampler::NearestWrap);
+                cmd.set_texture(0,4+s,*texture.view,sampler);
+            }
+            *static_cast<Uniforms*>(cmd.allocate_constant_data(0,3,sizeof u))=u;
+            cmd.dispatch(tiles_x,tiles_y,1);
         }
-        cmd.end_render_pass();
-        cmd.set_opaque_state();
-        // The samples back into GS memory.
-        layout(cmd,colour,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
-               VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        layout(cmd,depth,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
-               VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        cmd.barrier(VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT,VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-        cmd.set_program(store);
-        cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
-        cmd.set_texture(0,1,colour.get_view(),Vulkan::StockSampler::NearestClamp);
-        cmd.set_texture(0,2,depth.get_view(),Vulkan::StockSampler::NearestClamp);
-        cmd.push_constants(&memory,0,sizeof memory);
-        cmd.dispatch((width+7)/8,(height+7)/8,1);
     });
     return true;
 }

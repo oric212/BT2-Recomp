@@ -748,6 +748,10 @@ Cache).
   clock on the user's card, 0.87 ms at the low one), and over the flips given a load of the same chain in 4,096 groups
   (about 10,000 loops a millisecond at the low clock). One line each: the flip, `meter` or `load`, milliseconds
   (`gs/gpu/gpu_busy_work.*`).
+- **`tools/perf/gpu_clock_log.py <seconds> <interval ms> [<csv>]`** logs an AMD card's shader and memory clocks and
+  its activity from the driver (ADL), started beside a run; its `qpc` column is in the latency log's unit, so samples
+  line up with flips. Activity counts any engine busy: the game's graphics and async compute queues overlap, so it
+  (and an overlay's "GPU utilization") reads far above the share of time the card works.
 
 ### Where the processor's time goes
 
@@ -826,8 +830,11 @@ Cache).
   began, its submit and scanout ended, and the usual moment, in ms after its field's end; the frame's streamed parts
   (state taken, blend, of it the pairing, VIF1/VU1 run, submits) in ms; the alignment's length and edits; when its
   field ended and its list came (us); and the in-between renderer's GS thread during it: busy, on a processor (cycle
-  counted, `host/thread_time.h`) and paused, in ms (`gs/gpu/in_between_frames.cpp`). Late pictures are those scanned
+  counted, `host/thread_time.h`) and paused, in ms; then the in-between thread's processor time for the frame (ms) and the
+  GS data it handed to the second renderer (KB) (`gs/gpu/in_between_frames.cpp`). Late pictures are those scanned
   out well past the usual moment.
+- **`BT2_EARLY_MARGIN_US=<microseconds>`** sets the margin of the early in-between pictures' moment over the recent
+  99th percentile of when they were ready (default 3,000; 1,000 before 2026-12-20; `gs/gpu/in_between_frames.h`).
 - **`BT2_GPU_MEMORY_RESERVE=0`** turns off the GPU memory made ahead for fights (`gs/gpu/gpu_memory_reserve.h`): by
   default it is made at the load before a fight and given back 5 s after it. The run ends with what was made ahead,
   still grown mid-fight and given back, and each kind's most in use (the form of the start table in
