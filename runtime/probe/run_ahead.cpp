@@ -19,7 +19,7 @@ struct State {
     Hooks hooks;
     Mode mode=Mode::Off;
     FrameSave save;
-    unsigned readbacks_at_save=0;
+    unsigned readbacks_at_save=0,slot=0;
     unsigned fields_since_wait=0,flips_since_wait=0;
     std::array<Registers,2> history{};unsigned known=0; // The display registers of the last two flips shown in order.
     // Statistics, at the run's end.
@@ -82,6 +82,7 @@ void install(EeRuntime& rt,Hooks hooks) {
 
 bool ahead() {return state().mode==Mode::Ahead;}
 bool hidingFlips() {return state().mode!=Mode::Off;}
+bool recording() {return state().mode!=Mode::Real;}
 
 void flipped(const Registers& registers) {
     auto& s=state();
@@ -104,8 +105,9 @@ void fightWait(EeRuntime& rt,R5900Context& main) {
     auto& s=state();
     if(!s.installed)return;
     if(s.mode==Mode::Ahead) {
-        // The frame ahead's picture is drawn: show it, displayed as the frame before last was (the display alternates).
-        if(s.known==2 && s.history[0]!=s.history[1] && s.hooks.present && s.hooks.present(s.history[0]))++s.shown;else ++s.not_shown;
+        // The frame ahead's picture is drawn (its list, sent after its flip): the game shows it at the flip after next,
+        // displayed as at the frame ahead's own flip (the display alternates).
+        if(s.known==2 && s.history[0]!=s.history[1] && s.hooks.present && s.hooks.present(s.history[1]))++s.shown;else ++s.not_shown;
         const bool read_back=rt.gs_readback.downloads!=s.readbacks_at_save;
         const auto start=std::chrono::steady_clock::now();
         s.save.restore(rt,main);
@@ -113,10 +115,10 @@ void fightWait(EeRuntime& rt,R5900Context& main) {
         // GS memory as the real frame before left it: the frame ahead's drawing stays out of what the game reads back and
         // of the effects that build on the last frame's picture. BT2_RUN_AHEAD_GS=readbacks: only after a readback (a study).
         static const bool only_readbacks=std::getenv("BT2_RUN_AHEAD_GS") && std::string_view(std::getenv("BT2_RUN_AHEAD_GS"))=="readbacks";
-        if((read_back || !only_readbacks) && s.hooks.take_gs) {s.hooks.take_gs();++s.gs_put_back;}
+        if((read_back || !only_readbacks) && s.hooks.take_gs) {s.hooks.take_gs(s.slot);++s.gs_put_back;}
+        s.mode=Mode::Real;s.fields_since_wait=0;s.flips_since_wait=0; // Before the registers: they are the real frame's input.
         setRegistersAgain(rt);
         rt.pad_input_held=false;
-        s.mode=Mode::Real;s.fields_since_wait=0;s.flips_since_wait=0;
         return;
     }
     // After a real frame (or the first fight frame): the next one runs ahead, unless it may not.
@@ -125,7 +127,8 @@ void fightWait(EeRuntime& rt,R5900Context& main) {
     const auto start=std::chrono::steady_clock::now();
     s.save.save(rt,main);
     s.save_ms+=millisecondsSince(start);
-    if(s.hooks.keep_gs)s.hooks.keep_gs();
+    if(s.hooks.keep_gs)s.slot=s.hooks.keep_gs();
+    if(s.hooks.started)s.hooks.started(s.slot);
     s.readbacks_at_save=rt.gs_readback.downloads;
     rt.pad_input_held=true;
     s.mode=Mode::Ahead;s.fields_since_wait=0;s.flips_since_wait=0;++s.frames;

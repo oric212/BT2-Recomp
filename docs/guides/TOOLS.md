@@ -631,8 +631,8 @@ Variants and checks:
   writes and, at each fight frame's wait, notes the pages written since the last, the main thread's native call
   chain and where the other guest threads are parked; the run ends with "Run-ahead measure:". Headless runs give the
   game's thread's time without the pacer's spinning wait.
-- **`BT2_RUN_AHEAD=1`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), Windows; 30 fps fights, off in free run,
-  online and with 60 fps) runs each fight frame one frame ahead and shows its picture; the run ends with "Run-ahead:"
+- **`BT2_RUN_AHEAD=1`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), Windows; fights at 30 and 60 fps, off in
+  free run and online) runs each fight frame one frame ahead and shows its picture (at 60 fps with its in-between one); the run ends with "Run-ahead:"
   (frames run ahead, pictures shown, given up, GS memory put back, save and restore times). **`BT2_RUN_AHEAD_GS=readbacks`**
   puts the renderer's GS memory back only after frames that read it back (a study: the pictures then differ). With
   `BT2_LATENCY_LOG`, a line `pad,<field>,<us>,<buttons>` is written at each pad script step, to measure press to picture
@@ -820,7 +820,9 @@ Cache).
   presenter adds `<file>.presents` with each present and the refresh Windows reported for it, and a line
   `picture,<presented>,<kind>,<flip called>,<presented for>,<due>,<taken>,<GPU done>` per picture (times in us; kinds: `F` handed over by the game's or GS thread, `C` a cut's frame repeated at the in-between moment, `B`
   in-between, `E` early in-between, `M` a frame's held picture, `P` predicted, `R` shown again); `<file>.replaced`
-  lists pictures a newer one replaced before they were presented.
+  lists pictures a newer one replaced before they were presented. A line `shown,<flip>,<due>` notes when an early
+  picture (Low input lag's at 30 fps, 60 fps's pair, run-ahead's) was asked to be presented, under the flip that shows
+  it: matched with the `picture` lines by their due time, the same flips compare across runs (on screen, not as planned).
   **`python tools/perf/latency_report.py <file>`** prints the time from the game's flip to the display by stage, and
   the rhythm a variable-refresh display shows; with `--fights`, each fight of a 60 fps session apart (gaps within
   1 ms of a field, more than 2 ms off, longer than 1.5 fields, the longest with their flips), then each pause of 60

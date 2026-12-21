@@ -36,10 +36,10 @@ All 11,139 functions of the main program and the 494 of `DBZP.BIN` are compiled 
 1. **Late pictures in 60 fps fights.** Much rarer, not gone: numbers below. They come no more often with glow on screen than
    without. Left: in-between pictures whose work finishes late, and one or two gaps of 26 to 36 ms in some fights.
 2. **Input lag.** 69 ms from press to screen at 60 fps and 77 ms at 30 fps (measured 2026-12-09; PCSX2: 108 ms). 60 fps
-   pictures are shown about 4 ms later since, for fewer late ones. Run-ahead works in 30 fps fights (2026-12-22, opt-in:
-   `BT2_RUN_AHEAD=1`): pictures 26 ms sooner after a press (median), the same pictures and the same fight as without, and
-   steadier pacing; but about a quarter of fight fields come late by up to 14 ms (the game runs two frames in one field's
-   time). Not played by the user yet; not with 60 fps yet ([plan](plans/ee/RUN_AHEAD_PLAN.md)).
+   pictures are shown about 4 ms later since, for fewer late ones. Run-ahead works in fights at 30 and 60 fps (2026-12-22,
+   opt-in: `BT2_RUN_AHEAD=1`): pictures 32 ms sooner after a press at 30 fps and 29 ms at 60 fps (median, on screen), the
+   same pictures and the same fight as without, and steadier pacing; but a quarter of fight fields come late by more than
+   1 ms (the game runs two frames in one field's time). Not played by the user yet ([plan](plans/ee/RUN_AHEAD_PLAN.md)).
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each. Planned.
 4. **GPU load,** for weaker cards: the in-between renderer still repeats the main one's uploads and palettes.
 

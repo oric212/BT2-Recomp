@@ -54,7 +54,7 @@ now. It fits on the user's PC if the save is small; at 60 fps the in-between thr
    the workers run.
 4. **Services** (done 2026-12-22): each native service's save and restore, a test each; the rerun check over a whole fight.
 5. **The renderer** (done 2026-12-22): its GS memory saved and restored on the GPU; the rerun check on pictures.
-6. **Run-ahead** (done at 30 fps 2026-12-22; 60 fps next): one frame, fights only, `BT2_RUN_AHEAD=1`; sound from the real frames only; measured with
+6. **Run-ahead** (done 2026-12-22, at 30 and 60 fps): one frame, fights only, `BT2_RUN_AHEAD=1`; sound from the real frames only; measured with
    `press_to_screen.py` (target about 36 ms at 60 fps) and the late fields; the gate's battle run unchanged with it
    off and its hash checked with it on (the real frames are the game's).
 7. **The setting**, after the user's play.
@@ -113,13 +113,13 @@ held back in ahead frames). Next: step 5 (the renderer's GS memory), then step 6
    renderer keeps its GS memory (a GPU copy, queued on its thread). The next frame runs ahead: unpaced, silent (no
    field of sound is mixed for it), and with the pad held as the real frame read it (`EeRuntime::pad_input_held`: no
    pad script step and no new live input is taken in a frame ahead, so the real frame reads the same input).
-2. At the frame ahead's wait its picture is shown, on the GS thread at the field's usual moment, with the display
-   registers of the frame before last (the display alternates). The state is restored, the renderer's GS memory put
+2. At the frame ahead's wait its picture is shown, on the GS thread at the field's usual moment: the picture its own
+   list drew, displayed as at its own flip (the game would show it at the flip after next). The state is restored, the renderer's GS memory put
    back, and the GS drawing registers sent again from the saved command sink (an A+D packet, TEX0 without a CLUT load).
 3. The real frame runs, paced and heard; its flip is not shown (the frame ahead's picture was).
 
 Run-ahead stops by itself where the fight's loop ends (two flips without the wait, or six fields), in free run (fast
-forward, fast loading), online, and with the 60 fps in-between picture (next).
+forward, fast loading) and online.
 
 | What (Release) | Measured |
 | --- | --- |
@@ -127,12 +127,31 @@ forward, fast loading), online, and with the 60 fps in-between picture (next).
 | Pictures (CPU fight, headless, flips 700, 901, 1200) | Byte-identical with and without run-ahead. Without the GS memory put back after a frame ahead they differed (12 to 55% of pixels, at most 8 of 765): effects that build on the last picture saw it twice. |
 | Rerun check over the CPU fight, with the sound mix and sampler in the save | 1,998 of 2,000 frames equal, as before (the two that read GS memory back; run-ahead puts the renderer's back). |
 | Save, restore | 0.95 ms and 1.16 ms a frame in a window (1.1 and 1.2 ms headless with VU1 verified). |
-| Press to picture (CPU fight in a window, 30 fps, Low input lag, 16x; a pad press every 100 fields, 28 presses; the latency log's `pad` and `flip` lines) | Pictures shown 26.2 ms sooner (median; p10 23.8, p90 29.6). |
+| Press to picture (CPU fight in a window, 30 fps, Low input lag, 16x; a pad press every 100 fields, 28 presses) | First measured 26.2 ms sooner, showing the picture the frame ahead completed for the flip before (the latency log's `flip` lines). Since the 60 fps pass the frame ahead's own picture: 32.2 ms sooner on screen (median; p10 24.5, p90 35.0; `shown` lines matched to the presenter's). |
 | Picture pacing (same run, 1,300 gaps) | Median 33.37 ms, none more than 2 ms off a frame, at most 35.3 ms (without run-ahead: 74 of 1,300 more than 2 ms off, at most 45.4 ms). 1,925 of 1,925 frames ahead's pictures shown. |
 | Late fields | 892 of 3,785 fight fields late by more than 1 ms (at most 13.6 ms; without run-ahead 4): the game's thread runs two frames in one field's time. The pictures do not show it (above); the sound may (the window run was silent): the user's play decides. |
 
-Next: run-ahead with 60 fps (the in-between picture is made from the frame ahead), then the setting (step 7) after the
-user's play.
+**Step 6 at 60 fps (2026-12-22; the user: "Do 60 fps next").** The in-between renderer records only the frames ahead
+(`run_ahead::recording()`): the real frames' VIF1 lists and GS input are the same frames again. At each save the
+recording of the last frame ahead closes into an in-between job, over the GS memory kept at that save; at the frame
+ahead's wait the two pictures go out as 60 fps's early pair (`show_early_sixty`, now shared with Low input lag): the
+in-between picture at the field's usual moment (finished up to two fields after the field's start: a frame ahead ends
+late in its field), the frame ahead's own picture a field after it.
+
+Found on the way: a picture of the frame ahead scanned out with no submit of its work before lacked the radar disc,
+which looked like a picture not yet complete at the wait; with the submit (as every present does) it is complete.
+
+| What (Release) | Measured |
+| --- | --- |
+| The gate's scripted fight with `BT2_RUN_AHEAD=1 BT2_SIXTY_FPS=1` (headless, VU1 verified) | Exactly the baseline (hash `aeff76be1011da3b`, 724,712,690 instructions, 2,140,194 runs). The verify count is twice the runs: the frames ahead are verified too. |
+| Pictures (CPU fight, headless, 60 fps, flips 700 to 703, 901, 1200) | Main and in-between pictures byte-identical with and without run-ahead; the same counts (1,176 in-between pictures, 10 frames unpaired, 9 cuts, 15,178,662 words blended). At 30 fps the six main pictures, all from frames ahead, byte-identical too. |
+| Press to picture (CPU fight in a window, 60 fps, Low input lag, 16x; 28 presses; `shown` lines matched to the presenter's) | 29.4 ms sooner on screen (median; p10 26.9, p90 33.3), main and in-between pictures alike. |
+| Pictures (same run) | 1,925 of 1,925 frames ahead's pictures shown; 1,913 in-between pictures, 12 not ready (without run-ahead 1,912 and 11). Gaps: 3,841, 10 more than 2 ms off a field, at most 24.9 ms (without: 28, at most 46.4 ms). |
+| Late fields | 1,120 of 3,785 fight fields late by more than 1 ms (without run-ahead 5): as at 30 fps (847 there in this pass), the game's thread runs two frames in a field's time; the pictures do not show it, the sound may (the window runs were silent). |
+| Save, restore | 0.95 ms and 1.21 ms a frame. |
+
+Next: the setting (step 7), after the user's play; fewer late fields (a cheaper save and restore) if the sound shows
+them.
 
 ## Not in scope
 

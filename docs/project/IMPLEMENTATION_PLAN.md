@@ -80,9 +80,9 @@ then the glitches players reported. In order:
    10.8 ms each; item 2's native 3D (its step 6) takes the fighters' vertices off the second GS thread. Left: the 1.95 MB of texture uploads repeated each frame; the BT3 port's way (replaying the main
    renderer's processed draws with blended vertices) is not planned.
 6. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): run-ahead
-   ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Steps 1 to 6 done at 30 fps
-   (`BT2_RUN_AHEAD=1`: pictures 26 ms sooner, the fight unchanged, a quarter of fight fields late). Next: the user's play,
-   run-ahead with 60 fps, then the setting (step 7). Menu pauses: the user wants another approach than the two
+   ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Steps 1 to 6 done at 30 and 60 fps
+   (`BT2_RUN_AHEAD=1`: pictures 32 and 29 ms sooner, the fight unchanged, a quarter of fight fields late). Next: the user's
+   play, then the setting (step 7). Menu pauses: the user wants another approach than the two
    offered (same plan, "Menu pauses when an entry changes").
 7. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
    display without VRR"): each in-between picture blended for the refresh it is shown on.

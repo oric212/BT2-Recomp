@@ -31,10 +31,10 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
    attack): in every v1.0 replay at the same place. The rest: in-between pictures finished late on the GPU or asked for late. Ruled out:
    the graphics card's clock and load, core sharing, thread priority, glow. No single cause
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
-3. **Input lag:** run-ahead works at 30 fps with `BT2_RUN_AHEAD=1` (steps 1 to 6, [plan](../plans/ee/RUN_AHEAD_PLAN.md)):
-   pictures 26 ms sooner, the scripted fight's hash unchanged with it on. Left: the late fields (892 of 3,785 fight fields over
-   1 ms: the save and restore, about 2 ms, are the part to cut), 60 fps (the in-between picture from the frame ahead; run-ahead
-   is off with it now), then the setting after the user's play.
+3. **Input lag:** run-ahead works at 30 and 60 fps with `BT2_RUN_AHEAD=1` (steps 1 to 6, [plan](../plans/ee/RUN_AHEAD_PLAN.md)):
+   pictures 32 ms sooner at 30 fps and 29 ms at 60 fps, byte-identical, the scripted fight's hash unchanged with it on. Left:
+   the late fields (847 and 1,120 of 3,785 fight fields over 1 ms: the save and restore, about 2 ms, are the part to cut),
+   then the setting after the user's play.
 4. **GPU load:** the in-between renderer reusing the main one's uploads and palettes
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Next for a whole frame's GPU cost").
 
@@ -43,7 +43,7 @@ cost in the in-between renderer and at 2x and 8x.
 
 ## Waiting for the user
 
-- **Run-ahead in play** (30 fps fights, `BT2_RUN_AHEAD=1` with the probe, not in the launcher yet): whether presses feel sooner,
+- **Run-ahead in play** (fights at 30 and 60 fps, `BT2_RUN_AHEAD=1` with the probe, not in the launcher yet): whether presses feel sooner,
   and whether the sound stutters (the late fields).
 - **Shadows in play** (`work/frames/shadow-sharp/`, before above after): steady in dashes, smooth edges, two shadows crossing.
 - **Goku's win lines** against other opponents, **the HUD in HD on Namek**.
