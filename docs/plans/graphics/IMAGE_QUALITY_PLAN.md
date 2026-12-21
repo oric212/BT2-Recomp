@@ -97,7 +97,7 @@ PCSX2's patch database has a 16:9 patch for BT2's PAL release (SLES-54164, by se
       edge were marked too and left a light line where two shadows meet: samples under three quarters of the alpha are now
       not drawn.
 
-    **Cost** (fight 1 at 16x, flips 2,000 to 2,742, two runs a build): the GPU 5.27 ms a flip before, 5.40 after, for the two pictures
-    of a flip at 60 fps; an in-between picture 8.80 and 8.85 ms of its thread. **Checked:** 60 pictures over the replay from the
+    **Cost** (fight 1 at 16x, flips 2,000 to 2,742, two runs a build): the main renderer's GPU time 5.27 ms a picture before, 5.40
+    after (the in-between renderer, not timed, draws the same shadows); an in-between picture 8.80 and 8.85 ms of its thread. **Checked:** 60 pictures over the replay from the
     start: menus, loading and character selection equal bit for bit; in the fight only the shadows and the edge of the
     radar's view cone (straighter) differ. A test for the edge at 1x and 16x and for two pictures that meet. Left: the user's look in play.

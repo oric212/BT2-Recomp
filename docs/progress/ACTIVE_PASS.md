@@ -24,7 +24,8 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
    Seen in tool runs only: a stop of 0.7 to 1.0 s in the fight's first seconds, in five windowed runs in a row, then in
    none of nine. The game's thread was inside a Windows call made by the window's message handler (`ViewerWindow::proc`); which
    message is not known. It sets the window's title every flip, a possible cause, not proven.
-2. **Late pictures left** (PROG.md, Numbers): in-between pictures finished late on the GPU or asked for late. Ruled out:
+2. **Late pictures left** (PROG.md, Numbers). First the two gaps of 34 to 36 ms after flips 10,633 and 10,634 (fight 3, after the super
+   attack): in every v1.0 replay at the same place. The rest: in-between pictures finished late on the GPU or asked for late. Ruled out:
    the graphics card's clock and load, core sharing, thread priority, glow. No single cause
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
 3. **Input lag:** run-ahead, step 2 ([plan](../plans/ee/RUN_AHEAD_PLAN.md)).

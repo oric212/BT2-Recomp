@@ -79,20 +79,22 @@ Everything, with its measurements: [December](progress/2026-12.md), [November](p
 Core i9-10900K, Radeon RX 9070 XT, Release build, every enhancement on (16x, HD textures, widescreen, 60 fps, light depth
 of field, edge smoothing, Low input lag). More: [performance findings](reference/PERFORMANCE_FINDINGS.md).
 
-**60 fps fights, 2026-12-21:** the first 3 of the user's 7 recorded fights (4.2 minutes), replayed in a window, one run a
-build. A field is 16.7 ms. Two runs of one build differ by 2 or more gaps a minute.
+**60 fps fights, v0.6 against v1.0, 2026-12-21:** the first 3 of the user's 7 recorded fights, replayed in a window at the same settings,
+two runs a version, alternating. The gaps are over the same 3.9 minutes in all four runs. A field is 16.7 ms.
 
-| | Before the glow change | Now |
+| | v0.6 | v1.0 |
 | --- | --- | --- |
-| Gaps between pictures within 1 ms of a field | 99.33% | 99.26% |
-| Gaps more than 2 ms off a field | 12.6 a minute | 12.4 a minute |
-| Gaps longer than 1.5 fields (the longest) | 3 (35.4 ms) | 3 (35.0 ms) |
-| Game fields late by over 1 ms, of 17,550 | 21 | 9 |
-| In-between pictures shown / not ready (nearly all camera cuts) | 7,469 / 74 | 7,469 / 74 |
-| Slowest picture on the graphics card | 12.7 ms | 16.8 ms |
-| Blending the game's lists, median / p99 | 1.87 / 3.23 ms | 1.94 / 3.37 ms |
+| Gaps between pictures within 1 ms of a field | 98.99%, 98.81% | 99.54%, 99.41% |
+| Gaps more than 2 ms off a field, a minute | 20.6, 23.2 | 6.7, 12.6 |
+| Gaps longer than 1.5 fields | 6, 3 | 0, 2 |
+| The longest gap | 65.8, 57.6 ms | 24.6, 25.4 ms |
+| Fight at 30 pictures a second after fight 3's super attack | 6.2 s, 6.2 s | none (two gaps of 34 to 36 ms there) |
+| Game fields late by over 1 ms, of about 17,500 | 18, 25 | 1, 19 |
+| Pictures longer than a field on the graphics card (the slowest) | 4, 2 (25.5 ms) | 0, 0 (10.5 ms) |
+| Main renderer's GPU time a fight picture, mean / p99 (flips 2,100 to 5,000) | 10.15 / 12.78 ms | 6.24 / 8.35 ms |
+| An in-between picture on its thread | 10.6, 10.8 ms | 10.4, 10.3 ms |
 
-The change is in what the pictures show, not in their timing.
+Runs of one version differ by up to 6 uneven gaps a minute. Not compared: input lag, other PCs.
 
 ## How the port stands in for the PS2
 
