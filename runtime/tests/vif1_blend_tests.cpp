@@ -424,6 +424,11 @@ int main() {
     const auto shadow=blendVif1(light(300),light(310),0.5f,&blended);
     check(shadow && value((*shadow)[2+56])==305.0f*5000 && value((*shadow)[2+72])==305.0f*5000 && blended==6,"a shadow's camera moves halfway");
     check((*shadow)[2]==light(310)[2] && value((*shadow)[2+45])==5000.0f && value((*shadow)[2+59])==-750.0f,"the rest of its block is the newer frame's");
+    // The matrix worked out anew each frame: its last bits may differ.
+    auto rounded=light(300);for(const std::size_t w:{48u,52u,59u,64u,68u,75u})++rounded[2+w];
+    const auto still=blendVif1(rounded,light(310),0.5f,&blended);
+    check(still && value((*still)[2+56])==305.0f*5000 && value((*still)[2+72])==305.0f*5000 && (*still)[2+48]==light(310)[2+48] && blended==6,
+          "a shadow's camera moves halfway when only the rounding of its matrix changed");
     const auto lit_anew=blendVif1(light(300,4000),light(310),0.5f),far_light=blendVif1(light(300),light(900),0.5f);
     check(lit_anew && *lit_anew==light(310) && far_light && *far_light==light(900),"another light, or one far away, stays the newer frame's");
     // Other data around a transform at the same place: the transform is blended, the rest is the newer frame's.

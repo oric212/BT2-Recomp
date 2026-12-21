@@ -871,6 +871,10 @@ fight 1 (flips 2,555 to 2,745: a ki charge, then a dash).
   block, the matrix twice in its last eight), then lays the map on the ground with a rigid matrix (quadwords 12 to 15 of a 17-quadword
   block). The bones and the second matrix were halfway, the light's camera was not: the shadow lay half a frame's move off its place in
   every in-between picture (6.5 world units in the dash), to and fro at 60 Hz. The light's position now goes halfway too (`vu/vif1_blend.cpp`).
+  **Not always, until later that day** (the user: shadows still weird while moving): the light's turn and scale had to be equal bit for bit
+  in both frames, but the game works the matrix out anew each frame and its last bits change (-455.00952 to -455.00955). In 3 of 8
+  in-between pictures of the dash the light stayed at the newer frame, the shadow 52 map texels off. Now equal within a hundred-thousandth;
+  the shadow's place in its map is steady over all eight (31.7 to 31.9 texels from the top).
 - **The ki gauge.** Its growing piece moves by a pixel; within a pixel of where the camera would have had it, it was taken for
   something standing in the world and went through the in-between camera: 0.4 pixels down at flip 2,610, its top row gone in that
   picture. Art drawn on the screen (untextured or its texture in texels, all at one depth: in the lists looked at, all of

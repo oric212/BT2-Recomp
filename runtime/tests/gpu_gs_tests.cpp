@@ -650,6 +650,51 @@ void ct24Upload(GpuGsBackend& gpu) {
     if(wrong)throw std::runtime_error("24-bit upload: "+std::to_string(wrong)+" of "+std::to_string(width*height)+" words wrong:"+shown);
 }
 
+// A picture the game drew, laid over the scene by 3D triangles (paraLLEl-GS patch "projected picture"), as a fighter's
+// shadow map on the ground: a slanted edge in a small buffer (page 12, PSMCT24 read point-sampled and clamped), drawn
+// four times as large. At 16x the edge moves from row to row, from the buffer's samples; at 1x each texel is a 4 x 4 block.
+void projectedPicture(GpuGsBackend& gpu) {
+    auto require=[](bool ok,const char* what){if(!ok)throw std::runtime_error(std::string("Projected picture: ")+what);};
+    GpuGsBackend sampled;sampled.initShared(gpu,16);GpuGsBackend single;single.initShared(gpu,1);
+    const auto xy=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
+    const auto st=[](float s,float t){std::uint32_t a,b;std::memcpy(&a,&s,4);std::memcpy(&b,&t,4);return std::uint64_t(a)|(std::uint64_t(b)<<32);};
+    const std::uint64_t one=0x3F800000ull<<32; // RGBAQ's Q: 1.
+    const auto draw=packet({{0x1A,1},{0x18,0},{0x40,0x001F0000003F0000ULL},{0x4E,2|(1ull<<32)},{0x47,0x30000},{0x3B,0x8000008080ULL},
+        // The buffer: black, then white left of a line from (8, 0) to (16, 32): a texel further right every four rows.
+        {0x4C,12|(1ull<<16)},{0x00,6},{0x01,0},{0x05,xy(0,0)},{0x05,xy(64,32)},
+        {0x00,4},{0x01,0x80FFFFFF},{0x05,xy(0,0)},{0x05,xy(8,0)},{0x05,xy(0,32)},{0x05,xy(16,32)},
+        // The frame (page 0): black, then the buffer's first 16 x 8 texels over 64 x 32 pixels.
+        {0x4C,1ull<<16},{0x00,6},{0x01,0},{0x05,xy(0,0)},{0x05,xy(64,32)},
+        {0x06,384|(1ull<<14)|(1ull<<20)|(6ull<<26)|(5ull<<30)|(1ull<<34)},{0x14,0},{0x08,5},{0x3F,0},
+        {0x00,4|(1u<<4)},{0x01,0x80808080|one},
+        {0x02,st(0,0)},{0x05,xy(0,0)},{0x02,st(0.25f,0)},{0x05,xy(64,0)},{0x02,st(0,0.25f)},{0x05,xy(0,32)},{0x02,st(0.25f,0.25f)},{0x05,xy(64,32)}});
+    const auto edge=[&](GpuGsBackend& r) { // Per row, the white in it (in pixels): where the edge lies.
+        r.transfer(draw);
+        const auto vram=r.readVram();std::vector<float> rows;
+        for(unsigned y=0;y<32;++y) {float sum=0;for(unsigned x=0;x<64;++x)sum+=float(pixel(vram,x,y)&0xFFu)/255.0f;rows.push_back(sum);}
+        return rows;
+    };
+    const auto fine=edge(sampled),coarse=edge(single);
+    for(unsigned y=5;y<32;++y)if(std::abs(fine[y]-(33.0f+float(y)/4.0f))>0.8f)throw std::runtime_error("Projected picture: row "+std::to_string(y)+"'s edge at "+std::to_string(fine[y]));
+    for(unsigned y=0;y<32;y+=4)for(unsigned k=1;k<4;++k)require(coarse[y+k]==coarse[y],"at 1x a texel is a block, as the GS draws it");
+    // Two pictures that meet, as two fighters' shadows: each draws where its alpha is not 0 (black texels are transparent) and
+    // no picture is yet (FBA marks it, the destination alpha test skips the marks). No seam along the first one's edge.
+    const auto lay=[&](std::uint64_t left,std::uint64_t right) { // The buffer, white from one x to another (top; 8 more at the bottom).
+        return packet({{0x4C,12|(1ull<<16)},{0x47,0x30000},{0x4A,0},{0x00,6},{0x01,0},{0x05,xy(0,0)},{0x05,xy(64,32)},
+            {0x00,4},{0x01,0x80FFFFFF},{0x05,xy(unsigned(left),0)},{0x05,xy(unsigned(right),0)},{0x05,xy(unsigned(left?left+8:0),32)},{0x05,xy(unsigned(right<16?right+8:right),32)},
+            {0x4C,1ull<<16},{0x47,0x3400F},{0x4A,1},{0x3B,0x8000008080ULL},{0x3F,0},{0x00,4|(1u<<4)},{0x01,0x80808080|one},
+            {0x02,st(0,0)},{0x05,xy(0,0)},{0x02,st(0.25f,0)},{0x05,xy(64,0)},{0x02,st(0,0.25f)},{0x05,xy(0,32)},{0x02,st(0.25f,0.25f)},{0x05,xy(64,32)}});
+    };
+    for(GpuGsBackend* r:{&sampled,&single}) {
+        r->transfer(packet({{0x4C,1ull<<16},{0x47,0x30000},{0x4A,0},{0x00,6},{0x01,0},{0x05,xy(0,0)},{0x05,xy(64,32)}}));
+        r->transfer(lay(0,8));r->transfer(lay(0,32));
+        const auto vram=r->readVram();unsigned darkest=255;
+        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<64;++x)darkest=std::min(darkest,pixel(vram,x,y)&0xFFu);
+        r->transfer(packet({{0x4A,0},{0x47,0x30000}}));
+        if(darkest<224)throw std::runtime_error("Projected picture: a seam of "+std::to_string(darkest)+" where two meet");
+    }
+}
+
 int main() try {
     hdTexturePackFiles();
     GpuGsBackend gpu;
@@ -701,6 +746,7 @@ int main() try {
     nativeFilteredLayers(gpu);
     nativeUnderwater(gpu);
     nativeInkBand(gpu);
+    projectedPicture(gpu);
     ct24Upload(gpu);
     hdTexturePackLoading(gpu); // Last: the pack stays on the renderer.
     // The pipelines BT2 draws with were compiled when the renderer started, each found in this build (the list matches the

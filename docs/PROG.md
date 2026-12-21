@@ -8,7 +8,7 @@ C++, on a small layer that answers for the PS2. Not an emulator. How and why: th
 even 60 fps fights, then quicker buttons.
 
 - **Release:** [v0.6](https://github.com/oric212/BT2-Recomp/releases/tag/v0.6), 2026-12-14. Later work is on `master`.
-- **Gate:** passed 2026-12-21 17:16 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Gate:** passed 2026-12-21 17:45 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 
 ## What works
@@ -48,6 +48,7 @@ Since v0.6:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | Fighters' shadows with smooth, sharp edges at 2x and above, and steady at 60 fps in every picture of a dash. |
 | 2026-12-21 | HD textures: the fight HUD's bars and digits are HD on Planet Namek too. |
 | 2026-12-21 | Super Saiyan 2 Goku's English win lines fit the opponent again: a fault of the original disc. |
 | 2026-12-21 | 60 fps: fighters' shadows move evenly and no longer jitter in a dash; the HUD's ki gauge fills without flickering. |

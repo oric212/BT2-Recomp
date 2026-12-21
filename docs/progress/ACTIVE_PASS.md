@@ -6,12 +6,12 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
 ## State
 
 - **Branch:** `master`. Last release: v0.6 (2026-12-14).
-- **Gate:** passed 2026-12-21 17:16 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Gate:** passed 2026-12-21 17:45 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players' glitches.
   Find what causes the slowdowns with the benchmark and fix the causes broadly, not one stutter at a time (2026-12-15).
-- **Last pass:** Goku's win line for the wrong opponent ([sound plan](../plans/sound/SOUND_OUTPUT_PLAN.md)) and the HUD's bars not in HD
-  on Namek ([HD plan](../plans/graphics/HD_TEXTURES_PLAN.md)), from the user's play. Both await the user's check.
+- **Last pass:** fighters' shadows steady in every in-between picture and with sharp edges
+  ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md), step 14), from the user's play. Awaits their check.
 
 ## Next
 
@@ -19,7 +19,8 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
    2026-12-21; that session's log shows none in the game's speed (15 of 20,524 fields late by over 1 ms, the worst 2.8 ms) but
    had no latency log, so gaps between pictures are unknown. More stutters felt in the evening's session: 1 of 11,948 fields late
    (3.2 ms), 55 in-between pictures not ready. `user/last-run.log` now counts the gaps on screen ("60 fps pictures on
-   screen"): read it first when they report again.
+   screen"): read it first when they report again. First such log (17:18): 22 of 9,086 gaps more than 2 ms off a field, 4 longer
+   than 1.5 fields, the longest 35.2 ms.
    Seen in tool runs only: a stop of 0.7 to 1.0 s in the fight's first seconds, in five windowed runs in a row, then in
    none of nine. The game's thread was inside a Windows call made by the window's message handler (`ViewerWindow::proc`); which
    message is not known. It sets the window's title every flip, a possible cause, not proven.
@@ -35,6 +36,8 @@ cost in the in-between renderer and at 2x and 8x.
 
 ## Waiting for the user
 
+- **Shadows in play** (`work/frames/shadow-sharp/`, before above after): steady in dashes, smooth edges, two shadows crossing.
+- **Goku's win lines** against other opponents, **the HUD in HD on Namek**.
 - **From their play of 2026-12-21** (`work/frames/shadow-hud-text/`, before above after): shadows, dashes, the ki gauge, the text's
   border; whether the slowdowns are gone.
 - **A super attack at 60 fps:** the flash, the glow's fading, the debris, camera cuts; whether stutters still come.

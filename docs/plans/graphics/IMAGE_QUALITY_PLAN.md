@@ -86,3 +86,18 @@ PCSX2's patch database has a 16:9 patch for BT2's PAL release (SLES-54164, by se
     inside): 7.0 before the patch, 8.6 after; squeezed to 4:3, 7.8. A fight's start at 2x and 16x, flips 512 to 540, now
     fades in like 1x; the rest of the picture is pixel-equal (`work/frames/radarfix2/`, `radarfix16/`). The story map's
     small map is drawn straight from its texture, as sharp as the art. Left: the user's look in play.
+14. **Fighters' shadows keep their samples — built 2026-12-21** (the user: shadows are low resolution). The game draws each fighter
+    as flat triangles into a 256 x 256 map (`0x2A00`) and lays the map on the ground, point-sampled, so a texel showed as a step
+    of several pixels at any super-sampling. `tools/graphics/gpu/parallel_gs_projected_picture.patch`, at 2x and above:
+    - The map's triangles keep their samples; as untextured art without depth, their edges were snapped to whole pixels.
+    - 3D triangles with a drawn true-colour picture, point-sampled and clamped (only shadows in the replay), read it per sample,
+      filtered between the samples. The renderer's half-pixel shift for such reads moved depth as well and failed the depth test
+      in half the rows; triangles in perspective go without it.
+    - The game marks shadowed pixels so that a second shadow does not darken them again. Half-dark samples at the first shadow's
+      edge were marked too and left a light line where two shadows meet: samples under three quarters of the alpha are now
+      not drawn.
+
+    **Cost** (fight 1 at 16x, flips 2,000 to 2,742, two runs a build): the GPU 5.27 ms a flip before, 5.40 after, for the two pictures
+    of a flip at 60 fps; an in-between picture 8.80 and 8.85 ms of its thread. **Checked:** 60 pictures over the replay from the
+    start: menus, loading and character selection equal bit for bit; in the fight only the shadows and the edge of the
+    radar's view cone (straighter) differ. A test for the edge at 1x and 16x and for two pictures that meet. Left: the user's look in play.

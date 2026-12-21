@@ -204,12 +204,19 @@ RigidBlend blendRigid(std::span<const std::uint32_t> older,std::size_t a,std::sp
     return RigidBlend::Done;
 }
 // A shadow map's camera (19 quadwords): the light's view of a fighter in the last eight, one matrix twice, of which only the
-// position (quadwords 14 and 18) follows the fighter. Every scale and turn the same in both frames.
+// position (quadwords 14 and 18) follows the fighter. Every scale and turn the same in both frames, but for rounding: the
+// game works the matrix out anew each frame, and its last bits change now and then (-455.00952 to -455.00955 in 3 of 8
+// pictures of a dash; compared exactly, the shadow was off its place in those in-between pictures, 2026-12-21).
 constexpr std::size_t light_block=19;
+bool nearlySame(std::uint32_t a,std::uint32_t b) {
+    if(a==b)return true;
+    const float p=wordFloat(a),q=wordFloat(b);
+    return std::abs(p-q)<=1e-5f*std::max(std::abs(p),std::abs(q)); // False for a NaN.
+}
 bool sameLight(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b) {
     const auto o=older.subspan(a+44,32),n=newer.subspan(b+44,32);
-    return std::equal(o.begin(),o.begin()+12,n.begin()) && std::equal(o.begin(),o.begin()+16,o.begin()+16) && std::equal(n.begin(),n.begin()+16,n.begin()+16)
-        && o[15]==n[15] && (n[3]|n[7]|n[11])==0 && normal(n[15]);
+    return std::equal(o.begin(),o.begin()+12,n.begin(),nearlySame) && std::equal(o.begin(),o.begin()+16,o.begin()+16) && std::equal(n.begin(),n.begin()+16,n.begin()+16)
+        && nearlySame(o[15],n[15]) && (n[3]|n[7]|n[11])==0 && normal(n[15]);
 }
 // A camera block (12 quadwords): its last four (the viewport's scale and offset) are the same in both.
 bool sameCamera(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b) {
