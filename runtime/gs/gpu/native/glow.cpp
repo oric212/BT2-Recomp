@@ -176,10 +176,9 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
             for(std::uint32_t s=0;s<slotCount;++s) {
                 const auto& key=run.slots[std::min<std::size_t>(s,run.slots.size()-1)];
                 const auto& texture=rp.textures[key.texture];
-                const auto& tex0=pass.tex0[key.texture];
                 const auto& region=texture.info.region;
                 u.slots[s]={{texture.info.sizes.z,texture.info.sizes.w,texture.info.bias.x,texture.info.bias.y},
-                            {float(1u<<tex0.TW),float(1u<<tex0.TH),key.clamp_s?1.0f:0.0f,key.clamp_t?1.0f:0.0f},
+                            {texture.info.sizes.x,texture.info.sizes.y,key.clamp_s?1.0f:0.0f,key.clamp_t?1.0f:0.0f},
                             {region.x,region.y,region.z,region.w}};
                 const bool clamp=key.clamp_s || key.clamp_t;
                 const auto sampler=key.linear?(clamp?Vulkan::StockSampler::LinearClamp:Vulkan::StockSampler::LinearWrap)

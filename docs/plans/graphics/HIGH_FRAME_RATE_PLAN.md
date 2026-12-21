@@ -729,7 +729,7 @@ the ground where neither frame around them has lava (flip 912: bands 20 to 80 pi
   at 718, 747, 758, 777 and 854: thin slivers of lava at the screen's left edge. Flips 704 to 716 score as before
   (about 1,000 to 2,500 each, in both builds): a fast camera move where the lava plane's thin slivers and the
   fighters' poses differ; not taken further. The blend's cost on the heaviest glow frames (`work/vif1-glow/`) 1.25
-  to 1.54 and 2.13 to 2.56 ms a picture. Not yet seen by the user.
+  to 1.54 and 2.13 to 2.56 ms a picture. **Seen by the user the same day: slightly better, not fixed.** Open.
 
 ### Next for a whole frame's GPU cost (2026-12-21, the user: a broader GS work for performance)
 
@@ -791,6 +791,31 @@ The effect chains were built; the input lag (run-ahead) is untouched.
   on other days).
 - **Left to the renderer:** the small blur buffers (about 0.4 ms) and the depth-tested copy into the depth buffer's
   memory (about 0.17 ms). 2x and 8x super-sampling keep the renderer's way for the filtered layers.
+
+### The margin at 5 ms, and what the slow pictures share (2026-12-21)
+
+- **The margin** of the early moment over the recent 99th percentile (`BT2_EARLY_MARGIN_US`), 3, 5 and 7 ms on the
+  whole benchmark in a silent window, two runs each, in the order 3, 5, 7, 7, 5, 3:
+
+  | Margin | More than 2 ms off a field, a minute | Over 1.5 fields | Late by over 1 ms (of 18,006) | Usual moment, median |
+  | --- | --- | --- | --- | --- |
+  | 3 ms | 12.7, 13.2 | 7, 4 | 49, 38 | 0.39, 0.46 ms |
+  | 5 ms | 4.7, 8.9 | 2, 3 | 9, 8 | 2.59, 2.82 ms |
+  | 7 ms | 6.3, 7.7 | 5, 9 | 6, 15 | 4.79, 4.72 ms |
+
+  **5 ms is the default:** four fifths of the late pictures gone, pictures shown about 2.3 ms later; 7 ms gives nothing
+  more. The gain is there in every fight, so the margin does not adapt. At 5 ms what is left is GPU work or copies
+  finishing late.
+- **The port's threads do not share cores** (the user asked). A trace of each thread's logical processor (fights 1 and 2):
+  the two GS threads ran on the two halves of one core for 0.9% of the time both worked, the in-between thread with
+  either for 0.2 and 0.9%. Where one shared a core for a third of a picture its work took about a fifth longer (40 of
+  4,900 pictures). The slowest 2% of pictures spent 5% of their time so. Nothing to fix.
+- **The slow pictures** (work in the top 2%): the blend, the VIF1/VU1 run and both GS threads all take about 1.3 to 1.5
+  times as long at once, in processor time, the main renderer's thread too; they carry about 15% more GS data and come in
+  groups in the heaviest passages (fight 2's last 30 s). Fixed pieces of work timed in the same threads (a multiply
+  chain, loads, reads over 64 MB) ran at the same speed in slow pictures and others: not the clock, not memory. They
+  are not the same pictures from run to run, but for a few (flips 7,292 to 7,302). No single cause to fix; with 5 ms
+  they are rarely late.
 
 ## Order of work
 

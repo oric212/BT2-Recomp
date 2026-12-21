@@ -11,7 +11,7 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-21 10:20 with the native effect chains (31 of 31 comparisons with the original, the scripted fight
+- **Gate:** passed 2026-12-21 12:13 with the 5 ms margin, the text and HUD changes (31 of 31 comparisons with the original, the scripted fight
   on its recorded hash `aeff76be1011da3b`).
 
 ## What works
@@ -46,13 +46,14 @@ runs interpret nothing.
    - **Revised 2026-12-20:** the graphics card's clock is high from each fight's first frame (read from its driver;
      the half clock of 2026-12-15 does not come back), and the GPU works 44% of each frame with both renderers (an
      overlay's 90% adds its two queues). Two thirds of the late pictures left are the in-between picture's processor
-     work, a fifth GPU work queued late. A 3 ms margin for in-between pictures (2026-12-20) cut
-     those late ones by about two thirds in replays, for pictures 2.2 ms later.
+     work, a fifth GPU work queued late. A larger margin for in-between pictures (3 ms on 2026-12-20, 5 ms since
+     2026-12-21) cut them from about 43 to 8 of 18,000 in replays, for pictures 2.3 ms later again. The port's
+     threads do not get in each other's way on the processor's cores (measured 2026-12-21).
      Pipelines compiled mid-fight: 2 a session from 8 or 9 with a completed list.
    - **GPU load** (2026-12-20, evening): the main renderer's GPU work in a fight 9.9 to 8.7 ms a frame at 16x (the
      outline's passes 1.7 to 0.5 ms), the same again in the in-between renderer; glow a third cheaper the same
      night. Late pictures about as before, and no more frequent on glow frames in the replays.
-   - **Now and then a picture 2 to 5 ms late mid-fight**, about 12 a minute: heavy frames' in-between work, and
+   - **Now and then a picture 2 to 5 ms late mid-fight**, 5 to 9 a minute in replays (13 before the 5 ms margin): heavy frames' in-between work, and
      graphics work finishing late.
    - **A long gap at some fights' first seconds** (one or two, 26 to 34 ms).
    The fight-start copies from the GS, GPU memory made ahead for fights and GPU memory calls without waits (all
@@ -73,8 +74,11 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | Text with HD textures: clean outlines instead of a smeared shadow, no more square feet under letters. |
+| 2026-12-21 | The fight HUD in widescreen moved out to the screen's edges; the clock's digits stay in their frame; a super attack's name keeps its shape too. |
+| 2026-12-21 | 60 fps fights: in-between pictures planned 5 ms ahead instead of 3: four fifths fewer late ones in replays, pictures 2.3 ms later. |
 | 2026-12-21 | The depth of field's and bloom's large passes run natively: about a fifth less GPU work per fight frame at 16x, the same picture. A texture first used in a native pass no longer stays empty. |
-| 2026-12-21 | The destroyed Namek's flicker at 60 fps: the lava plane no longer stays behind in in-between pictures (bands of lava over the ground). |
+| 2026-12-21 | The destroyed Namek's flicker at 60 fps made less, not fixed (the user): the lava plane no longer stays behind in in-between pictures (bands of lava over the ground). |
 | 2026-12-21 | The glow stutter: the in-between picture's GS packet blend 4 to 22 times faster (same output); no more 6 s at 30 fps after a super attack. |
 | 2026-12-20 | Glow a third cheaper on the GPU (shaded per 2 x 2 samples at 16x); the HUD found to cost nothing measurable. |
 | 2026-12-20 | The outline's native passes cheaper: 2.3 ms less GPU work per fight frame at 16x, the picture unchanged. |
@@ -101,7 +105,7 @@ Reported by players and not fixed:
 - **Stutters now and then in 60 fps fights** (Now, item 1).
 - **Fighters look blurry from far away.** The game draws them with the same model and textures as near, without
   mip levels: they are only small. More samples than 16x would help (the user's decision).
-- **The destroyed Namek** at 60 fps: the bands of lava fixed 2026-12-21 (not yet seen by the user); thin slivers of
+- **The destroyed Namek** at 60 fps: still flickers (the user, 2026-12-21: slightly better after that day's fix of the bands of lava); thin slivers of
   lava at the screen's edge remain in some in-between pictures during fast camera moves.
 - **Widescreen:** a guard break's glow is drawn a third too large.
 - **Online:** "Press O to recover" sometimes does not appear; no fault found in the port yet.
@@ -139,6 +143,9 @@ from the run's own report and its latency logs.
 | In-between picture finished after its field's end (median, p99) | 6.3, 8.4 ms | 6.3, 8.3 ms |
 | Flip to the refresh that shows it (median, p90) | 1.6, 8.3 ms | 1.6, 7.6 ms |
 | Press to screen (PCSX2: 108 ms) | 69 ms at 60 fps (2026-12-09) | not measured: the tool could not take the keyboard focus unattended; nothing on the input path changed |
+
+**The margin at 5 ms (the same day, two runs each):** gaps more than 2 ms off a field 12.7 and 13.2 a minute with 3 ms, 4.7
+and 8.9 with 5; gaps longer than 1.5 fields 7 and 4, then 2 and 3; pictures 2.3 ms later.
 
 The two runs are within their spread (repeated replays of the same build differ by about 2 gaps a minute): this
 pass changed what the in-between pictures show on the destroyed Namek, not their timing; its blend costs about 0.1

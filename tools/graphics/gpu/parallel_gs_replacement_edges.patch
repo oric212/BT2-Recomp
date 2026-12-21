@@ -1,0 +1,271 @@
+diff --git a/gs/gs_interface.cpp b/gs/gs_interface.cpp
+index 21e5cd0..6767d81 100644
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -2502,15 +2502,19 @@ bool GSInterface::neighbour_read(const VertexPosition *pos, const VertexAttribut
+ // BT2 Recomp patch: a 2D primitive (a sprite, or a flat triangle without perspective) drawn with a texture
+ // replacement. Its samples take their own texture coordinates (TEX_PER_SAMPLE_BIT: triangle_setup.comp centres
+ // them and leaves them unsnapped; binning draws its tiles super-sampled), held inside the primitive's own
+-// texels (the middles of its edge texels: a texture entry of its own, region-clamped), so neither a sample nor
+-// the filter reaches the neighbouring art of the sheet. A magnified primitive is filtered linearly, as the
++// texels (a texture entry of its own, region-clamped), so neither a sample nor the filter reaches the
++// neighbouring art of the sheet. That entry counts in the replacement's texels (uv_scale to each of the
++// original's), so the art is held at the middles of its own edge texels: held at the middles of the original's,
++// half an original texel was cut off and the row before it drawn on to the end (square feet under round letters). A magnified primitive is filtered linearly, as the
+ // replacement has the detail. One whose coordinates leave the texture (a repeated pattern) keeps the texture's
+ // own wrapping.
+ template <bool quad>
+ uint32_t GSInterface::replacement_2d_texture(uint32_t tex, uint32_t tex_index, const VertexPosition *pos,
+-                                             const VertexAttribute *attr, const ContextState &ctx, const PRIMBits &prim)
++                                             const VertexAttribute *attr, const ContextState &ctx, const PRIMBits &prim,
++                                             ivec2 &uv_scale)
+ {
+ 	constexpr unsigned count = quad ? 2 : 3;
++	uv_scale = ivec2(1);
+ 	tex |= TEX_PER_SAMPLE_BIT | TEX_REPLACEMENT_BIT;
+ 
+ 	// Inclusive: the texels the primitive shows.
+@@ -2520,6 +2524,38 @@ uint32_t GSInterface::replacement_2d_texture(uint32_t tex, uint32_t tex_index, c
+ 	if (own.x < 0 || own.y < 0 || own.z >= width || own.w >= height || own.z < own.x || own.w < own.y)
+ 		return tex;
+ 
++	// A sprite whose coordinates end inside a texel may show that texel in its last pixel, as the GS samples it (at
++	// the pixel's corner); compute_uv_bb leaves it out. Its art starts where its coordinates do: a pack's letters
++	// may have specks in the half texel before (the game's text starts at the middles of its texels).
++	vec2 start(float(own.x), float(own.y));
++	if (quad)
++	{
++		const ivec2 size(width, height);
++		for (int axis = 0; axis < 2; axis++)
++		{
++			const auto coordinate = [&](unsigned i) {
++				return prim.FST ? float(attr[i].uv[axis]) / float(1 << PGS_SUBPIXEL_BITS) :
++				                  attr[i].st[axis] / attr[i].q * float(size[axis]);
++			};
++			start[axis] = std::max(start[axis], std::min(coordinate(0), coordinate(1)));
++			const unsigned end = pos[1].pos[axis] >= pos[0].pos[axis] ? 1 : 0;
++			const int from = pos[1 - end].pos[axis], to = pos[end].pos[axis];
++			if (to <= from)
++				continue;
++			const int last = ((to - 1) >> PGS_SUBPIXEL_BITS) << PGS_SUBPIXEL_BITS; // The last pixel's corner.
++			const float shown = coordinate(1 - end) + (coordinate(end) - coordinate(1 - end)) *
++			                    float(std::max(last - from, 0)) / float(to - from);
++			const int texel = int(muglm::floor(shown));
++			if (texel == own[axis + 2] + 1 && texel < size[axis])
++				own[axis + 2] = texel;
++		}
++	}
++
++	// The replacement's texels for each of the original's; coordinates stay below 2048 (the shader's limit).
++	const auto &image = render_pass.tex_infos[tex_index].view->get_image();
++	uv_scale.x = std::max(1, std::min(int(image.get_width()) / width, 2048 / width));
++	uv_scale.y = std::max(1, std::min(int(image.get_height()) / height, 2048 / height));
++
+ 	// Texels per pixel, from the extents (2D art is drawn upright).
+ 	ivec2 lo = pos[0].pos, hi = pos[0].pos;
+ 	for (unsigned i = 1; i < count; i++)
+@@ -2532,13 +2568,19 @@ uint32_t GSInterface::replacement_2d_texture(uint32_t tex, uint32_t tex_index, c
+ 	const bool magnified = (pixels_x > 0.0f && float(own.z - own.x + 1) < 0.75f * pixels_x) ||
+ 	                       (pixels_y > 0.0f && float(own.w - own.y + 1) < 0.75f * pixels_y);
+ 
+-	if (render_pass.piece_source != tex_index || any(notEqual(render_pass.piece_region, own)))
++	const ivec4 region(int(start.x * float(uv_scale.x)), int(start.y * float(uv_scale.y)),
++	                   (own.z + 1) * uv_scale.x - 1, (own.w + 1) * uv_scale.y - 1);
++	if (render_pass.piece_source != tex_index || any(notEqual(render_pass.piece_region, region)))
+ 	{
+ 		TextureInfo piece = render_pass.tex_infos[tex_index];
+-		piece.info.region = vec4(float(own.x), float(own.y), float(own.z), float(own.w));
++		piece.info.region = vec4(region);
++		piece.info.sizes.x *= float(uv_scale.x);
++		piece.info.sizes.y *= float(uv_scale.y);
++		piece.info.sizes.z /= float(uv_scale.x);
++		piece.info.sizes.w /= float(uv_scale.y);
+ 		render_pass.piece_index = uint32_t(render_pass.tex_infos.size());
+ 		render_pass.piece_source = tex_index;
+-		render_pass.piece_region = own;
++		render_pass.piece_region = region;
+ 		render_pass.tex_infos.push_back(piece);
+ 		render_pass.tex0_infos.push_back(render_pass.tex0_infos[tex_index]);
+ 		render_pass.held_images.push_back(render_pass.held_images[tex_index]);
+@@ -2553,51 +2595,94 @@ uint32_t GSInterface::replacement_2d_texture(uint32_t tex, uint32_t tex_index, c
+ }
+ 
+ // BT2 Recomp patch: games draw a drop shadow as the same sprite twice, first in another colour a pixel or two
+-// away (BT2's story text: one pixel right and two down, grey at half strength). With a texture replacement
+-// several times the original's size, that offset in game pixels stays while the art's strokes become thin, and
+-// the shadow reads as a second copy. The first sprite of such a pair, both with the same replacement and the
+-// same texture coordinates and size, is moved toward the second to the offset divided by the replacement's
+-// scale (its texels), with its edges per sample instead of on whole pixels.
++// away (BT2's story text: one pixel right and two down, grey at half strength), and an outline as several such
++// copies around the letter (a super attack's name: eight copies, a pixel across and two up and down). With a texture
++// replacement several times the original's size, those offsets in game pixels stay while the art's strokes become
++// thin: the shadow reads as a second copy, the outline as a row of steps and ticks. The copies before a sprite, all
++// with the same replacement, texture coordinates and size and in one other colour, are moved toward it: a
++// shadow to the offset divided by the replacement's scale (its texels), an outline to a third of its offset (it keeps
++// a visible width without gaps beside thin strokes), with their edges per sample instead of on whole pixels.
+ void GSInterface::tighten_replacement_shadow()
+ {
+ 	if (render_pass.primitive_count < 2)
+ 		return;
+-	const uint32_t second = render_pass.primitive_count - 1, first = second - 1;
+-	auto &shadow = render_pass.prim[first];
++	const uint32_t second = render_pass.primitive_count - 1;
+ 	const auto &letter = render_pass.prim[second];
+-	constexpr uint32_t sprite = 1u << STATE_BIT_SPRITE, snapped = 1u << STATE_BIT_SNAP_RASTER;
+-	if ((shadow.state & sprite) == 0 || (shadow.state & snapped) == 0 || (shadow.tex & TEX_REPLACEMENT_BIT) == 0)
+-		return;
+-	const uint32_t index_mask = (1u << TEX_TEXTURE_INDEX_BITS) - 1u;
+-	const uint32_t a = (shadow.tex >> TEX_TEXTURE_INDEX_OFFSET) & index_mask;
+-	const uint32_t b = (letter.tex >> TEX_TEXTURE_INDEX_OFFSET) & index_mask;
+-	if (a >= render_pass.tex_infos.size() || b >= render_pass.tex_infos.size() ||
+-	    render_pass.tex_infos[a].view != render_pass.tex_infos[b].view)
+-		return;
+-	auto *pos = render_pass.positions + 3 * first;
+ 	const auto *letter_pos = render_pass.positions + 3 * second;
+-	const auto *attr = render_pass.attributes + 3 * first;
+ 	const auto *letter_attr = render_pass.attributes + 3 * second;
+-	if (attr[0].rgba == letter_attr[0].rgba && attr[1].rgba == letter_attr[1].rgba)
+-		return;
+-	for (unsigned i = 0; i < 2; i++)
+-		if (any(notEqual(attr[i].uv, letter_attr[i].uv)) || any(notEqual(attr[i].st, letter_attr[i].st)) ||
+-		    attr[i].q != letter_attr[i].q)
+-			return;
+-	const ivec2 offset = pos[0].pos - letter_pos[0].pos;
++	constexpr uint32_t sprite = 1u << STATE_BIT_SPRITE, snapped = 1u << STATE_BIT_SNAP_RASTER;
+ 	constexpr int most = 2 << PGS_SUBPIXEL_BITS;
+-	if (any(notEqual(pos[1].pos - letter_pos[1].pos, offset)) || all(equal(offset, ivec2(0))) ||
+-	    offset.x < -most || offset.x > most || offset.y < -most || offset.y > most)
++	constexpr uint32_t most_copies = 16;
++	const uint32_t index_mask = (1u << TEX_TEXTURE_INDEX_BITS) - 1u;
++	const uint32_t b = (letter.tex >> TEX_TEXTURE_INDEX_OFFSET) & index_mask;
++	if (b >= render_pass.tex_infos.size())
+ 		return;
+-	const int scale = int(render_pass.tex_infos[a].view->get_image().get_width() >> render_pass.tex0_infos[a].TW);
++	const int scale = int(render_pass.tex_infos[b].view->get_image().get_width() >> render_pass.tex0_infos[b].TW);
+ 	if (scale < 2)
+ 		return;
+-	for (unsigned i = 0; i < 2; i++)
+-		pos[i].pos = letter_pos[i].pos + offset / scale;
+-	shadow.state &= ~snapped;
+-	const ivec4 bb(std::min<int>(shadow.bb.x, letter.bb.x), std::min<int>(shadow.bb.y, letter.bb.y),
+-	               std::max<int>(shadow.bb.z, letter.bb.z), std::max<int>(shadow.bb.w, letter.bb.w));
+-	shadow.bb = i16vec4(bb);
++
++	const auto is_copy = [&](uint32_t index) {
++		const auto &copy = render_pass.prim[index];
++		if ((copy.state & sprite) == 0 || (copy.state & snapped) == 0 || (copy.tex & TEX_REPLACEMENT_BIT) == 0)
++			return false;
++		const uint32_t a = (copy.tex >> TEX_TEXTURE_INDEX_OFFSET) & index_mask;
++		if (a >= render_pass.tex_infos.size() || render_pass.tex_infos[a].view != render_pass.tex_infos[b].view)
++			return false;
++		const auto *pos = render_pass.positions + 3 * index;
++		const auto *attr = render_pass.attributes + 3 * index;
++		const auto *nearest = render_pass.attributes + 3 * (second - 1); // One colour for all the copies.
++		if ((attr[0].rgba == letter_attr[0].rgba && attr[1].rgba == letter_attr[1].rgba) ||
++		    attr[0].rgba != nearest[0].rgba || attr[1].rgba != nearest[1].rgba)
++			return false;
++		for (unsigned i = 0; i < 2; i++)
++			if (any(notEqual(attr[i].uv, letter_attr[i].uv)) || any(notEqual(attr[i].st, letter_attr[i].st)) ||
++			    attr[i].q != letter_attr[i].q)
++				return false;
++		const ivec2 offset = pos[0].pos - letter_pos[0].pos;
++		return !any(notEqual(pos[1].pos - letter_pos[1].pos, offset)) &&
++		       offset.x >= -most && offset.x <= most && offset.y >= -most && offset.y <= most;
++	};
++
++	uint32_t copies = 0;
++	while (copies < second && copies < most_copies && is_copy(second - 1 - copies))
++		copies++;
++	const bool outline = copies > 2;
++	const int divisor = outline ? 3 : scale;
++	// The letter is drawn on whole pixels, so to the end of its last one; an outline's copies reach as far, their
++	// coordinates going on at the same rate, or the outline is missing along the letter's bottom and right.
++	ivec2 more(0);
++	constexpr int pixel = 1 << PGS_SUBPIXEL_BITS;
++	const unsigned last = all(greaterThan(letter_pos[1].pos, letter_pos[0].pos)) ? 1 : 0; // The lower right corner.
++	const unsigned first = 1 - last;
++	if (outline && all(greaterThan(letter_pos[last].pos, letter_pos[first].pos)))
++		for (int axis = 0; axis < 2; axis++)
++			more[axis] = (pixel - (letter_pos[last].pos[axis] & (pixel - 1))) & (pixel - 1);
++	for (uint32_t n = 1; n <= copies; n++)
++	{
++		auto &copy = render_pass.prim[second - n];
++		auto *pos = render_pass.positions + 3 * (second - n);
++		const ivec2 offset = pos[0].pos - letter_pos[0].pos;
++		if (all(equal(offset, ivec2(0))))
++			continue;
++		for (unsigned i = 0; i < 2; i++)
++			pos[i].pos = letter_pos[i].pos + offset / divisor;
++		if (any(notEqual(more, ivec2(0))))
++		{
++			auto *attr = render_pass.attributes + 3 * (second - n);
++			for (int axis = 0; axis < 2; axis++)
++			{
++				const float share = float(more[axis]) / float(letter_pos[last].pos[axis] - letter_pos[first].pos[axis]);
++				const float uv = float(attr[last].uv[axis]) + share * (float(attr[last].uv[axis]) - float(attr[first].uv[axis]));
++				attr[last].uv[axis] = decltype(attr[last].uv.x)(muglm::clamp(uv, 0.0f, 65535.0f));
++				attr[last].st[axis] += share * (attr[last].st[axis] - attr[first].st[axis]);
++			}
++			pos[last].pos += more;
++		}
++		copy.state &= ~snapped;
++		const ivec4 bb(std::min<int>(copy.bb.x, letter.bb.x), std::min<int>(copy.bb.y, letter.bb.y),
++		               std::max<int>(copy.bb.z, letter.bb.z), std::max<int>(copy.bb.w, letter.bb.w));
++		copy.bb = i16vec4(bb);
++	}
+ }
+ 
+ template <bool quad, unsigned num_vertices>
+@@ -2916,6 +3001,7 @@ void GSInterface::drawing_kick_append()
+ 	                         Vulkan::format_compression_type(render_pass.tex_infos[tex_index].view->get_format()) !=
+ 	                         Vulkan::FormatCompressionType::Uncompressed;
+ 
++	ivec2 uv_scale(1); // BT2 Recomp patch: replacement_2d_texture's.
+ 	if (quad)
+ 	{
+ 		prim_attr.state |= 1u << STATE_BIT_PARALLELOGRAM;
+@@ -2924,7 +3010,7 @@ void GSInterface::drawing_kick_append()
+ 		// BT2 Recomp patch: a sprite drawn with a texture replacement keeps its edges on whole pixels, its texture
+ 		// coordinates are taken per sample (replacement_2d_texture).
+ 		if (replacement)
+-			prim_attr.tex = replacement_2d_texture<true>(prim_attr.tex, tex_index, pos, attr, ctx, prim.desc);
++			prim_attr.tex = replacement_2d_texture<true>(prim_attr.tex, tex_index, pos, attr, ctx, prim.desc, uv_scale);
+ 		else
+ 			prim_attr.state |= 1u << STATE_BIT_SNAP_ATTRIBUTE;
+ 		prim_attr.state &= ~(1u << STATE_BIT_MULTISAMPLE);
+@@ -2941,7 +3027,7 @@ void GSInterface::drawing_kick_append()
+ 	         (prim.desc.FST || (attr[0].q == attr[1].q && attr[1].q == attr[2].q)))
+ 	{
+ 		// BT2 Recomp patch: 2D art drawn as triangles with a texture replacement (replacement_2d_texture).
+-		prim_attr.tex = replacement_2d_texture<false>(prim_attr.tex, tex_index, pos, attr, ctx, prim.desc);
++		prim_attr.tex = replacement_2d_texture<false>(prim_attr.tex, tex_index, pos, attr, ctx, prim.desc, uv_scale);
+ 	}
+ 
+ 	if (num_vertices == 1)
+@@ -3068,6 +3154,13 @@ void GSInterface::drawing_kick_append()
+ 	render_pass.prim[render_pass.primitive_count] = prim_attr;
+ 	memcpy(render_pass.positions + 3 * render_pass.primitive_count, pos, sizeof(pos));
+ 	memcpy(render_pass.attributes + 3 * render_pass.primitive_count, attr, sizeof(attr));
++	if (uv_scale.x > 1 || uv_scale.y > 1)
++		for (unsigned i = 0; i < num_vertices; i++)
++		{
++			auto &uv = render_pass.attributes[3 * render_pass.primitive_count + i].uv;
++			uv.x = uint16_t(std::min(int(uv.x) * uv_scale.x, 0xffff));
++			uv.y = uint16_t(std::min(int(uv.y) * uv_scale.y, 0xffff));
++		}
+ 	render_pass.primitive_count++;
+ 	// Commit this here as well. Need to do it after flushing state, since that may reset any tracking state.
+ 	render_pass.last_triangle_is_parallelogram_candidate = is_parallelogram_candidate;
+diff --git a/gs/gs_interface.hpp b/gs/gs_interface.hpp
+index dc8049d..f0398a7 100644
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -674,7 +674,7 @@ private:
+ 	bool neighbour_read(const VertexPosition *pos, const VertexAttribute *attr, const PRIMBits &prim) const;
+ 	template <bool quad>
+ 	uint32_t replacement_2d_texture(uint32_t tex, uint32_t tex_index, const VertexPosition *pos,
+-	                                const VertexAttribute *attr, const ContextState &ctx, const PRIMBits &prim);
++	                                const VertexAttribute *attr, const ContextState &ctx, const PRIMBits &prim, ivec2 &uv_scale);
+ 	// BT2 Recomp patch: a drop shadow of a sprite with a texture replacement brought closer (see the definition).
+ 	void tighten_replacement_shadow();
+ 

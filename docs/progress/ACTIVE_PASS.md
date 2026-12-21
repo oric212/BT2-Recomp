@@ -7,7 +7,7 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-21 10:20 with the native effect chains (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-21 12:13 with the 5 ms margin, the text and HUD changes (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -39,6 +39,16 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
   `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
   and the whole stack now round-trips with `fetch_parallel_gs.py`.
 
+**Done 2026-12-21, fourth pass: the margin, the threads, text and the HUD.**
+- **5 ms margin** for early in-between pictures; core sharing ruled out; the slow pictures have no single cause
+  ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
+- **Text with HD textures** ([HD plan](../plans/graphics/HD_TEXTURES_PLAN.md), "Outlines and edges of replaced 2D art"):
+  patch `parallel_gs_replacement_edges.patch`, the last in the lock.
+- **The fight HUD** ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md), step 12): about the screen's edges, the
+  clock's digits, a super attack's name.
+- Waiting: the user's look at all three, and a fight for the 2.3 ms. Not checked: dialogue text and edge smoothing's effect
+  on text, two-player split screen with the HUD at the edges. Run-ahead not started.
+
 **Done 2026-12-21, third pass: the effect chains native** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The
 effect chains native"): `filtered-layers` (new) and `screen-layers` (extended) draw the depth of field's and bloom's
 large passes; about 21% less GPU time a fight frame in the main renderer, GS memory the same. The native pass hook now
@@ -49,7 +59,7 @@ in-between renderer's share, 2x and 8x. **Input lag was not touched:** run-ahead
 **Done 2026-12-21, second pass: the destroyed Namek's flicker** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
 "The destroyed Namek's flicker found"): the lava plane now moves with its mesh in in-between pictures
 (`vu/gs_packet_blend.cpp`: pairing by texture place first, partly paired meshes moved by their shared corners, a vote
-at shared corners). Waiting: the user's look at the benchmark's fights 2 and 4. Left: thin slivers of lava in fast
+at shared corners). **Not fixed** (the user played it, 2026-12-21: "slightly better than before"): open, a picture fault, not a timing one. Left: thin slivers of lava in fast
 camera moves (CPU fight stage 15, flips 704 to 716). Input lag and the effect chains were examined, not built
 (run-ahead step 2 is next for lag; the chains' per-pixel form is written in the 60 fps plan). The frame-time
 comparison before and after is PROG.md's Numbers. Scratch of this pass:
@@ -112,8 +122,16 @@ helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\544818068
 replay with all logs; `FLIPS=<n>` stops early), `classify2.py <log>` (each late picture's cause from the picture
 line and the early-times CSV), `abreport.py <runs>` (fight 1's first 40 s).
 
+## Open from the user's play
+
+- **The destroyed Namek's flicker at 60 fps is not fixed** (2026-12-21: "slightly better than before"). What is known to be
+  left: thin slivers of lava in fast camera moves (CPU fight, stage 15, flips 704 to 716, which scored the same before
+  and after the fix). Whether that is all the user sees is not known: start from pictures of their own fights there
+  (the benchmark's fights 2 and 4), not from the CPU fight alone.
+
 ## Waiting for the user
 
+- **Text, the HUD at the edges, the clock and the attack name** (2026-12-21; `work/frames/text-edges/`).
 - **A super-attack fight at 60 fps:** whether the camera-cut hitches are gone (fixed 2026-12-14).
 - **This week's fixes in play:** the health bar on hits, the radar as a fight starts, the fight intro at 60 fps,
   early 30 fps fight frames with Low input lag, the settings tabs (`work/frames/launcher-tabs/`).

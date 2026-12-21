@@ -180,12 +180,13 @@ private:
     // (vif1SpareTransfer: run as they are, or left out).
     bool pairedToEnd() const;
     bool early_drawn_=false; // The thread's: the newer frame's picture was drawn early (finishEarly).
-    // When early pictures were drawn after their field's end. Its margin over the recent 99th percentile is 3 ms: the
+    // When early pictures were drawn after their field's end. Its margin over the recent 99th percentile is 5 ms: the
     // picture's processor work varies by a few ms from frame to frame with the same data, and a faster pipeline only
-    // moves the moment earlier; with 1 ms about 1% of early pictures came late, each a hitch (docs/plans/graphics/
-    // HIGH_FRAME_RATE_PLAN.md, "Step 1 looked into": 59 against 21 in two replays of fights 1 and 2, shown 2.2 ms later).
+    // moves the moment earlier. In two replays each of seven fights, pictures late by over 1 ms: 49 and 38 of 18,000
+    // with 3 ms, 9 and 8 with 5, 6 and 15 with 7; 5 ms shows pictures 2.3 ms later than 3 (docs/plans/graphics/
+    // HIGH_FRAME_RATE_PLAN.md, "The margin at 5 ms").
     // BT2_EARLY_MARGIN_US=<microseconds> sets it (for comparisons).
-    UsualMoment early_moment_{std::chrono::microseconds(std::getenv("BT2_EARLY_MARGIN_US")?std::atoi(std::getenv("BT2_EARLY_MARGIN_US")):3000)};
+    UsualMoment early_moment_{std::chrono::microseconds(std::getenv("BT2_EARLY_MARGIN_US")?std::atoi(std::getenv("BT2_EARLY_MARGIN_US")):5000)};
     Vif1Overlay blended_; // The VIF1 list being run, blended: its changed blocks copied (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
     void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.

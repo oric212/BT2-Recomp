@@ -844,7 +844,7 @@ Cache).
   GS data it handed to the second renderer (KB) (`gs/gpu/in_between_frames.cpp`). Late pictures are those scanned
   out well past the usual moment.
 - **`BT2_EARLY_MARGIN_US=<microseconds>`** sets the margin of the early in-between pictures' moment over the recent
-  99th percentile of when they were ready (default 3,000; 1,000 before 2026-12-20; `gs/gpu/in_between_frames.h`).
+  99th percentile of when they were ready (default 5,000; 3,000 before 2026-12-21, 1,000 before 2026-12-20; `gs/gpu/in_between_frames.h`).
 - **`BT2_GPU_MEMORY_RESERVE=0`** turns off the GPU memory made ahead for fights (`gs/gpu/gpu_memory_reserve.h`): by
   default it is made at the load before a fight and given back 5 s after it. The run ends with what was made ahead,
   still grown mid-fight and given back, and each kind's most in use (the form of the start table in

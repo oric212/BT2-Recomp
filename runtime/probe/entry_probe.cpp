@@ -1334,7 +1334,7 @@ int main(int argc, char** argv) {
         if (hud_at_4_3) {
             static struct HudSummary {~HudSummary() {
                 const auto c = hud_widescreen::counts();
-                std::cerr << std::dec << "Fight HUD at 4:3: " << c.records << " pieces and " << c.copies << " radar copies placed." << std::endl;
+                std::cerr << std::dec << "Fight HUD at 4:3: " << c.records << " pieces, " << c.copies << " radar copies and " << c.texts << " texts placed." << std::endl;
             }} hud_summary;
             std::cerr << (hud_widescreen::install(runtime, 0.75f) ? "Fight HUD at 4:3: on." : "Fight HUD at 4:3: the game's code differs; stretched.") << std::endl;
         }
