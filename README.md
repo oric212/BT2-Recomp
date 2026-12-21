@@ -5,18 +5,19 @@
 <h1 align="center">Dragon Ball Z: Budokai Tenkaichi 2: PC Port</h1>
 
 <p align="center">
-  The 2006 PlayStation 2 fighting game as a native Windows game.
+  The 2006 PlayStation 2 fighting game as a native PC game, for Windows and Linux.
 </p>
 
 <p align="center">
   <a href="https://github.com/oric212/BT2-Recomp/releases/download/v1.0/BT2-Recomp-v1.0.zip"><img src="https://img.shields.io/badge/Download-v1.0%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v1.0 for Windows" height="56"></a>
   &nbsp;
-  <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/downloads/oric212/BT2-Recomp/total?style=for-the-badge&label=downloads&color=444" alt="Total downloads" height="56"></a>
+  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v1.0/BT2-Recomp-v1.0-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-v1.0%20for%20Linux-e08a1e?style=for-the-badge&logo=linux&logoColor=white" alt="Download BT2 Recomp v1.0 for Linux" height="56"></a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/downloads/oric212/BT2-Recomp/total?label=downloads&color=444" alt="Total downloads"></a>
   <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/v/release/oric212/BT2-Recomp?label=version" alt="Latest version"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue" alt="Windows and Linux">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green" alt="GPL-3.0">
 </p>
 
@@ -32,44 +33,71 @@
 
 ## The game, and what the port adds
 
-This is the original game: its own code runs as a Windows program, not in an emulator. Fights play frame for frame as on
+This is the original game: its own code runs as a PC program, not in an emulator. Fights play frame for frame as on
 the PS2, every mode is there, and your PS2 saves work.
 
 On top of that, each of these is a setting you can turn on or leave off:
 
 | Setting | What it does |
 | --- | --- |
-| Super-sampling | A sharper picture, up to 16x the PS2's resolution. |
+| Super-sampling | A sharper picture, up to 16x: 2560 x 1792 in place of the PS2's 640 x 448. Outlines and shadows get smooth edges too. |
 | HD textures | Uses a texture pack made for PCSX2 (not included). |
-| Widescreen | 16:9 fights, cut-scenes and story map. |
+| Widescreen | 16:9 fights, cut-scenes and story map, with the fight HUD at the screen's edges. |
 | 60 fps fights | Draws a picture between each two of the game's 30. The fight's speed and rules stay the same. |
 | Low input lag | Buttons reach the screen sooner than in PCSX2: about 70 ms at 60 fps against 108. |
+| Edge smoothing, lighter depth of field | Softer edges, and less blur in the distance. |
 | Beam struggles by buttons | Win beam struggles by mashing buttons. |
 | Fast loading, quick start | Less waiting. |
 
 You can also fight a friend **online**, joined with a code.
 
+### New in v1.0
+
+- **Smoother 60 fps fights:** in replays of the same fights, fewer than half as many uneven pictures as v0.6 on average, and
+  no more seconds at 30 fps after a super attack.
+- **A steadier picture at 60 fps:** shadows, glows, debris and the destroyed Namek's lava move evenly.
+- **Sharper shadows, softer smoke,** and the fight HUD's bars in HD on Namek.
+- **Simpler settings:** one screen with five tabs.
+- **A Linux version,** new and still little tested.
+
+Everything that changed: the [v1.0 release notes](https://github.com/oric212/BT2-Recomp/releases/tag/v1.0).
+
 ## Get started
 
-1. **Download** the zip above and **unzip it** to a normal folder, such as Documents or Games (not "Program Files" or
+### Windows
+
+1. **Download** the Windows zip above and **unzip it** to a normal folder, such as Documents or Games (not "Program Files" or
    OneDrive).
 2. **Put your `.iso`** in the `data` folder.
 3. **Open `bt2-launcher.exe`,** look through Settings if you like, and choose Play.
 
-After the first time, `bt2-game.exe` starts the game straight away with your settings. That is the one to add to Steam.
+### Linux
+
+1. **Download** the Linux file above and **unpack it** in your home folder: `tar xf BT2-Recomp-v1.0-linux-x64.tar.gz`
+2. **Put your `.iso`** in the `data` folder.
+3. **Start `./bt2-launcher`** and choose Play.
+
+> **The Linux version is new.** So far it has only been tried with a software graphics driver, not on a real graphics card, or with
+> sound or controllers. Please [report](#when-something-goes-wrong) how it runs for you, good or bad.
+
+### Good to know
+
+After the first time, `bt2-game` starts the game straight away with your settings. That is the one to add to Steam.
 
 - **HD textures:** put [Sal9im's texture pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/)
-  in its own folder inside `data\textures`, then turn on HD textures in Settings > Picture.
-- **Online:** one player hosts, the other joins with the host's code ([online setup](docs/guides/release/ONLINE_SETUP.md)).
+  in its own folder inside `data/textures`, then turn on HD textures in Settings > Picture.
+- **Online:** one player hosts, the other joins with the host's code ([online setup](docs/guides/release/ONLINE_SETUP.md)). Both need
+  the same version and the same system: Windows and Linux can't play each other yet.
 - **Saves:** they are in the `saves` folder; copy it to back them up. To bring yours from PCSX2 or a PS2, see the
-  [saves guide](docs/guides/release/SAVES.md).
-- **Updating:** unzip the new version and copy your `saves` folder and `user\settings` into it.
+  saves guide ([Windows](docs/guides/release/SAVES.md), [Linux](docs/guides/release/linux/SAVES.md)). The same saves work on both.
+- **Updating:** unpack the new version into a new folder and copy your `saves` folder, `user/settings` and `data` into it.
 
 Never share your `data` folder: it holds your game.
 
 ## Will it run on my PC?
 
-Windows 10 or 11 (64-bit), and a graphics card with Vulkan and current drivers.
+- **Windows** 10 or 11 (64-bit), or **Linux** (64-bit) from about 2022 or newer: Ubuntu 22.04, Debian 12, Fedora 36, Arch and similar.
+- **A graphics card with Vulkan** and current drivers. On Linux: Mesa for AMD and Intel, NVIDIA's own for NVIDIA.
 
 | | Original picture | Every setting on |
 | --- | --- | --- |
@@ -79,7 +107,7 @@ Windows 10 or 11 (64-bit), and a graphics card with Vulkan and current drivers.
 | **Memory** | 4 GB | 8 GB |
 | **Storage** | 3.2 GB | 12 GB with the texture pack |
 
-These are estimates, not tests on those parts. If fights are not smooth, lower the super-sampling first: at 4x, a GeForce RTX 3060 or
+These are estimates for Windows, not tests on those parts. If fights are not smooth, lower the super-sampling first: at 4x, a GeForce RTX 3060 or
 Radeon RX 6600 XT should do.
 
 ## Controls
@@ -111,14 +139,15 @@ are supported, and every button can be changed in Settings > Controls.
 ## For developers
 
 The game's PS2 program is translated to C++ ahead of time with [PS2Recomp](https://github.com/ran-j/PS2Recomp) and
-built into a Windows program. A small hand-written layer answers for the console, and
+built into a program for Windows or Linux. A small hand-written layer answers for the console, and
 [paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs) draws the graphics chip's commands on your graphics card. Results are
 compared with the original running in PCSX2.
 
-- [Build from source](docs/guides/BUILDING.md): needs Visual Studio 2022, CMake and your own disc image
+- [Build from source](docs/guides/BUILDING.md): needs your own disc image, CMake, and Visual Studio 2022 on Windows or GCC or Clang on Linux
 - [Progress](docs/PROG.md) and the [implementation plan](docs/project/IMPLEMENTATION_PLAN.md)
 - [Runtime layout](docs/guides/RUNTIME_LAYOUT.md), [tools](docs/guides/TOOLS.md) and
   [reference architecture](docs/reference/REFERENCE_ARCHITECTURE.md)
+- [Linux port](docs/plans/linux/LINUX_PORT_PLAN.md): how it differs, and what was checked
 - [Content and licenses](docs/project/LEGAL.md)
 
 This repository holds no game data and no code generated from the game. AI tools are used for coding, investigation and
@@ -133,6 +162,7 @@ documentation; changes are checked with automated tests and comparisons with the
 - **[paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs)** by Arntzen Software: the GPU GS renderer (LGPL-3.0).
 - **[PCSX2](https://github.com/PCSX2/pcsx2)** and **[PS2SDK](https://github.com/ps2dev/ps2sdk)**: behaviour references and
   the comparisons with the original game.
+- **[SDL](https://github.com/libsdl-org/SDL)** and **[FreeType](https://freetype.org)**: the window, input, sound and menu text on Linux.
 - **[Ghidra](https://github.com/NationalSecurityAgency/ghidra):** function discovery.
 - **mymc** by Ross Ridge: memory card and save formats (public domain).
 - **[xxHash](https://github.com/Cyan4973/xxHash)** by Yann Collet: XXH3, for PCSX2-compatible texture names (BSD-2-Clause).
