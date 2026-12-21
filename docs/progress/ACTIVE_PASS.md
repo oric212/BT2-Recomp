@@ -6,11 +6,14 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
 ## State
 
 - **Branch:** `master`. Last release: v1.0 (2026-12-21; the number is the user's choice).
-- **Gate:** passed 2026-12-21 17:54 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Gate:** passed 2026-12-21 19:11 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players' glitches.
   Find what causes the slowdowns with the benchmark and fix the causes broadly, not one stutter at a time (2026-12-15).
-- **Last pass:** fighters' shadows steady in every in-between picture and with sharp edges
+- **Linux** ([plan](../plans/linux/LINUX_PORT_PLAN.md)): merged into `master` 2026-12-21, package in the v1.0 release (built from the
+  branch `linux`, which its notes link to: keep it). The release does not credit the fork (the user, 2026-12-21). Waits for players'
+  reports from real graphics cards.
+- **Pass before:** fighters' shadows steady in every in-between picture and with sharp edges
   ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md), step 14), from the user's play. Awaits their check.
 
 ## Next

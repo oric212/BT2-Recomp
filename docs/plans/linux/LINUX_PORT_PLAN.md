@@ -63,7 +63,7 @@ additions (its picture settings, its updater and installer) are in it.
   run there fills the memory. The battle therefore ran with 128 sets a pool instead of 4,096, in a build for that run only.
 - **Not tested:** a real graphics card (none reaches the container: Mesa's D3D12 driver crashes on the RX 9070 XT, with
   its own `vulkaninfo` too), sound on a device, controllers, Wayland, online battles, speed.
-- **Windows:** the shared changes have not been compiled with MSVC.
+- **Windows:** merged into `master` 2026-12-21 after the full gate, with the frame times as before ([history](../../progress/2026-12.md)).
 
 ### The fork's first measurements
 
@@ -81,9 +81,7 @@ SDL 3.4.22.
 
 1. **Play on real Linux PCs:** the window, sound, gamepads (Xbox, DualSense), 60 fps battles, HD textures, quick start,
    on AMD, NVIDIA and Intel drivers; players' reports from the release.
-2. **Into `master`:** the shared files change for Windows too, so the branch needs a Windows build, the full gate and a
-   look at the frame times before it is merged.
-3. **The gate's comparisons with the original on Linux** (31 captures), besides the scripted battle's hash.
-4. **Online:** Linux with Windows does not connect today: both sides hash their program and refuse a different build
+2. **The gate's comparisons with the original on Linux** (31 captures), besides the scripted battle's hash.
+3. **Online:** Linux with Windows does not connect today: both sides hash their program and refuse a different build
    (`probe/online_session.cpp`), and a Linux build always differs from a Windows one.
-5. **UPnP on Linux** (an SSDP and SOAP client of the router's IGD service) and the window's icon.
+4. **UPnP on Linux** (an SSDP and SOAP client of the router's IGD service) and the window's icon.

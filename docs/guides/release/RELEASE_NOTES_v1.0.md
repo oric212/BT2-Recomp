@@ -79,4 +79,4 @@ You need a 64-bit system from about 2022 or newer (Ubuntu 22.04, Debian 12, Fedo
 - Online battles work between two Linux PCs, not between Linux and Windows.
 - The router's port is not opened by itself (UPnP), and a crash leaves no crash file.
 
-The Linux window, input, sound and menu text come from [Nicolás Gabrielli's Linux port](https://github.com/nicolasgabrielli/BT2-Recomp-Linux) (GPL-3.0), adapted to v1.0. The source of this version is the branch [`linux`](https://github.com/oric212/BT2-Recomp/tree/linux).
+The source of this version is the branch [`linux`](https://github.com/oric212/BT2-Recomp/tree/linux).

@@ -7,8 +7,8 @@ C++, on a small layer that answers for the PS2. Not an emulator. How and why: th
 **In one line:** the whole game plays and matches the original where it was compared. The work now is how it feels:
 even 60 fps fights, then quicker buttons.
 
-- **Release:** [v1.0](https://github.com/oric212/BT2-Recomp/releases/tag/v1.0), 2026-12-21 ([notes](guides/release/RELEASE_NOTES_v1.0.md)).
-- **Gate:** passed 2026-12-21 17:54 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Release:** [v1.0](https://github.com/oric212/BT2-Recomp/releases/tag/v1.0), 2026-12-21 ([notes](guides/release/RELEASE_NOTES_v1.0.md)), for Windows and Linux.
+- **Gate:** passed 2026-12-21 19:11 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 
 ## What works
@@ -26,6 +26,7 @@ PCs, not compared. Details: [validation record](progress/VALIDATION.md).
 | Sound | played | Mixed as the game's own driver mixes; judged by listening. |
 | Saves | compared | Byte for byte the original's. |
 | Enhancements | played | HD textures, super-sampling to 16x, widescreen, 60 fps fights, edge smoothing, fast loading, quick start. |
+| Linux | compared | The scripted fight's hash equals Windows'; seen only on a software graphics driver, no sound or controllers yet ([plan](plans/linux/LINUX_PORT_PLAN.md)). |
 | Online battles | played | Two PCs in different homes, joined by a code. |
 
 All 11,139 functions of the main program and the 494 of `DBZP.BIN` are compiled to native code.
