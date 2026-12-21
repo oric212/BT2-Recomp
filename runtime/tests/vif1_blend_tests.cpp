@@ -19,14 +19,14 @@ std::vector<std::uint32_t> list(float a,float b,std::uint32_t tag,std::uint32_t 
 // The GS packets the game builds itself (vu/gs_packet_blend.h). A flame as an aura draws it: a REGLIST tag of
 // PRIM, TEX0 and four RGBAQ, ST, XYZF2 (8 quadwords), its corners 8 pixels apart from (x, y) at depth z.
 // stretch: the last corner further right; place: when not 0, the texture coordinates (S, T = place + corner / 2, Q 1).
-struct Flame {std::uint32_t tex;unsigned x,y;std::uint32_t z,q;unsigned stretch=0;unsigned place=0;};
+struct Flame {std::uint32_t tex;unsigned x,y;std::uint32_t z,q;unsigned stretch=0;unsigned place=0;std::uint32_t rgba=0x80808080u;std::uint32_t tex_high=4;unsigned prim=0x5C;};
 void flame(std::vector<std::uint32_t>& l,const Flame& f) {
     l.insert(l.end(),{1u,0xE4000000u,0x42142160u,0x00421421u}); // NLOOP 1, REGLIST, 14 registers
-    l.insert(l.end(),{0x5Cu,0u,f.tex,0x00000004u});              // PRIM, TEX0
+    l.insert(l.end(),{f.prim,0u,f.tex,f.tex_high});              // PRIM, TEX0
     for(unsigned c=0;c<4;++c) {
         const std::uint32_t x=(f.x+(c&1)*8+(c==3?f.stretch:0))*16,y=(f.y+(c>>1)*8)*16;
         const std::uint32_t st=f.place?bits(float(f.place)+c*0.5f):c+(c==3?f.stretch:0); // A corner clipped anew: another place
-        l.insert(l.end(),{0x80808080u,f.place?bits(1.0f):f.q,st,st,x|y<<16,f.z|0x7Fu<<24}); // RGBAQ, ST, XYZF2 (fog 0x7F)
+        l.insert(l.end(),{f.rgba,f.place?bits(1.0f):f.q,st,st,x|y<<16,f.z|0x7Fu<<24}); // RGBAQ, ST, XYZF2 (fog 0x7F)
     }
 }
 // Two DIRECT blocks: one that opens with an A+D of ALPHA, then the flames; one of a single A+D XYZ2.
@@ -52,7 +52,7 @@ void gsPacketTests() {
     check((word(*mid,0,0,4)&0xFFFF)==205*16 && (word(*mid,0,0,4)>>16)==110*16,"a flame moves halfway to its partner of its kind");
     check((word(*mid,0,3,5)&0xFFFFFF)==32000 && (word(*mid,0,3,5)>>24)==0x7F,"its depth blended, its fog kept");
     check((word(*mid,1,0,4)&0xFFFF)==110*16 && (word(*mid,1,0,5)&0xFFFFFF)==32000,"a flame takes the nearest of its kind");
-    check(word(*mid,0,0,1)==2 && word(*mid,0,0,2)==0,"colours and texture coordinates stay the newer frame's");
+    check(word(*mid,0,0,1)==2 && word(*mid,0,0,2)==0,"texture coordinates stay the newer frame's");
     for(unsigned c=0;c<4;++c)check(word(*mid,2,c,4)==word(b,2,c,4) && word(*mid,3,c,4)==word(b,3,c,4),"a flame without a partner, or too far, is the newer one");
     for(unsigned c=0;c<4;++c)check(word(*mid,4,c,4)==word(b,4,c,4),"a polygon whose corners moved unlike each other (clipped anew) is the newer one");
     // Flame 5 (paired by nearness: its Q changed, so its texture place) shares corners with flame 6, clipped anew:
@@ -60,6 +60,44 @@ void gsPacketTests() {
     for(unsigned c=0;c<4;++c)check(word(*mid,5,c,4)==word(b,5,c,4),"an effect sharing corners with one left as it is stays too (no crack)");
     check((*mid)[b.size()-4]==0x00600060u && (*mid)[b.size()-3]==0x1234u,"an A+D vertex blended");
     check(blended==3*(4+4+1),"blended vertices counted");
+    // A blended, textured triangle's colour goes halfway (rounded), each channel; a sprite's, and one with a channel that
+    // changes by more than 64 (a flash), is the newer frame's.
+    const auto tinted=blendVif1(flames({{0x2B10,100,100,30000,1,0,0,0x80402010u},{0x2B20,300,100,30000,1,0,0,0x80402010u},{0x2B30,500,100,30000,1,0,0,0x80402010u,4,0x5E}},0x00400040u),
+                                flames({{0x2B10,104,100,30000,1,0,0,0x60504010u},{0x2B20,304,100,30000,1,0,0,0x20402010u},{0x2B30,504,100,30000,1,0,0,0x60504010u,4,0x5E}},0x00400040u),0.5f);
+    check(tinted.has_value(),"flames of changing colours blend");
+    for(unsigned c=0;c<4;++c)check(word(*tinted,0,c,0)==0x70483010u && word(*tinted,1,c,0)==0x20402010u && word(*tinted,2,c,0)==0x60504010u,
+                                   "a triangle's colour goes halfway; a flash's and a sprite's stay");
+    // Debris: ten pieces, each with its own colour, in another order; each moves 40 pixels, further than to its neighbour's
+    // old place, and turns (one corner 100 pixels); one is new and one is gone.
+    std::vector<Flame> debris_older,debris_newer;
+    for(unsigned n=0;n<10;++n)debris_older.push_back({0x2B90,200+n*30,200,30000,1,0,0,0x80303030u+n});
+    for(unsigned n=10;n-->1;)debris_newer.push_back({0x2B90,240+n*30,200,30000,2,60,0,0x80303030u+n});
+    debris_newer.push_back({0x2B90,205,200,30000,2,0,0,0x80303050u});
+    const auto debris=blendVif1(flames(debris_older,0x00400040u),flames(debris_newer,0x00400040u),0.5f);
+    check(debris.has_value(),"debris blends");
+    bool by_colour=true;
+    for(std::size_t f=0;f<9;++f)for(unsigned c=0;c<4;++c)
+        by_colour=by_colour && (word(*debris,f,c,4)&0xFFFF)==(debris_newer[f].x-20+(c&1)*8+(c==3?30:0))*16 && word(*debris,f,c,0)==debris_newer[f].rgba;
+    check(by_colour,"a piece of debris moves halfway to the one of its colour, however it turned");
+    for(unsigned c=0;c<4;++c)check((word(*debris,9,c,4)&0xFFFF)==(205+(c&1)*8)*16,"a new piece takes no other's partner");
+    // A layer of ten whose texture and palette lie at another place in GS memory (TBP0, CBP) keeps its partners; with
+    // another format (TEX0's other bits) it does not.
+    std::vector<Flame> ten_older,ten_moved,ten_other;
+    for(unsigned n=0;n<10;++n) {
+        ten_older.push_back({0x2BC0,200+n*20,200,30000,1});
+        ten_moved.push_back({0x2B00,204+n*20,200,30000,2,0,0,0x80808080u,0x00000084u});
+        ten_other.push_back({0x06B00,204+n*20,200,30000,2});
+    }
+    const auto moved_layer=blendVif1(flames(ten_older,0x00400040u),flames(ten_moved,0x00400040u),0.5f);
+    const auto other_layer=blendVif1(flames(ten_older,0x00400040u),flames(ten_other,0x00400040u),0.5f);
+    check(moved_layer && other_layer,"layers blend");
+    bool kept=true,apart=true;
+    for(std::size_t f=0;f<10;++f) {
+        kept=kept && (word(*moved_layer,f,0,4)&0xFFFF)==(202+f*20)*16;
+        apart=apart && (word(*other_layer,f,0,4)&0xFFFF)==(204+f*20)*16;
+    }
+    check(kept,"a layer with its texture at another address keeps its partners");
+    check(apart,"a layer with another texture format has none");
     const auto end=blendVif1(a,b,1.0f);
     check(end && *end==b,"GS packets exact at t = 1");
     // Geometry paired at its texture place across blocks (each sky polygon comes in a block of its own): the second
@@ -163,6 +201,19 @@ void gsPacketTests() {
     bool held=true;
     for(unsigned n=0;n<2;++n)for(unsigned corner=0;corner<4;++corner)held=held && cut_packets[n*square+1+8+8+corner*6+4]>>16==(corner>>1?1786u:1798u)*16;
     check(held,"a backdrop's corners on the clip line stay there, the others move with the camera");
+    // The corner of the frame the game cuts to (x 1762.25, y 1798) joins nothing: a flash over the whole screen, near the
+    // camera, has a corner there as the sky does. Joined, it went off the screen with the camera (a picture without the light).
+    const auto corner_at=[&](std::vector<std::uint32_t>& l,unsigned n,unsigned corner)->std::uint32_t& {return l[n*square+1+8+8+corner*6+4];};
+    auto lit=backdrop({{0x2BE0,1762,1798,30000,1},{0x2BE1,1770,1798,30000,1},{0x2BF0,1762,1798,300000,1}});
+    corner_at(lit,0,0)=corner_at(lit,2,0)=28196u|1798u*16<<16;
+    for(unsigned corner=1;corner<4;++corner)corner_at(lit,2,corner)+=(corner&1?100u*16:0u)|(corner>>1?100u*16<<16:0u);
+    const auto flash=blendVif1(seen(1000,backdrop({{0x2BE0,1722,1798,30000,1},{0x2BE1,1730,1798,30000,1}})),seen(5000,lit),0.5f);
+    check(flash.has_value(),"a flash beside the backdrop blends");
+    auto flash_packets=at(*flash);
+    bool stays=true;
+    for(unsigned corner=0;corner<4;++corner)stays=stays && corner_at(flash_packets,2,corner)==corner_at(lit,2,corner);
+    check(stays,"a flash sharing only the cut frame's corner with the backdrop does not move with it");
+    check((corner_at(flash_packets,1,1)&0xFFFF)==(1778-20)*16,"the backdrop beside it still moves with the camera");
 }
 }
 

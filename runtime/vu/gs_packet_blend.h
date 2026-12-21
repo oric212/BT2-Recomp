@@ -8,9 +8,13 @@
 // change order, so the place in the block is no identity), when every vertex moved at most `max_pixels` and all
 // alike (within a quarter of that around the first vertex's move: a polygon the game clips anew each frame, as
 // the sky's, has its corners on other edges). Units that share a vertex position anywhere in the list (the sky's
-// polygons, each in a block of its own) are blended only all together. Paired vertices get their screen position
-// and depth blended at t; colours, texture coordinates and fog stay the newer frame's, as does everything else;
+// polygons, each in a block of its own) are blended only all together; the corners of the frame the game cuts polygons
+// to join nothing (whatever covers one has a vertex there: a flash over the whole screen, the sky). Paired vertices get their screen position
+// and depth blended at t, and textured, blended triangles their colours (a glow's brightness, a fading puff), unless one
+// changes by more than half of full strength; texture coordinates and fog stay the newer frame's, as does everything else;
 // at t = 1 the result is the newer list exactly.
+// Debris whose pieces each keep a colour of their own is paired by it; a kind the older frame has with its texture at
+// another place in GS memory only is paired with that one (2026-12-21, fight 3's super attack).
 // What stands still in the world (2026-12-21, the destroyed Namek's lava fountains and plane): the lists hold both
 // frames' cameras, and a drawn vertex has its depth, so where the older frame had a fixed point is known (within 0.1
 // pixel). A unit whose older one is there goes through the in-between camera itself, as the stage VU1 draws does; so

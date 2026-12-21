@@ -11,8 +11,12 @@ namespace {
 // A vertex write in a block: the word it starts at, whether it carries fog (XYZF2, XYZF3) and whether it is a
 // 64-bit value (REGLIST, A+D) rather than a packed quadword. XYZ3 and XYZF3 (no drawing kick) count too.
 struct Vertex {std::uint32_t at;bool fog,wide;};
-// placed: every vertex has a place on the texture (places).
-struct Unit {std::uint64_t key;std::size_t first,count;bool used,placed;};
+// placed: every vertex has a place on the texture (places). loose: the key without where in GS memory the texture and its
+// palette lie. colour: its vertices' colours in one value, 0 when its tag does not write them. tinted: textured, blended
+// triangles, whose colours are blended too.
+struct Unit {std::uint64_t key;std::size_t first,count;bool used,placed;std::uint64_t loose,colour;bool tinted;};
+// The RGBA a vertex is drawn with and the word its unit writes it at (packed: a channel a word; else all in one).
+struct Tint {std::uint32_t rgba=0,at=0;enum : std::uint8_t {None,Packed,Word} form=None;};
 struct Position {std::int32_t x,y;std::int64_t z;};
 struct Total {std::int64_t x=0,y=0,z=0;}; // of moves
 // A vertex's place on its texture: S/Q and T/Q in 1/128 of the texture, or UV in steps of 2 texels; the same in both
@@ -20,7 +24,7 @@ struct Total {std::int64_t x=0,y=0,z=0;}; // of moves
 // is clipped anew.
 struct Place {float u,v;};
 // positions: each vertex's as read once (the pairing compares each unit with hundreds of candidates).
-struct Parsed {std::vector<Vertex> vertices;std::vector<Position> positions;std::vector<Place> places;std::vector<Unit> units;};
+struct Parsed {std::vector<Vertex> vertices;std::vector<Position> positions;std::vector<Place> places;std::vector<Tint> tints;std::vector<Unit> units;};
 
 std::uint64_t mix(std::uint64_t h,std::uint64_t v) {return h^(v+0x9E3779B97F4A7C15ull+(h<<6)+(h>>2));}
 bool isXyz(unsigned reg) {return reg==0x04 || reg==0x05 || reg==0x0C || reg==0x0D;}
@@ -35,10 +39,10 @@ float asFloat(std::uint32_t w) {float f;std::memcpy(&f,&w,4);return f;}
 
 // The vertices of one block, grouped by GIF tag. A tag whose data runs past the block ends the walk.
 void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,Parsed& p) {
-    p.vertices.clear();p.positions.clear();p.places.clear();p.units.clear();
+    p.vertices.clear();p.positions.clear();p.places.clear();p.tints.clear();p.units.clear();
     std::uint64_t prim=0,tex0=0;
     // The texture coordinates in force (ST and the Q of RGBAQ or packed ST, or UV) and whether each was written.
-    float s=0,t=0,rq=1;std::uint32_t uv=0;bool has_st=false,has_uv=false;
+    float s=0,t=0,rq=1;std::uint32_t uv=0;bool has_st=false,has_uv=false;Tint tint;
     std::size_t at=start;
     const std::size_t end=start+words;
     while(at+4<=end) {
@@ -51,9 +55,18 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
         for(unsigned n=0;n<nreg;++n)regs[n]=std::uint8_t(hi>>(4*n)&15);
         std::uint64_t key=mix(lo&~std::uint64_t(0x8000),hi); // Not EOP: only a block's last tag has it.
         bool keyed=false;
-        bool placed=true;
+        bool placed=true,tinted=false;
+        std::uint64_t loose=key,colour=0;
+        tint.form=Tint::None; // Written before this tag: not this unit's to change.
         const auto vertex=[&](std::size_t a,unsigned reg,bool wide) {
-            if(!keyed) {key=mix(mix(key,prim),tex0);keyed=true;} // The state of the tag's first vertex.
+            if(!keyed) { // The state of the tag's first vertex.
+                constexpr std::uint64_t addresses=0x3FFFull|0x3FFFull<<37; // TEX0's TBP0 and CBP.
+                loose=mix(mix(key,prim),tex0&~addresses);key=mix(mix(key,prim),tex0);keyed=true;
+                const unsigned type=unsigned(prim&7);
+                tinted=type>=3 && type<=5 && (prim>>4&1) && (prim>>6&1);
+            }
+            p.tints.push_back(tint);
+            if(tint.form!=Tint::None)colour=mix(colour,tint.rgba);
             p.vertices.push_back({std::uint32_t(a),isFog(reg),wide});
             p.positions.push_back(read(w,p.vertices.back()));
             Place place{0,0};
@@ -68,7 +81,7 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
         };
         // ST, RGBAQ's Q and UV as a 64-bit value (A+D, REGLIST).
         const auto coordinate=[&](unsigned reg,std::uint32_t low,std::uint32_t high) {
-            if(reg==0x01)rq=asFloat(high);
+            if(reg==0x01) {rq=asFloat(high);tint.rgba=low;}
             else if(reg==0x02) {s=asFloat(low);t=asFloat(high);has_st=true;}
             else if(reg==0x03) {uv=low;has_uv=true;}
         };
@@ -83,7 +96,8 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
                 if(reg==0x00)prim=wide?value&0x7FF:w[q]&0x7FF;
                 else if(reg==0x06 || reg==0x07)tex0=value;
                 else if(isXyz(reg))vertex(q,reg,wide);
-                else if(wide)coordinate(reg,w[q],w[q+1]);
+                else if(wide) {coordinate(reg,w[q],w[q+1]);if(reg==0x01) {tint.at=std::uint32_t(q);tint.form=Tint::Word;}}
+                else if(reg==0x01)tint={(w[q]&255)|(w[q+1]&255)<<8|(w[q+2]&255)<<16|(w[q+3]&255)<<24,std::uint32_t(q),Tint::Packed};
                 else if(reg==0x02) {s=asFloat(w[q]);t=asFloat(w[q+1]);rq=asFloat(w[q+2]);has_st=true;} // Packed ST carries Q.
                 else if(reg==0x03) {uv=(w[q]&0x3FFF)|(w[q+1]&0x3FFF)<<16;has_uv=true;}
             }
@@ -96,7 +110,7 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
                 if(reg==0x00)prim=w[q]&0x7FF;
                 else if(reg==0x06 || reg==0x07)tex0=w[q]|std::uint64_t(w[q+1])<<32;
                 else if(isXyz(reg))vertex(q,reg,true);
-                else coordinate(reg,w[q],w[q+1]);
+                else {coordinate(reg,w[q],w[q+1]);if(reg==0x01) {tint.at=std::uint32_t(q);tint.form=Tint::Word;}}
             }
             at+=size;
         } else { // IMAGE
@@ -104,7 +118,7 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
             if(size>end-at)return;
             at+=size;
         }
-        if(p.vertices.size()>first)p.units.push_back({key,first,p.vertices.size()-first,false,placed});
+        if(p.vertices.size()>first)p.units.push_back({key,first,p.vertices.size()-first,false,placed,loose,colour,tinted});
     }
 }
 
@@ -118,6 +132,19 @@ void write(std::uint32_t* out,const Vertex& v,const Position& p) {
         out[v.at+1]=(out[v.at+1]&0xFFFF0000u)|y;
         out[v.at+2]=v.fog?(out[v.at+2]&0xF000000Fu)|(std::uint32_t(p.z)&0xFFFFFF)<<4:std::uint32_t(p.z);
     }
+}
+// A vertex's colour between the two frames'. A channel that changes by more than half of full strength (128) is a flash
+// the game means: left as the newer frame has it.
+void writeTint(std::uint32_t* out,const Tint& now,std::uint32_t older,float t) {
+    if(now.form==Tint::None || now.rgba==older)return;
+    std::uint32_t mixed=0;
+    for(unsigned c=0;c<32;c+=8) {
+        const int from=int(older>>c&255),to=int(now.rgba>>c&255);
+        if(std::abs(to-from)>64)return;
+        mixed|=std::uint32_t(to-int(std::lround((1-t)*float(to-from))))<<c;
+    }
+    if(now.form==Tint::Word)out[now.at]=mixed;
+    else for(unsigned c=0;c<4;++c)out[now.at+c]=(out[now.at+c]&~255u)|(mixed>>(8*c)&255);
 }
 std::int64_t between(std::int64_t older,std::int64_t newer,float t) {return newer-std::llround(double(1-t)*double(newer-older));}
 
@@ -192,11 +219,17 @@ bool reproject(const Matrix& m,const Position& p,Position& out) {
 // 541.69, y -26 and 473.94. A corner on such a line is where the cut was, not a point of the world: it stays on it. Moved
 // with the camera the cut came into the frame, a strip without sky along the top for one picture (the user, 2026-12-21: 23
 // pictures of the benchmark's first fight).
+bool cutAcross(const Position& p) {
+    constexpr std::int32_t left=(2048-256)*16-476,right=(2048-256)*16+8667;
+    return std::abs(p.x-left)<=1 || std::abs(p.x-right)<=1;
+}
+bool cutDown(const Position& p) {
+    constexpr std::int32_t top=(2048-224)*16-416,bottom=(2048-224)*16+7583;
+    return std::abs(p.y-top)<=1 || std::abs(p.y-bottom)<=1;
+}
 void holdClipped(const Position& now,Position& p) {
-    constexpr std::int32_t left=(2048-256)*16-476,right=(2048-256)*16+8667,top=(2048-224)*16-416,bottom=(2048-224)*16+7583;
-    const auto on=[](std::int32_t v,std::int32_t line){return std::abs(v-line)<=1;};
-    if(on(now.x,left) || on(now.x,right))p.x=now.x;
-    if(on(now.y,top) || on(now.y,bottom))p.y=now.y;
+    if(cutAcross(now))p.x=now.x;
+    if(cutDown(now))p.y=now.y;
 }
 }
 
@@ -231,7 +264,7 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
     // world (fixed), or at the same place on the screen. drifts: no partner, of a kind that keeps to the world. corner: its
     // partner is not where the world has it, but one of its vertices is (a polygon clipped anew). block: the newer list's DIRECT block it is in.
     // outvoted: its partner disagrees with its mesh (below).
-    struct Moving {std::size_t first,count;int paired;std::size_t block;bool fixed=false,drifts=false,corner=false,outvoted=false;};
+    struct Moving {std::size_t first,count;int paired;std::size_t block;bool tinted;bool fixed=false,drifts=false,corner=false,outvoted=false;};
     struct Scratch {
         Parsed pa,pb;
         struct Keyed {std::uint64_t key;std::int32_t x,y;std::uint32_t unit;}; // An older unit, its first vertex's place.
@@ -239,19 +272,25 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
         std::vector<std::size_t> partner;std::vector<int> how;                  // each newer unit's older unit, and how found
         std::vector<Position> old_place;std::vector<char> fixed,drifts,in_world,seen; // Vertices' places in the older frame if they stand still (seen: in front of it); units'.
         struct Found {std::int64_t distance;std::size_t unit,older;bool world;};
+        struct Lost {std::size_t unit,begin,end;}; // A kind without its like in the other frame: its first unit, its place in kinds or keyed.
+        std::vector<Lost> lost,gone;std::vector<char> named;
         std::vector<Found> found;std::vector<std::pair<std::uint64_t,std::size_t>> kinds;std::vector<std::int64_t> own;
         std::vector<std::uint64_t> corners,corners_other;                                     // position << 32 | vertex
         std::vector<Moving> units;std::vector<Vertex> vertices;std::vector<Position> from,now,shift;std::vector<Total> sum;
+        std::vector<Tint> tints;std::vector<std::uint32_t> tint_from; // Vertices' colours, and their partners'.
+        std::vector<std::pair<std::uint64_t,std::uint32_t>> colours,old_colours; // A kind's units by colour.
         std::vector<std::size_t> group,owner;std::vector<std::int64_t> mesh_count,mesh_units,mesh_fixed;std::vector<char> known,has_partner,placed_mesh,whole_mesh;
     };
     thread_local Scratch s;
-    auto& [pa,pb,keyed,range,partner,how,old_place,fixed,drifts,in_world,seen,found,kinds,own,corners,corners_other,units,vertices,from,now,shift,sum,group,owner,mesh_count,mesh_units,mesh_fixed,known,has_partner,placed_mesh,whole_mesh]=s;
-    units.clear();vertices.clear();from.clear();
+    auto& [pa,pb,keyed,range,partner,how,old_place,fixed,drifts,in_world,seen,lost,gone,named,found,kinds,own,corners,corners_other,units,vertices,from,now,shift,sum,tints,tint_from,colours,old_colours,group,owner,mesh_count,mesh_units,mesh_fixed,known,has_partner,placed_mesh,whole_mesh]=s;
+    units.clear();vertices.clear();from.clear();tints.clear();tint_from.clear();
     const auto add=[&](const Unit& unit,const Unit* older_unit,int paired,std::size_t block,bool stands=false,bool drifting=false,bool corner=false) {
-        units.push_back({vertices.size(),unit.count,paired,block,stands,drifting,corner,false});
+        units.push_back({vertices.size(),unit.count,paired,block,unit.tinted && older_unit,stands,drifting,corner,false});
         for(std::size_t n=0;n<unit.count;++n) {
             vertices.push_back(pb.vertices[unit.first+n]);
             from.push_back(older_unit?read(older,pa.vertices[older_unit->first+n]):Position{});
+            tints.push_back(pb.tints[unit.first+n]);
+            tint_from.push_back(older_unit?pa.tints[older_unit->first+n].rgba:0);
         }
     };
     has_partner.assign(b->size(),0);
@@ -275,6 +314,34 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
             const auto from_k=std::uint32_t(k);
             while(k<keyed.size() && keyed[k].key==key)++k;
             for(;r<many && kinds[r].first==key;++r)range[kinds[r].second]={from_k,std::uint32_t(k)};
+        }
+        // A kind the older frame has not may be one it has with the texture elsewhere in GS memory (a super attack's glow,
+        // 1,000 triangles in two layers, lost every partner when its textures were loaded to another place): it takes the
+        // first kind alike but for the addresses that the newer frame has not, with about as many units. Of eight units and
+        // more: a backdrop's polygons, one of a kind, differ by the address alone and are different pictures.
+        lost.clear();
+        for(std::size_t r=0;r<many;) {
+            std::size_t e=r;while(e<many && kinds[e].first==kinds[r].first)++e;
+            if(const auto [lo,hi]=range[kinds[r].second];lo==hi && e-r>=8)lost.push_back({kinds[r].second,r,e}); // Its first unit: kinds are sorted.
+            r=e;
+        }
+        if(!lost.empty()) {
+            std::sort(lost.begin(),lost.end(),[](const Scratch::Lost& p,const Scratch::Lost& q){return p.unit<q.unit;});
+            gone.clear();
+            for(std::size_t k=0;k<keyed.size();) {
+                std::size_t e=k,least=SIZE_MAX;
+                for(;e<keyed.size() && keyed[e].key==keyed[k].key;++e)least=std::min<std::size_t>(least,keyed[e].unit);
+                const auto at=std::lower_bound(kinds.begin(),kinds.end(),std::pair<std::uint64_t,std::size_t>{keyed[k].key,0});
+                if(at==kinds.end() || at->first!=keyed[k].key)gone.push_back({least,k,e});
+                k=e;
+            }
+            std::sort(gone.begin(),gone.end(),[](const Scratch::Lost& p,const Scratch::Lost& q){return p.unit<q.unit;});
+            for(const auto& l:lost)for(auto& g:gone) {
+                const std::size_t now_many=l.end-l.begin,then_many=g.end-g.begin;
+                if(!then_many || pa.units[g.unit].loose!=pb.units[l.unit].loose || std::max(now_many,then_many)-std::min(now_many,then_many)>then_many/4)continue;
+                for(std::size_t r=l.begin;r<l.end;++r)range[kinds[r].second]={std::uint32_t(g.begin),std::uint32_t(g.end)};
+                g.begin=g.end;break;
+            }
         }
         partner.assign(many,SIZE_MAX);how.assign(many,0);fixed.assign(many,0);drifts.assign(many,0);in_world.assign(many,0);seen.assign(many,0);
         own.assign(many,0);
@@ -352,6 +419,47 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
             const auto with=nearest(n,(pass==0?pb.positions:old_place).data()+pb.units[n].first,false,pass==0?0:16,distance);
             if(with!=SIZE_MAX) {take(n,with,3);fixed[n]=in_world[n]=pass==1;}
         }
+        // Then by name: the pieces of a super attack's debris each keep a colour of their own while they fly and tumble. In a
+        // kind of eight units and more, a colour one unit has in each frame pairs the two, however the piece turned; when
+        // that pairs half the kind, its units without such a partner are new ones and take no other's. (By nearness, one in
+        // seven had none, the largest among them, and others took a neighbour's.)
+        named.assign(many,0);
+        for(std::size_t r=0;r<many;) {
+            std::size_t e=r;while(e<many && kinds[e].first==kinds[r].first)++e;
+            const auto [lo,hi]=range[kinds[r].second];
+            bool open=false; // Whether a unit still has no partner.
+            for(std::size_t k=r;k<e && !open;++k)open=partner[kinds[k].second]==SIZE_MAX;
+            if(open && e-r>=8 && hi-lo>=8) {
+                colours.clear();old_colours.clear();
+                for(std::size_t k=r;k<e;++k)if(const auto c=pb.units[kinds[k].second].colour)colours.emplace_back(c,std::uint32_t(kinds[k].second));
+                for(std::size_t k=lo;k<hi;++k)if(const auto c=pa.units[keyed[k].unit].colour)old_colours.emplace_back(c,keyed[k].unit);
+                std::sort(colours.begin(),colours.end());std::sort(old_colours.begin(),old_colours.end());
+                const auto alone=[](const auto& v,std::size_t n){return (!n || v[n-1].first!=v[n].first) && (n+1==v.size() || v[n+1].first!=v[n].first);};
+                std::size_t both=0;
+                for(int pass=0;pass<2;++pass) {
+                    for(std::size_t p=0,q=0;p<colours.size() && q<old_colours.size();) {
+                        if(colours[p].first!=old_colours[q].first) {colours[p].first<old_colours[q].first?++p:++q;continue;}
+                        if(alone(colours,p) && alone(old_colours,q)) {
+                            const auto n=colours[p].second,o=old_colours[q].second;
+                            const auto& unit=pb.units[n];const auto& other=pa.units[o];
+                            if(pass==0)++both;
+                            else if(partner[n]==SIZE_MAX && !other.used && other.count==unit.count) {
+                                std::int64_t far=0;
+                                for(std::size_t v=0;v<unit.count;++v) {
+                                    const auto &a0=pa.positions[other.first+v],&b0=pb.positions[unit.first+v];
+                                    far=std::max<std::int64_t>({far,std::abs(b0.x-a0.x),std::abs(b0.y-a0.y)});
+                                }
+                                if(far<=limit)take(n,o,1);
+                            }
+                        }
+                        ++p;++q;
+                    }
+                    if(both*2<std::min(e-r,std::size_t(hi-lo)))break;
+                    if(pass==1)for(std::size_t k=r;k<e;++k)named[kinds[k].second]=1;
+                }
+            }
+            r=e;
+        }
         // Then the nearest alike unit at the same place on its texture, and for the rest the nearest alike unit of its
         // kind, over the screen or in the world, whichever is nearer; the nearest pairs first, so that none takes
         // another's partner. (The lava of the destroyed Namek, 2026-12-21: about 900 decals, sparks and lava triangles a
@@ -370,7 +478,7 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
             };
             const auto later=[](const Scratch::Found& p,const Scratch::Found& q){return std::tie(p.distance,p.unit)>std::tie(q.distance,q.unit);};
             found.clear();
-            for(std::size_t n=0;n<many;++n)if(partner[n]==SIZE_MAX && (!by_place || pb.units[n].placed))if(const auto f=find(n))found.push_back(*f);
+            for(std::size_t n=0;n<many;++n)if(partner[n]==SIZE_MAX && !named[n] && (!by_place || pb.units[n].placed))if(const auto f=find(n))found.push_back(*f);
             std::make_heap(found.begin(),found.end(),later);
             while(!found.empty()) {
                 std::pop_heap(found.begin(),found.end(),later);
@@ -388,6 +496,7 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
         if(view) {
             std::vector<std::int64_t> distances;
             for(std::size_t r=0;r<kinds.size();) {
+                if(named[kinds[r].second]) {const auto key=kinds[r].first;while(r<kinds.size() && kinds[r].first==key)++r;continue;}
                 std::size_t e=r,world=0;distances.clear();
                 for(;e<kinds.size() && kinds[e].first==kinds[r].first;++e)
                     if(const auto n=kinds[e].second;partner[n]!=SIZE_MAX) {distances.push_back(own[n]);world+=std::size_t(in_world[n]);}
@@ -444,8 +553,13 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
     const auto from_at=[&](std::size_t n){return std::uint64_t(from[n].x)|std::uint64_t(from[n].y)<<16;};
     for(std::size_t r=0;r<corners.size();) {
         std::size_t e=r;
+        // Whatever covers a corner of the frame the game cuts to has a vertex there: that joins no mesh. (A super attack's
+        // flash over the whole screen joined the sky, went with it through the in-between camera and, close to it, off the
+        // screen: one picture without the light, 2026-12-21.)
+        const auto& place=now[cornerVertex(corners[r])];
+        const bool joins=!(cutAcross(place) && cutDown(place));
         while(e<corners.size() && corners[e]>>32==corners[r]>>32) {
-            if(e>r)group[root(owner[cornerVertex(corners[e])])]=root(owner[cornerVertex(corners[r])]);
+            if(e>r && joins)group[root(owner[cornerVertex(corners[e])])]=root(owner[cornerVertex(corners[r])]);
             ++e;
         }
         if(e-r>1) {
@@ -510,10 +624,14 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
     std::size_t blended=0;
     for(std::size_t u=0;u<units.size();++u) {
         const std::size_t m=root(u);
+        const auto tint=[&](std::uint32_t* words) {
+            if(units[u].tinted && !units[u].outvoted)for(std::size_t n=units[u].first;n<units[u].first+units[u].count;++n)writeTint(words,tints[n],tint_from[n],t);
+        };
         if(mesh_fixed[m]>=0)if(const auto* view=viewAt((*b)[units[u].block].start)) {
             auto* words=out.touch((*b)[units[u].block]);
             for(std::size_t n=units[u].first;n<units[u].first+units[u].count;++n)
                 if(Position p;reproject(view->between,now[n],p)) {holdClipped(now[n],p);write(words,vertices[n],p);}
+            tint(words);
             blended+=units[u].count;
             continue;
         }
@@ -528,6 +646,7 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
             const Position q=now[n],d=known[n]?shift[n]:rest;
             write(words,vertices[n],{std::int32_t(between(q.x+d.x,q.x,t)),std::int32_t(between(q.y+d.y,q.y,t)),between(q.z+d.z,q.z,t)});
         }
+        tint(words);
         blended+=units[u].count;
     }
     return blended;

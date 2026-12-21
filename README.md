@@ -5,7 +5,7 @@
 <h1 align="center">Dragon Ball Z: Budokai Tenkaichi 2: PC Port</h1>
 
 <p align="center">
-  The 2006 PlayStation 2 fighting game, recompiled into a native Windows game.
+  The 2006 PlayStation 2 fighting game as a native Windows game.
 </p>
 
 <p align="center">
@@ -17,13 +17,11 @@
 <p align="center">
   <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/v/release/oric212/BT2-Recomp?label=version" alt="Latest version"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue" alt="Windows 10 and 11">
-  <img src="https://img.shields.io/badge/renderer-Vulkan%20(paraLLEl--GS)-purple" alt="Vulkan, paraLLEl-GS">
   <img src="https://img.shields.io/badge/license-GPL--3.0-green" alt="GPL-3.0">
 </p>
 
 > **The download contains no game.** You need your own copy of *Dragon Ball Z: Budokai Tenkaichi 2* for the PS2,
-> **USA version (SLUS-21441)**, as an `.iso` disc image. Other versions do not work; the game tells you if yours is
-> not the right one.
+> **USA version (SLUS-21441)**, as an `.iso` disc image. Other versions do not work.
 
 <p align="center">
   <img src="docs/images/fight-ocean.jpg" alt="Goku and Frieza fight over the ocean by Kame House" width="49%">
@@ -32,65 +30,62 @@
   <sub>The same moment on the PS2 (left) and in the port with HD textures, 16x super-sampling and widescreen (right).</sub>
 </p>
 
-## Why play it here
+## The game, and what the port adds
 
-**It is the original game.** Its own code runs as a Windows program: fights play frame for frame as on the PS2
-([how that was checked](docs/plans/validation/PCSX2_COMPARISON_PLAN.md)), and saves are byte for byte the PS2's.
-Every mode works: versus battles, story mode, the Dueling menu and the rest.
+This is the original game: its own code runs as a Windows program, not in an emulator. Fights play frame for frame as on
+the PS2, every mode is there, and your PS2 saves work.
 
-**It can look and feel better,** and every extra is a setting you can leave off:
+On top of that, each of these is a setting you can turn on or leave off:
 
-| Extra | What it does |
+| Setting | What it does |
 | --- | --- |
-| Super-sampling | Up to 16x the PS2's resolution, effects included. |
-| HD textures | Uses a PCSX2 texture pack (not included). |
+| Super-sampling | A sharper picture, up to 16x the PS2's resolution. |
+| HD textures | Uses a texture pack made for PCSX2 (not included). |
 | Widescreen | 16:9 fights, cut-scenes and story map. |
-| 60 fps fights | A picture between each two of the game's 30; the fight itself runs exactly as on the PS2. |
-| Low input lag | About 70 ms from a button to the screen at 60 fps; the original in PCSX2 takes about 108. |
-| Online battles | Against a friend on another PC, joined with a code. |
-| Convenience | Fast loading, quick start, fast-forward (hold Tab), beam struggles by buttons, an in-game menu (Escape). |
+| 60 fps fights | Draws a picture between each two of the game's 30. The fight's speed and rules stay the same. |
+| Low input lag | Buttons reach the screen sooner than in PCSX2: about 70 ms at 60 fps against 108. |
+| Beam struggles by buttons | Win beam struggles by mashing buttons. |
+| Fast loading, quick start | Less waiting. |
 
-None of them changes how the game plays. If your PC can't keep up with one, it steps back instead of slowing the
-game down.
-
-**New in v0.6:** 60 fps from the first second of a fight with no dips, camera cuts without stalls, quicker buttons at
-30 fps, a widescreen fight HUD that keeps its original shape, and beam struggles you can win by mashing
-([release notes](https://github.com/oric212/BT2-Recomp/releases/tag/v0.6)).
-
-## What you need
-
-- Windows 10 or 11, 64-bit, and a graphics card with Vulkan and current drivers.
-- Your own `.iso` of **Dragon Ball Z: Budokai Tenkaichi 2 (USA)**, `SLUS-21441`.
-
-| | Original picture | Every extra |
-| --- | --- | --- |
-| **Processor** | 4 cores: Core i5-6500, Ryzen 3 1200 | 4 cores, 8 threads: Core i7-7700, Core i3-12100, Ryzen 5 2600 |
-| **Memory** | 4 GB | 8 GB |
-| **Graphics** | GeForce GTX 1050 Ti, Radeon RX 570, Arc A380 | GeForce RTX 3070, Radeon RX 6700 XT (at 4x instead of 16x: RTX 3060, RX 6600 XT) |
-| **Video memory** | 2 GB | 4 GB |
-| **Storage** | 3.2 GB | 12 GB (with the 8.3 GB texture pack) |
-
-Estimates from one PC (Core i9-10900K, Radeon RX 6800 XT and RX 9070 XT) with slower processors simulated by turning
-cores off. A single core's speed matters most; on a weaker graphics card, lower the super-sampling.
+You can also fight a friend **online**, joined with a code.
 
 ## Get started
 
-1. **Download** the zip above and **unzip it** anywhere you like, such as Documents or a Games folder (not
-   "Program Files", not a OneDrive folder).
+1. **Download** the zip above and **unzip it** to a normal folder, such as Documents or Games (not "Program Files" or
+   OneDrive).
 2. **Put your `.iso`** in the `data` folder.
-3. **Open `bt2-launcher.exe`,** look through Settings if you like, and choose Play. Afterwards `bt2-game.exe` starts
-   the game straight away with your settings: that is the program to add to Steam or another launcher.
+3. **Open `bt2-launcher.exe`,** look through Settings if you like, and choose Play.
 
-**Updating:** unzip the new version and copy your `saves` folder (and `user\settings` to keep your settings) into it.
+After the first time, `bt2-game.exe` starts the game straight away with your settings. That is the one to add to Steam.
 
-**HD textures:** put [Sal9im's AI-upscaled pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/)
-in its own folder inside `data\textures`, then turn on HD textures in Settings > Picture.
+- **HD textures:** put [Sal9im's texture pack](https://gbatemp.net/threads/dragon-ball-z-tenkaichi-budokai-2-slus-21441-ai-upscaled-texture-pack.658938/)
+  in its own folder inside `data\textures`, then turn on HD textures in Settings > Picture.
+- **Online:** one player hosts, the other joins with the host's code ([online setup](docs/guides/release/ONLINE_SETUP.md)).
+- **Saves:** they are in the `saves` folder; copy it to back them up. To bring yours from PCSX2 or a PS2, see the
+  [saves guide](docs/guides/release/SAVES.md).
+- **Updating:** unzip the new version and copy your `saves` folder and `user\settings` into it.
 
-**Online:** one player hosts, the other joins with the host's code ([online setup](docs/guides/release/ONLINE_SETUP.md)).
+Never share your `data` folder: it holds your game.
+
+## Will it run on my PC?
+
+Windows 10 or 11 (64-bit), and a graphics card with Vulkan and current drivers.
+
+| | Original picture | Every setting on |
+| --- | --- | --- |
+| **Processor** | Core i5-6500, Ryzen 3 1200 | Core i7-7700, Core i3-12100, Ryzen 5 2600 |
+| **Graphics** | GeForce GTX 1050 Ti, Radeon RX 570, Arc A380 | GeForce RTX 3070, Radeon RX 6700 XT |
+| **Video memory** | 2 GB | 4 GB |
+| **Memory** | 4 GB | 8 GB |
+| **Storage** | 3.2 GB | 12 GB with the texture pack |
+
+These are estimates, not tests on those parts. If fights are not smooth, lower the super-sampling first: at 4x, a GeForce RTX 3060 or
+Radeon RX 6600 XT should do.
 
 ## Controls
 
-A controller and the keyboard work at the same time; the sticks are the controller's.
+A controller and the keyboard work at the same time. Xbox controllers, DualSense, DualShock 4 and most other gamepads
+are supported, and every button can be changed in Settings > Controls.
 
 | PS2 | Xbox | Keyboard |
 |---|---|---|
@@ -101,64 +96,33 @@ A controller and the keyboard work at the same time; the sticks are the controll
 | Start / Select | Menu / View | Enter / Backspace |
 | L3 / R3 | Stick clicks | C / V |
 
-Xbox controllers, DualSense, DualShock 4 and most other gamepads work. **Escape** (or the PS button, or both stick
-clicks) opens the in-game menu; hold **Tab** to fast-forward. Every button can be changed in Settings > Controls.
-
-## The folder
-
-| What | Is |
-|---|---|
-| **`bt2-launcher.exe`** | Settings, online battles, play. |
-| **`bt2-game.exe`** | Starts the game straight away; the one to give to Steam. |
-| **`data\`** | Your `.iso`, and texture packs in `data\textures`. Never share this folder. |
-| **`saves\`** | Your memory cards; copy it to back them up. Bringing saves from PCSX2 or a PS2: the [saves guide](docs/guides/release/SAVES.md). |
-| **`user\`** | Your settings, the last run's messages (`last-run.log`), reports and crash files. |
-| `bt2-entry-probe.exe` | The game itself; the two programs above start it. |
+- **Escape,** the PS button or both stick clicks: the in-game menu.
+- **Tab,** held: fast-forward.
 
 ## When something goes wrong
 
-- **The game stopped?** It says why in plain words (a missing driver, Smart App Control, a wrong disc, a folder it
-  cannot write in) and what to try.
-- **Report a bug:** in the launcher, **Settings > Game > Make a report** writes one text file with your PC's details,
-  your settings and the last run (no name, no address). Attach it to an [issue](https://github.com/oric212/BT2-Recomp/issues).
-  Pressing **F8** in the game right after a glitch saves a record of the last 20 seconds to attach too. Never attach
-  disc images or anything from `data`.
-- **Known problems:** in the player guide that comes with the download ([README.txt](docs/guides/release/README.md))
-  and on the [progress page](docs/PROG.md#known-problems).
+- **The game stopped?** It says why in plain words, and what to try.
+- **A glitch?** Press **F8** right after it: that saves a record of the last 20 seconds.
+- **Reporting it:** in the launcher, **Settings > Game > Make a report** writes a text file with your PC's details, your settings and
+  the last run (no name, no address). Attach it, and the F8 record, to an [issue](https://github.com/oric212/BT2-Recomp/issues).
+  Never attach your disc image or anything from `data`.
+- **Already known:** the [list of known problems](docs/PROG.md#known-problems).
 
-## How it works
+## For developers
 
 The game's PS2 program is translated to C++ ahead of time with [PS2Recomp](https://github.com/ran-j/PS2Recomp) and
-built into a Windows program. A small hand-written layer stands in for the console:
+built into a Windows program. A small hand-written layer answers for the console, and
+[paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs) draws the graphics chip's commands on your graphics card. Results are
+compared with the original running in PCSX2.
 
-- The PS2's **second processor is not emulated:** the game's requests for the disc, files, controllers, memory card,
-  sound and its middleware are answered directly on the PC.
-- The **graphics chip's commands** are drawn on your graphics card by [paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs) (Vulkan).
-- Only what the game drives directly is emulated: memory transfers, the vector unit that prepares 3D, the video
-  decoder, the system calls.
-- Anything not supported stops at a checked point that names it, instead of guessing.
+- [Build from source](docs/guides/BUILDING.md): needs Visual Studio 2022, CMake and your own disc image
+- [Progress](docs/PROG.md) and the [implementation plan](docs/project/IMPLEMENTATION_PLAN.md)
+- [Runtime layout](docs/guides/RUNTIME_LAYOUT.md), [tools](docs/guides/TOOLS.md) and
+  [reference architecture](docs/reference/REFERENCE_ARCHITECTURE.md)
+- [Content and licenses](docs/project/LEGAL.md)
 
-Results are compared with the original game running in PCSX2: memory, files, replies, frames and sound. Where things
-stand: [progress](docs/PROG.md).
-
-## Build it yourself
-
-Windows 10 or 11 (64-bit), Visual Studio 2022 with its C++ tools, and CMake. The [build guide](docs/guides/BUILDING.md)
-prepares the game files from your disc image, turns the game's code into C++ and builds the programs.
-
-| Document | Contents |
-| --- | --- |
-| [Build from source](docs/guides/BUILDING.md) | Tools, game files, generating the code, building and checking |
-| [Progress](docs/PROG.md) | What works, current work, known problems, numbers |
-| [Implementation plan](docs/project/IMPLEMENTATION_PLAN.md) | Goal, direction, rules and what comes next |
-| [Runtime layout](docs/guides/RUNTIME_LAYOUT.md) · [Tools](docs/guides/TOOLS.md) | Where code lives; local tooling |
-| [Reference architecture](docs/reference/REFERENCE_ARCHITECTURE.md) | Reference projects and how they are used |
-| [Content and licenses](docs/project/LEGAL.md) | Game-file policy and dependency licenses |
-
-**No game data is in this repository:** no disc images, no executables from the disc, no extracted files and no code
-generated from the game. Everything is built from your own copy. AI tools are used for coding, investigation and
-documentation; changes are checked with automated tests and comparisons against the original game, and unverified
-work is labeled as such in the progress records.
+This repository holds no game data and no code generated from the game. AI tools are used for coding, investigation and
+documentation; changes are checked with automated tests and comparisons with the original game.
 
 ## Credits
 
@@ -178,8 +142,7 @@ work is labeled as such in the progress records.
 
 ## Licence
 
-The code in this repository is licensed under the GNU General Public License v3.0, like PS2Recomp; see
-[LICENSE](LICENSE).
+The code in this repository is licensed under the GNU General Public License v3.0; see [LICENSE](LICENSE).
 
 This is an unofficial fan project, not affiliated with or endorsed by Spike or Bandai Namco.
 *Dragon Ball Z: Budokai Tenkaichi 2* © Spike / Bandai Namco. It exists for preservation and interoperability and

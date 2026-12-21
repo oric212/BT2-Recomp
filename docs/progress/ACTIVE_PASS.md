@@ -1,158 +1,58 @@
 # Handoff
 
-Updated 2026-12-21. The state for the next pass; finished work with its numbers is in the
-[December history](2026-12.md), the overall state in [PROG.md](../PROG.md), the order of work in the
-[implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
+Updated 2026-12-21. The state for the next pass. Finished work and its numbers: [December history](2026-12.md); the overall
+state: [PROG.md](../PROG.md); the order of work: [implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
 
 ## State
 
-- **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-21 14:28 with Kaio-ken's colours, the Namek pairing and the smoke (battle hash `aeff76be1011da3b`, 31 of 31
-  comparisons).
-- **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
-  glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
-  broadly, not one stutter at a time; refactor where it helps; silent windowed replays are fine for testing.
+- **Branch:** `master`. Last release: v0.6 (2026-12-14).
+- **Gate:** passed 2026-12-21 15:57 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+  recorded hash `aeff76be1011da3b`.
+- **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players' glitches.
+  Find what causes the slowdowns with the benchmark and fix the causes broadly, not one stutter at a time (2026-12-15).
+- **Last pass:** glow in in-between pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Glow between two frames").
 
-## The pass: stutters in the user's recorded fights
+## Next
 
-**The benchmark:** the user's 7 fights at their settings, `work/perf/bench60-20261215-115121/` (`pad.txt`,
-`latency.log*`, `run.log`; local only). Numbers in [PROG.md](../PROG.md), "The 60 fps benchmark".
+1. **What the user sees in play:** fights with super attacks at 60 fps. Their last logged play (2026-12-17) is older than
+   every fix of 2026-12-20 and 21.
+2. **Late pictures left** (PROG.md, Numbers): in-between pictures finished late on the GPU or asked for late. Ruled out:
+   the graphics card's clock and load, core sharing, thread priority, glow. No single cause
+   ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
+3. **Input lag:** run-ahead, step 2 ([plan](../plans/ee/RUN_AHEAD_PLAN.md)).
+4. **GPU load:** the in-between renderer reusing the main one's uploads and palettes
+   ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Next for a whole frame's GPU cost").
 
-**Done 2026-12-15:**
-- **Replays time like live play.** Fast loading read silence after the player's volumes, so the silent replays
-  (`BT2_MASTER_VOLUME=0`) ran fight starts free. Fixed in `services/audio_mixer.h` (`audible`, before the volumes).
-- **Deferred GS readbacks kept** ([readback plan](../plans/graphics/GS_READBACK_PLAN.md), "Deferred readbacks"): the
-  game's copies of the shown picture at fight starts no longer wait for the GPU queue. Full replays: 4 of the 19 copy
-  moments over 20 ms against 15 synchronous (live 14). `BT2_SYNC_READBACKS=1` gives the old behaviour; the
-  paraLLEl-GS patch `tools/graphics/gpu/parallel_gs_deferred_readbacks.patch` is in `config/parallel_gs.lock.json`.
-
-- **GPU memory made ahead for fights** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Memory grown
-  mid-fight"): renderers growing GPU memory mid-fight (a 64 MB block from the driver, 2 to 6 ms under Granite's
-  memory lock) made in-between pictures late. `gs/gpu/gpu_memory_reserve.*` makes the blocks at the load before a
-  fight and gives them back 5 s after it; Granite patch `tools/graphics/gpu/granite_memory_reserve.patch` in the lock.
-  The start table is the most the user's 7 fights used; the user's aim is about 6 GB of video memory in use.
-- **GPU memory calls without waits** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory calls
-  without waits"): each fight's longest gap (29 to 37 ms) was a recycled 64 MB host-visible block mapped again under
-  Granite's memory lock (19 to 21 ms, the other renderer waiting). Granite patch
-  `tools/graphics/gpu/granite_memory_without_waits.patch`: blocks stay mapped for life (the reserve's mapped as made),
-  memory freed under the lock is freed after it. No lock hold over 2 ms in any fight. The committed
-  `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
-  and the whole stack now round-trips with `fetch_parallel_gs.py`.
-
-**Done 2026-12-21, fifth pass: Kaio-ken, the destroyed Namek's fountains, smoke.**
-- **Kaio-ken with HD textures** ([HD plan](../plans/graphics/HD_TEXTURES_PLAN.md), step 9): the variant's colours fitted to the
-  game's; patch `parallel_gs_replacement_recolour.patch`, the last in the lock.
-- **The fountains and the sky** in in-between pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The destroyed
-  Namek's fountains"): what stands still in the world goes through the in-between camera; the blend no dearer than before. The user saw the top
-  row flicker in the test window: the sky's cut edge moved into the frame, fixed before the commit.
-- **Paced replays** of fights 1 and 2 level with the build before ([December history](2026-12.md)).
-- **Smoke** soft where it meets the scene, with finer detail ([hybrid plan](../plans/graphics/HYBRID_RENDERING_PLAN.md), step 3).
-- **The build folder held an older program from about 12:10 to 12:23** that day (restored before the gate, whose Release run
-  tested it); the scripted fight was run again at 12:24 with the right one, same hash. Before a gate: delete
-  `bt2-entry-probe.exe` if it was swapped, or Ninja takes it as built.
-- Waiting: the user's look at all three (`work/frames/kaioken/`, `namek-fountains/`, `smoke/`).
-
-**Done 2026-12-21, fourth pass: the margin, the threads, text and the HUD.**
-- **5 ms margin** for early in-between pictures; core sharing ruled out; the slow pictures have no single cause
-  ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
-- **Text with HD textures** ([HD plan](../plans/graphics/HD_TEXTURES_PLAN.md), "Outlines and edges of replaced 2D art"):
-  patch `parallel_gs_replacement_edges.patch`, the last in the lock.
-- **The fight HUD** ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md), step 12): about the screen's edges, the
-  clock's digits, a super attack's name.
-- Waiting: the user's look at all three, and a fight for the 2.3 ms. Not checked: dialogue text and edge smoothing's effect
-  on text, two-player split screen with the HUD at the edges. Run-ahead not started.
-
-**Done 2026-12-21, third pass: the effect chains native** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The
-effect chains native"): `filtered-layers` (new) and `screen-layers` (extended) draw the depth of field's and bloom's
-large passes; about 21% less GPU time a fight frame in the main renderer, GS memory the same. The native pass hook now
-finishes the texture uploads of the render passes it takes (`parallel_gs_native_pass_textures.patch`). Not measured: the
-in-between renderer's share, 2x and 8x. **Input lag was not touched:** run-ahead's step 2
-([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md)) is next for it. Waiting: the user's look at a fight.
-
-**Done 2026-12-21, second pass: the destroyed Namek's flicker** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
-"The destroyed Namek's flicker found"): the lava plane now moves with its mesh in in-between pictures
-(`vu/gs_packet_blend.cpp`: pairing by texture place first, partly paired meshes moved by their shared corners, a vote
-at shared corners). **Not fixed** (the user played it, 2026-12-21: "slightly better than before"): open, a picture fault, not a timing one. Left: thin slivers of lava in fast
-camera moves (CPU fight stage 15, flips 704 to 716). Input lag and the effect chains were examined, not built
-(run-ahead step 2 is next for lag; the chains' per-pixel form is written in the 60 fps plan). The frame-time
-comparison before and after is PROG.md's Numbers. Scratch of this pass:
-`C:\Users\oric2\AppData\Local\Temp\claude\s\605758000622\scratchpad` (`run_bench.sh`, `stats.py`, `namek/runx.sh`,
-`namek/odd.py`: the in-between score, `namek/ana.py`: a DIRECT block's units by kind).
-
-**Done 2026-12-21: the glow stutter** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The glow stutter
-found"): the in-between picture's GS packet blend (`vu/gs_packet_blend.cpp`) searched each glow triangle's partner
-among hundreds; now outward from its x with an early stop, byte-identical output, 8.2 to 1.5 ms on glow frames and
-47 to 2.1 ms after fight 3's super attack (60 fps no longer rests there for 6 s). Waiting: the user's play.
-**Next, asked by the user:** a whole frame's GPU cost, by a plan first ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
-"Next for a whole frame's GPU cost"): the effect chains native (done, above), the in-between renderer reusing the
-main renderer's uploads and palettes. Scratch helpers of this pass: `C:\Users\oric2\AppData\Local\Temp\claude\s\591508161373\scratchpad`
-(`run_bench.sh`, `replay_env.py`, `blend_bench.cpp`: times the blend on `BT2_VIF1_DUMP` folders and hashes it;
-the dumps in `work/vif1-glow/`).
-
-**Next** (the implementation plan's items 1 to 3):
-1. The user plays a few fights: whether the hitches 1 to 3 s into each fight are gone, and the mid-fight ones fewer.
-2. **Revised 2026-12-20** (the user: clock steady and high in their fights, 90% load unreasonable, still stutters):
-   the half clock does not reproduce with the card's own clock read (`tools/perf/gpu_clock_log.py`); the GPU works
-   44% of each frame with both renderers; two thirds of late pictures are the in-between picture's processor work, a
-   fifth GPU work queued late ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The GPU's load measured",
-   with the revised order). The 2026-12-15 work, `screen-layers` (on by default) and the compute `fighters` pass (off) with their test, is
-   committed with the user's word of 2026-12-20 ("commit all after gate").
-   **Step (a) looked into the same day** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Step 1 looked
-   into"): late in-between pictures are the tail of a pipeline bound by the second renderer's GS thread (about 8.5 ms a
-   picture of a 16 ms budget), with the same data as on-time frames; not scheduling (above-normal priority: no change in
-   four alternating runs). The bound of the largest cut (the second renderer without texture names) made the work
-   3 ms faster but not fewer late: the shown moment follows the 99th percentile. **Done:** the early
-   moment's margin 3 ms instead of 1: early pictures late 59 to 21 in two replays each, gaps over 2 ms 14.4 to 8.7 a
-   minute, pictures 2.2 ms later. Committed with the gate; waiting: a fight played by the user
-   (the 2.2 ms and the stutters).
-   **Then the six further ways** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The ways tried"): the
-   pipeline list completed (compiles while drawing 2 a session from 8 or 9); the gap at flip 2,216 a
-   camera cut whose main picture is late on the GPU; the compute queue's priority and a cheaper ink-band tried, no
-   gain, reverted; the native layers' refusals measured (the rest of the effect passes need the native fight plan's
-   step B); the two-stage GS thread not started. Bounded the same day: neither less GPU shading (4x) nor a faster GS thread
-   gives fewer gaps; way 5 is for GPU load, way 6 for about 2 ms of input lag.
-   **GPU load, 2026-12-20 evening** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The native passes'
-   GPU cost"): ink-band and ink-edges made cheaper with the same output (main renderer 9.9 to 8.7 ms a fight frame;
-   about 2.3 ms less GPU per game frame with both renderers); glow tried, no gain. Next for GPU load: which of the
-   small passes are the HUD's (the user asked), glow's shading, the blur chains (native plan step B). Late pictures
-   did not change with the load.
-   **Then, the same night:** the HUD costs nothing measurable; glow shaded per 2 x 2 samples at 16x (0.80 to 0.54 ms
-   a call; the user: "looks fine"); late pictures no more frequent on glow frames, and no fewer with the cheaper
-   glow beyond the runs' spread. Waiting: the user's fullscreen play, whether stutters still come with glow there.
-   **Experiments run from copies** of `bt2-entry-probe.exe` (the scratch `replay_env.py` takes `EXP_EXE`); the
-   Release folder keeps the committed build, which the user plays from.
-3. Mid-fight in-between pictures 2 to 5 ms late: heavy frames' in-between work (its GS thread's time follows the
-   frame's draw data; the early-times CSV's GS columns count since the last early picture, so after an unpaired frame
-   they cover two frames), then GPU work or copies finishing late.
-
-**Replaying the benchmark windowed and silent** (about 12 minutes for all fights; times like live play):
-`replay.py`'s variables plus `BT2_VIEWER=1 BT2_VIEWER_CLOSE=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0
-BT2_VARIABLE_REFRESH=1 BT2_LATENCY_LOG=<file>` and without `BT2_VIEWER_STATS` (add `BT2_VIEWER_FULLSCREEN=1` for
-fullscreen); `BT2_FRAME_LIMIT=2700` stops after fight 1's start. Then `latency_report.py <file> --fights`. Scratch
-helpers (not committed) in `C:\Users\oric2\AppData\Local\Temp\claude\s\544818068675\scratchpad`:
-`replay_env.py <bench> <flips> KEY=VALUE...` (`KEY=-` removes one), `stretch.py <log> <first> <last>`,
-`at_flips.py <logs>` (the worst gap at each of the 19 readback flips), `run_bench.sh <name> [KEY=VALUE...]` (a
-replay with all logs; `FLIPS=<n>` stops early), `classify2.py <log>` (each late picture's cause from the picture
-line and the early-times CSV), `abreport.py <runs>` (fight 1's first 40 s).
-
-## Open from the user's play
-
-- **The destroyed Namek's flicker at 60 fps:** the fountains and the sky fixed 2026-12-21 (fifth pass), not yet seen by the user. If
-  they still see it: thin slivers of lava in fast camera moves are left (CPU fight, stage 15, flips 704 to 716).
+Not checked: dialogue text with HD textures and edge smoothing, two-player split screen with the HUD at the edges, the effect chains'
+cost in the in-between renderer and at 2x and 8x.
 
 ## Waiting for the user
 
-- **Text, the HUD at the edges, the clock and the attack name** (2026-12-21; `work/frames/text-edges/`).
-- **A super-attack fight at 60 fps:** whether the camera-cut hitches are gone (fixed 2026-12-14).
-- **This week's fixes in play:** the health bar on hits, the radar as a fight starts, the fight intro at 60 fps,
-  early 30 fps fight frames with Low input lag, the settings tabs (`work/frames/launcher-tabs/`).
-- **The fight HUD in widescreen:** whether the story map, results and menus should stay stretched.
+- **A super attack at 60 fps:** the flash, the glow's fading, the debris, camera cuts; whether stutters still come.
+- **The destroyed Namek at 60 fps** (`work/frames/namek-fountains/`), **Kaio-ken** (`kaioken/`), **smoke** (`smoke/`), **text and the HUD
+  at the edges** (`text-edges/`).
+- **Earlier fixes in play:** the health bar on hits, the radar as a fight starts, the fight intro at 60 fps, early 30 fps
+  fight frames with Low input lag, the settings tabs (`work/frames/launcher-tabs/`).
 - **Beam struggles by buttons:** "beatable, not too easy" ([plan](../plans/input/BEAM_STRUGGLE_PLAN.md)).
-- **The look:** sharper effects (`work/frames/sharp2/`), the outline on far fighters, rendering above 16x for 4K.
-- **HD textures:** Burter's lines, Frieza's dome, Turles' face; F8 right after a glitch saves a record.
-- **Menu pauses:** another approach than the two offered ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md)).
+- **HD textures:** Burter's lines, Frieza's dome, Turles' face.
 - **Not tried by a player:** DualShock 4 and 8BitDo pads, two pads for 1P vs 2P, online with the release download.
-- **Their decisions:** a matchmaking server, rollback.
+- **Their decisions:** whether the story map, results and menus stay stretched in widescreen; sharper effects
+  (`work/frames/sharp2/`); rendering above 16x; menu pauses ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md)); a matchmaking
+  server; rollback.
+
+## The benchmark
+
+The user's 7 recorded fights at their settings: `work/perf/bench60-20261215-115121/` (`pad.txt`, `latency.log*`, `run.log`;
+local only). Every run is the same by flip.
+
+- **Timing** (windowed and silent, about 12 minutes; times like live play): `replay.py`'s variables plus `BT2_VIEWER=1
+  BT2_VIEWER_CLOSE=1 BT2_AUDIO_DEVICE=1 BT2_MASTER_VOLUME=0 BT2_VARIABLE_REFRESH=1 BT2_LATENCY_LOG=<file>`, without
+  `BT2_VIEWER_STATS` (`BT2_VIEWER_FULLSCREEN=1` for fullscreen). `BT2_FRAME_LIMIT=11000` ends after fight 3. Then
+  `python tools/perf/latency_report.py <file> --fights`. Saving pictures in such a run makes gaps of its own.
+- **Pictures** (headless): `python work/perf/bench60-20261215-115121/replay.py work/perf/bench60-20261215-115121`. A flicker is found by saving
+  every main and in-between picture of a stretch and looking for one unlike both its neighbours.
+- **Experiments run from copies** of `bt2-entry-probe.exe`; the Release folder keeps the committed build, which the user plays.
+- Keep `replay-20261215-120500`; delete the other replay folders after a pass.
 
 ## Useful ids
 
@@ -174,9 +74,6 @@ Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with hou
 ## How to run (automated)
 
 - **Gate:** `python tools/gate/run_gate.py --disc <iso>`; only for a change that is kept.
-- **The benchmark:** `python tools/perf/latency_report.py <latency.log> --fights`; replay headless with
-  `python work/perf/bench60-20261215-115121/replay.py work/perf/bench60-20261215-115121` (about 5 minutes; writes
-  `replay-<time>/run.log`; keep `replay-20261215-120500`, delete the others after a pass).
 - **Where time goes:** `BT2_SAMPLE_PROFILE=<file>` with `BT2_SAMPLE_FROM`/`BT2_SAMPLE_TO` (flips),
   `BT2_SAMPLE_GS_THREADS=<prefix>`, `BT2_SAMPLE_THREAD=presenter:<file>;gs:<file>`; read with
   `tools/perf/profile_report.py <file> build/probe/Release/bt2-entry-probe.map`. `BT2_FIELD_LOG`, `BT2_GPU_PASS_TIMES`,
@@ -219,6 +116,7 @@ Ginyu 22, Recoome 23; Dodoria 20, Zarbon 21. Stages: 13 Namek at night (with hou
 - **Every VU1 or VIF1 change keeps the gate's baseline** (`tools/gate/battle_run.py`).
 - **The graphics device's lock couples every thread:** change the frame only at the flip, a readback or a picture shown.
 - **Paths given to the probe are absolute** (the HD pack, snapshots, cards); the HD pack's path is its subfolder.
+- **A program swapped into the build folder** is taken as built by Ninja: delete it before a gate.
 - **The Release probe links incrementally:** after editing a `bt2-ee-runtime` source, delete
   `build/probe/Release/bt2-entry-probe.ilk` before building, and check a new string is in the executable.
 - **A new patch is made against the real stack:** rebuild the files before it from the pinned revision with every

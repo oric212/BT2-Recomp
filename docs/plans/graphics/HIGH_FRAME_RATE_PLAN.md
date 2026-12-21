@@ -850,6 +850,18 @@ The effect chains were built; the input lag (run-ahead) is untouched.
   are not the same pictures from run to run, but for a few (flips 7,292 to 7,302). No single cause to fix; with 5 ms
   they are rarely late.
 
+## Glow between two frames (2026-12-21)
+
+In-between pictures had an effect's place halfway but the newer frame's brightness. Now (`runtime/vu/gs_packet_blend.*`):
+
+- **Colour:** textured, blended triangles get their vertex colours halfway. One that changes by more than 64 of 128 stays the newer
+  frame's: a flash the game means.
+- **Debris:** in a kind of 8 units and more, a colour found once in each frame pairs the two; when half the kind pairs so, the rest
+  are new pieces.
+- **Moved textures:** a layer of 8 units and more pairs with one that differs only in its texture's address.
+- **The cut frame's corners join nothing.** The game cuts polygons to a frame just outside the screen, so a full-screen flash and the sky
+  share its corner. Taken as one mesh, the flash moved with the sky and off the screen for one picture (fight 3, flip 9,895).
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.
