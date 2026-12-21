@@ -609,6 +609,11 @@ Variants and checks:
 - **`BT2_IN_BETWEEN_GIF_DUMP=<first flip>:<flips>:<file>`** records the in-between pictures' GS data in the same form
   as `BT2_GIF_DUMP`, so `gif_dump_draws.py` can list them. With a main dump of the same flips, the draws can be compared
   one by one (the newer frame at the same flip, the older one a flip before).
+- **`BT2_IN_BETWEEN_GS_PEEK=<flip>:<transfer>[,<transfer>...]:<path prefix>`** writes the in-between renderer's GS
+  memory (4 MiB, 1x layout) before the given transfers of the in-between picture drawn at that flip, as
+  `<prefix>-<flip>-<transfer>.gsmem`: where in a picture's drawing something goes wrong (the destroyed Namek's lava
+  appeared at one DIRECT block; [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md)). Game-derived: keep under
+  `work/`.
 - **Fight frames without an in-between picture** are counted in the 60 fps line by reason (the older frame not drawn
   as it came, a list not walked, lists too different to line up, a camera cut, different transfer counts), with the
   blended lists by their share of refused pairs and the refused pairs by kind. Each shows one picture for two fields;

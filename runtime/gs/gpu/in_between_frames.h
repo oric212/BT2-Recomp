@@ -208,4 +208,10 @@ private:
     std::ofstream gif_dump_;unsigned gif_dump_from_=0,gif_dump_to_=0;
     std::vector<char> gif_dump_frame_; // The picture being drawn, written at its flip when in range.
     void dumpFrame(unsigned flip);
+    // BT2_IN_BETWEEN_GS_PEEK=<flip>:<transfer>[,<transfer>...]:<path prefix>: the second renderer's GS memory (4 MB, the
+    // resolved plane) just before those transfers of that flip's in-between picture, counted as in its
+    // BT2_IN_BETWEEN_GIF_DUMP record, to <prefix>-<flip>-<transfer>.gsmem (the main renderer's is BT2_GS_PEEK_MEMORY).
+    unsigned peek_flip_=0;std::vector<unsigned> peek_transfers_;std::string peek_prefix_;
+    unsigned last_field_=0,stream_flip_=0,stream_transfers_=0; // The flip the picture being streamed will be dumped as.
+    void peek();
 };

@@ -696,6 +696,41 @@ are the HUD's is not measured: the HUD draws into the frames among other layers)
   gaps look even. The report now lists such pauses; the unpaired log (`BT2_UNPAIRED_LOG`, "older frame not drawn as
   it came") counts the frames.
 
+### The destroyed Namek's flicker found (2026-12-21; the user: "fix the namek flicker")
+
+Reproduced in the CPU fight on stage 15 at 1x (flips 700 to 920, main and in-between pictures snapshotted; the
+benchmark's fights 2 and 4 are on this stage): some in-between pictures showed whole bands of glowing lava over
+the ground where neither frame around them has lava (flip 912: bands 20 to 80 pixels tall across half the screen).
+
+- **Where:** GS memory of the in-between renderer peeked before each transfer (`BT2_IN_BETWEEN_GS_PEEK`): equal in
+  kind to the main renderer's after the ground's two passes, the depth and bloom chain and the cooling map's overlay;
+  the bands appear at one VIF1 DIRECT block the game builds itself (about 900 GS units a frame, 91 KB: lava decals,
+  sparks, the fountains, and the lava plane: about 260 triangles of a tiled lava texture, up to 190 pixels wide,
+  depth-tested against the ground without writing depth, so it shows only where it lies in front of the ground).
+- **Cause:** the GS packet blend (`vu/gs_packet_blend.cpp`) left the lava plane at the newer frame's place while the
+  ground, drawn by VU1, moved halfway: wherever the halfway ground lay behind the unmoved plane, lava showed. Two
+  reasons: (a) units sharing a vertex position moved together or not at all, and some 85 of the plane's triangles
+  are clipped anew each frame (no partner), so the whole plane stayed; (b) the pairing by nearness took a
+  neighbour for about 40% of the block's units when the camera moved more than half their spacing.
+- **Done:** each unit also records its vertices' places on the texture (S/Q, T/Q in 1/128 of the texture, or UV in
+  2-texel steps); a unit is paired first with the nearest alike unit at the same place (within one step), then by
+  nearness as before. A mesh (units sharing positions, across blocks) moves when at least half its units have a
+  partner and one of them was paired at its texture place (geometry the game projects again); a shared position
+  moves as its best-paired unit's vertex there, a vertex no paired unit has as the mean of its unit's others or of
+  its mesh's, so a clipped triangle follows its mesh without a crack. Where paired units share a position but came
+  from different older positions, the minority loses its partner (the plane's tiles repeat their texture places
+  175 pixels apart). Effects paired by nearness alone move only whole, as before.
+- **Tried and left:** places as a hash in 1/32 steps (a coordinate's float rounding crossed steps: no change); a
+  match at the texture place without the corners-alike check (a hit's sparks share one sprite's place and took
+  each other's: flip 829).
+- **Measured** (the scored pixels of each in-between picture unlike both neighbouring frames within 12 pixels'
+  move, flips 700 to 918, the committed build against this one): 75,711 against about 72,000 in all; flip 912
+  1,262 to 286 (the bands gone), 725 993 to 59, 853 7,338 to 3,530, 789 392 to 32; small increases of 100 to 200
+  at 718, 747, 758, 777 and 854: thin slivers of lava at the screen's left edge. Flips 704 to 716 score as before
+  (about 1,000 to 2,500 each, in both builds): a fast camera move where the lava plane's thin slivers and the
+  fighters' poses differ; not taken further. The blend's cost on the heaviest glow frames (`work/vif1-glow/`) 1.25
+  to 1.54 and 2.13 to 2.56 ms a picture. Not yet seen by the user.
+
 ### Next for a whole frame's GPU cost (2026-12-21, the user: a broader GS work for performance)
 
 Fight 1 at 16x, the main renderer's passes (8.1 ms of the 8.7): the game's blur, bloom and depth-of-field chains on
@@ -703,6 +738,21 @@ the frame (blended full-screen passes under 64 primitives) about 2.9 ms; native 
 palette updates, uploads and copies (about 3 ms, 2026-12-20). The in-between renderer does nearly all of it again.
 The two larger ways, each a plan of its own before work: the effect chains native at whole pixels (the native fight
 plan's step B), and the in-between renderer reusing the main renderer's uploads and palettes.
+
+**The effect chains examined (2026-12-21; the user: "examine this").** How paraLLEl-GS reads the game's own
+buffers in those passes (`triangle_setup.comp`, from line 678): a sprite that shrinks its texture (a downscale) or
+reads it as a blur kernel (additive, no depth test, the render pass marked as a blur) is demoted to the texture's
+base layer, one value per pixel; an enlarging sprite (the blend back) reads the resolved layer. So in the blur and
+bloom chains every sample of a pixel already reads the same source value, and what costs at 16x is the ubershader
+run once per sample (16 times the same texture read and filter) to blend into samples that differ only at edges.
+A native chain would read and filter once per pixel and blend that value into each sample's own destination:
+the same arithmetic where the source is per pixel, so exact by the outline passes' check (GS memory at 1x after
+every flip). What it saves: up to the chains' 2.9 ms a frame a renderer at 16x, less the pass's own cost (the
+`screen-layers` pass does an unfiltered layer in 0.04 ms against 0.2 to 0.7). What it does not: the bounds of
+2026-12-20 (above, "Ways 5 and 6 bounded") showed a quarter of the shading (4x) gives no fewer late pictures on this
+PC; the gain is GPU load (weaker cards, power, heat), not stutters or input lag. Not built in this pass; the native
+fight plan's step B is the plan, now with this narrower form: per-pixel sources, per-sample blends, the chains
+recognised by the demotion rules above rather than by draw counts.
 
 ## Order of work
 

@@ -30,6 +30,21 @@ InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned 
         if(!gif_dump_)throw std::runtime_error("BT2_IN_BETWEEN_GIF_DUMP: cannot write the file");
         gif_dump_from_=from;gif_dump_to_=from+count;
     }
+    if(const char* peek=std::getenv("BT2_IN_BETWEEN_GS_PEEK")) {
+        const std::string text(peek);
+        const auto a=text.find(':'),b=a==std::string::npos?a:text.find(':',a+1);
+        if(b==std::string::npos)throw std::runtime_error("BT2_IN_BETWEEN_GS_PEEK: expected <flip>:<transfer>[,...]:<path prefix>");
+        peek_flip_=unsigned(std::strtoul(text.c_str(),nullptr,10));
+        for(std::size_t at=a+1;at<b;) {peek_transfers_.push_back(unsigned(std::strtoul(text.c_str()+at,nullptr,10)));at=text.find(',',at);if(at==std::string::npos || at>b)break;++at;}
+        peek_prefix_=text.substr(b+1);
+    }
+}
+
+void InBetweenFrames::peek() {
+    if(stream_flip_!=peek_flip_ || std::find(peek_transfers_.begin(),peek_transfers_.end(),stream_transfers_)==peek_transfers_.end())return;
+    const auto words=mirror_.readVram();
+    std::ofstream(peek_prefix_+"-"+std::to_string(stream_flip_)+"-"+std::to_string(stream_transfers_)+".gsmem",std::ios::binary)
+        .write(reinterpret_cast<const char*>(words.data()),std::streamsize(words.size()*4));
 }
 
 const char* InBetweenFrames::unpairedName(Unpaired why) {
@@ -310,6 +325,8 @@ void InBetweenFrames::send(std::span<const std::uint8_t> data) {
         gif_dump_frame_.insert(gif_dump_frame_.end(),reinterpret_cast<const char*>(&size),reinterpret_cast<const char*>(&size)+4);
         gif_dump_frame_.insert(gif_dump_frame_.end(),reinterpret_cast<const char*>(data.data()),reinterpret_cast<const char*>(data.data())+data.size());
     }
+    if(!peek_transfers_.empty())peek();
+    ++stream_transfers_;
     stream_.sent+=data.size();
     sink_.transfer(data);
 }
@@ -325,6 +342,7 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
     const double begin_processor=threadProcessorSeconds();
     if(first) {
         stream_=Stream{};stream_.began=begin;early_drawn_=false;
+        stream_flip_=last_field_+1;stream_transfers_=0;
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
         mirror_.takeState(primary_,slot);
@@ -456,6 +474,7 @@ bool InBetweenFrames::draw(Frame finished,const Job& job) {
 }
 
 void InBetweenFrames::dumpFrame(unsigned flip) {
+    last_field_=flip;stream_transfers_=0;
     if(!gif_dump_.is_open())return;
     if(flip>=gif_dump_from_ && flip<gif_dump_to_) {
         gif_dump_.write(gif_dump_frame_.data(),std::streamsize(gif_dump_frame_.size()));

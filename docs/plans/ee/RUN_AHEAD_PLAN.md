@@ -76,6 +76,15 @@ So the save fits easily, and the workers are always parked at the same site: lik
 stacks are alike at save and restore, and their saved guest registers may be enough (step 3 becomes a check, not
 fibers of our own, if the rerun check passes with them parked through frames in which they ran).
 
+**Looked at again (2026-12-21; the user: "minimize input lag in this pass").** The levers short of run-ahead are
+bounded (the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md)): the early moment's margin (3 ms; 2 ms tried: most
+of the late pictures back for 1 ms), the GS thread in two stages (about 1 to 2 ms, no fewer late pictures), the
+native effect chains (GPU load only). The pad is already read at the start of the field the game reads it in, and
+pictures go out when drawn. So the remaining lag is the game's own frames, and run-ahead is the one large cut;
+steps 2 to 6 are several passes of work (every native service's save and restore, the renderer's GS memory on the
+GPU, the rerun checks) and were not started in this pass: its usage allowance went to the Namek flicker and the
+measurement. Next pass: step 2.
+
 ## Not in scope
 
 Save states for players (dropped by the user, [launcher plan](../launcher/LAUNCHER_PLAN.md)); online rollback (it

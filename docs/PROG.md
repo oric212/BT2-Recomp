@@ -11,7 +11,7 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-21 00:19 with the faster GS packet blend (31 of 31 comparisons with the original, the scripted fight
+- **Gate:** passed 2026-12-21 02:34 with the destroyed Namek's fix (31 of 31 comparisons with the original, the scripted fight
   on its recorded hash `aeff76be1011da3b`).
 
 ## What works
@@ -58,7 +58,12 @@ runs interpret nothing.
    The fight-start copies from the GS, GPU memory made ahead for fights and GPU memory calls without waits (all
    2026-12-15) are not yet played by the user.
 2. **Input lag.** 69 ms from press to screen at 60 fps, 77 ms at 30 fps with Low input lag, on by default (PCSX2:
-   108 ms). Next: run-ahead, one game frame (about 33 ms) less; planned and measured, not built.
+   108 ms). Looked at again 2026-12-21: what is left is the game's own frames; the small levers are bounded at 1 to 2
+   ms each. Next: run-ahead, one game frame (about 33 ms) less; planned and measured, not built
+   ([run-ahead plan](plans/ee/RUN_AHEAD_PLAN.md)).
+4. **GPU load:** the game's blur and bloom chains (about 2.9 ms a frame a renderer at 16x) examined 2026-12-21: the
+   renderer already reads one source value per pixel there and shades it 16 times; a native pass reading once per
+   pixel and blending per sample would save most of it, for weaker cards, not for stutters. Not built.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
    planned, not built.
 
@@ -68,6 +73,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | The destroyed Namek's flicker at 60 fps: the lava plane no longer stays behind in in-between pictures (bands of lava over the ground). |
 | 2026-12-21 | The glow stutter: the in-between picture's GS packet blend 4 to 22 times faster (same output); no more 6 s at 30 fps after a super attack. |
 | 2026-12-20 | Glow a third cheaper on the GPU (shaded per 2 x 2 samples at 16x); the HUD found to cost nothing measurable. |
 | 2026-12-20 | The outline's native passes cheaper: 2.3 ms less GPU work per fight frame at 16x, the picture unchanged. |
@@ -94,7 +100,8 @@ Reported by players and not fixed:
 - **Stutters now and then in 60 fps fights** (Now, item 1).
 - **Fighters look blurry from far away.** The game draws them with the same model and textures as near, without
   mip levels: they are only small. More samples than 16x would help (the user's decision).
-- **The destroyed Namek** stage flickers at 60 fps.
+- **The destroyed Namek** at 60 fps: the bands of lava fixed 2026-12-21 (not yet seen by the user); thin slivers of
+  lava at the screen's edge remain in some in-between pictures during fast camera moves.
 - **Widescreen:** a guard break's glow is drawn a third too large.
 - **Online:** "Press O to recover" sometimes does not appear; no fault found in the port yet.
 - **Seen once:** base Goku stretched for a moment as he kicked.
@@ -109,33 +116,32 @@ One PC (Core i9-10900K, Radeon RX 9070 XT, 4K 144 Hz FreeSync), Release build, e
 textures, widescreen, 60 fps, light depth of field, edge smoothing, Low input lag). More:
 [performance findings](reference/PERFORMANCE_FINDINGS.md).
 
-### The 60 fps benchmark: the user's recorded fights
+### Frame times: the 7-fight benchmark, before and after this pass (2026-12-21)
 
-The user played 7 fights fullscreen at their settings (2026-12-15; 10.0 minutes of fighting) with their input
-recorded: `work/perf/bench60-20261215-115121/` (local, not committed). The replay gives the same game output as the
-live session; a silent windowed replay times like it. The latest replay (2026-12-15, the committed code), fights only
-(`latency_report.py --fights`):
+The user's 7 recorded fights (2026-12-15, 10.1 minutes of fighting; `work/perf/bench60-20261215-115121/`, local)
+replayed in a window, silent, with every enhancement on: once with the committed build of the pass before
+(`d95db0d`), once with this pass's (the destroyed Namek's fix). Fights from `latency_report.py --fights`, the rest
+from the run's own report and its latency logs.
 
-| What | All 7 fights |
-| --- | --- |
-| Gaps within 1 ms of a field | 99.30% (99.00 to 99.60% per fight) |
-| Gaps more than 2 ms off | 12.5 a minute |
-| Gaps longer than 1.5 fields | 19: 14 in fight 4's first 0.3 s, 5 at other fights' first seconds or now and then (26 to 34 ms) |
-| Usual hitch | an in-between picture 2 to 5 ms late |
+| What | Before | After |
+| --- | --- | --- |
+| Gaps between pictures within 1 ms of a field (fights) | 99.29% | 99.33% |
+| Gaps more than 2 ms off a field (fights) | 14.3 a minute | 13.4 a minute |
+| Gaps longer than 1.5 fields (fights) | 8 (the longest 34.5 ms) | 7 (the longest 36.9 ms) |
+| Pictures to pictures, whole run | 99.0% within 1 ms of a field, 99.4% within 2 | 99.1%, 99.5% |
+| Game fields late by over 1 ms (dropped or late frames) | 29 of 41,233, none by a whole field | 17, none by a whole field |
+| In-between pictures shown / not ready in time | 18,006 / 163 | 18,006 / 163 |
+| Pictures whose GPU work took longer than a field | 2 of 41,000 (the slowest 23.5 ms) | 1 (16.7 ms) |
+| Time to make an in-between picture (processor, mean; the longest) | 9.9 ms (21.3) | 10.0 ms (22.2) |
+| Its blend of the game's lists (median, p99) | 1.54, 2.74 ms | 1.68, 3.08 ms |
+| Its VIF1 and VU1 run (median, p99) | 2.00, 3.29 ms | 1.97, 3.20 ms |
+| In-between picture finished after its field's end (median, p99) | 6.3, 8.4 ms | 6.3, 8.3 ms |
+| Flip to the refresh that shows it (median, p90) | 1.6, 8.3 ms | 1.6, 7.6 ms |
+| Press to screen (PCSX2: 108 ms) | 69 ms at 60 fps (2026-12-09) | not measured: the tool could not take the keyboard focus unattended; nothing on the input path changed |
 
-### The CPU fight (2026-12-14, windowed)
-
-| What | |
-| --- | --- |
-| Game speed | 29.97 frames a second, the PS2's own |
-| Seconds of the fight at a full 60 pictures | 87 and 89 of 97 (two runs) |
-| Seconds until 60 pictures a second | 4 |
-| Graphics work on the game's GS thread | 8.2 ms a frame |
-| One in-between picture (60 fps) | 10.8 ms |
-| Press to screen (PCSX2: 108 ms) | 69 ms at 60 fps, 77 ms at 30 fps |
-| Memory (2026-12-09) | 0.7 to 0.85 GB RAM, 0.8 to 1.2 GB video memory |
-
-Method: [60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md).
+The two runs are within their spread (repeated replays of the same build differ by about 2 gaps a minute): this
+pass changed what the in-between pictures show on the destroyed Namek, not their timing; its blend costs about 0.1
+to 0.3 ms more a picture. Method: [60 fps plan](plans/graphics/HIGH_FRAME_RATE_PLAN.md).
 
 ## How the port stands in for the PS2
 

@@ -18,13 +18,15 @@ std::vector<std::uint32_t> list(float a,float b,std::uint32_t tag,std::uint32_t 
 
 // The GS packets the game builds itself (vu/gs_packet_blend.h). A flame as an aura draws it: a REGLIST tag of
 // PRIM, TEX0 and four RGBAQ, ST, XYZF2 (8 quadwords), its corners 8 pixels apart from (x, y) at depth z.
-struct Flame {std::uint32_t tex;unsigned x,y;std::uint32_t z,q;unsigned stretch=0;}; // stretch: the last corner further right
+// stretch: the last corner further right; place: when not 0, the texture coordinates (S, T = place + corner / 2, Q 1).
+struct Flame {std::uint32_t tex;unsigned x,y;std::uint32_t z,q;unsigned stretch=0;unsigned place=0;};
 void flame(std::vector<std::uint32_t>& l,const Flame& f) {
     l.insert(l.end(),{1u,0xE4000000u,0x42142160u,0x00421421u}); // NLOOP 1, REGLIST, 14 registers
     l.insert(l.end(),{0x5Cu,0u,f.tex,0x00000004u});              // PRIM, TEX0
     for(unsigned c=0;c<4;++c) {
         const std::uint32_t x=(f.x+(c&1)*8+(c==3?f.stretch:0))*16,y=(f.y+(c>>1)*8)*16;
-        l.insert(l.end(),{0x80808080u,f.q,c,c,x|y<<16,f.z|0x7Fu<<24}); // RGBAQ, ST, XYZF2 (fog 0x7F)
+        const std::uint32_t st=f.place?bits(float(f.place)+c*0.5f):c+(c==3?f.stretch:0); // A corner clipped anew: another place
+        l.insert(l.end(),{0x80808080u,f.place?bits(1.0f):f.q,st,st,x|y<<16,f.z|0x7Fu<<24}); // RGBAQ, ST, XYZF2 (fog 0x7F)
     }
 }
 // Two DIRECT blocks: one that opens with an A+D of ALPHA, then the flames; one of a single A+D XYZ2.
@@ -53,13 +55,15 @@ void gsPacketTests() {
     check(word(*mid,0,0,1)==2 && word(*mid,0,0,2)==0,"colours and texture coordinates stay the newer frame's");
     for(unsigned c=0;c<4;++c)check(word(*mid,2,c,4)==word(b,2,c,4) && word(*mid,3,c,4)==word(b,3,c,4),"a flame without a partner, or too far, is the newer one");
     for(unsigned c=0;c<4;++c)check(word(*mid,4,c,4)==word(b,4,c,4),"a polygon whose corners moved unlike each other (clipped anew) is the newer one");
-    for(unsigned c=0;c<4;++c)check(word(*mid,5,c,4)==word(b,5,c,4),"a polygon sharing corners with one left as it is stays too (no crack)");
+    // Flame 5 (paired by nearness: its Q changed, so its texture place) shares corners with flame 6, clipped anew:
+    // effects move only whole, so both stay (no crack).
+    for(unsigned c=0;c<4;++c)check(word(*mid,5,c,4)==word(b,5,c,4),"an effect sharing corners with one left as it is stays too (no crack)");
     check((*mid)[b.size()-4]==0x00600060u && (*mid)[b.size()-3]==0x1234u,"an A+D vertex blended");
     check(blended==3*(4+4+1),"blended vertices counted");
     const auto end=blendVif1(a,b,1.0f);
     check(end && *end==b,"GS packets exact at t = 1");
-    // The same across blocks (each sky polygon comes in a block of its own): the second block's square, clipped anew,
-    // keeps the first block's square, which shares its corners, where it is.
+    // Geometry paired at its texture place across blocks (each sky polygon comes in a block of its own): the second
+    // block's square, clipped anew, moves with the first block's square, which shares its corners.
     auto two=[](unsigned second_x,unsigned stretch) {
         auto l=flames({{0x2B40,600,100,30000,1}},0x00400040u);
         const auto r=flames({{0x2B40,second_x,100,30000,1,stretch}},0x00400040u);
@@ -69,7 +73,9 @@ void gsPacketTests() {
     const auto c=two(608,0),d=two(610,60);
     auto shifted=d;for(unsigned k=0;k<4;++k)shifted[1+8+8+k*6+4]=d[1+8+8+k*6+4]+(2u*16); // first square 2 pixels right
     const auto across=blendVif1(c,shifted,0.5f);
-    check(across && *across==shifted,"squares sharing corners across blocks stay together");
+    bool together=across.has_value();
+    for(unsigned k=0;k<4 && together;++k)together=(*across)[1+8+8+k*6+4]==shifted[1+8+8+k*6+4]-16 && (*across)[two(608,0).size()/2+1+8+8+k*6+4]==shifted[two(608,0).size()/2+1+8+8+k*6+4]-16;
+    check(together,"squares sharing corners across blocks move together");
     // The older block's last flame (with EOP) pairs with a newer one that is no longer last.
     const auto last=flames({{0x2B50,700,100,30000,1}},0x00400040u),more=flames({{0x2B50,702,100,30000,1},{0x2B60,800,100,30000,1}},0x00400040u);
     const auto eop=blendVif1(last,more,0.5f);
@@ -99,6 +105,17 @@ void gsPacketTests() {
         halfway=halfway && (xy&0xFFFF)==(layer_newer[f].x+(corner&1)*8)*16-24 && (xy>>16)==(layer_newer[f].y+(corner>>1)*8)*16-16;
     }
     check(halfway,"each flame of a layer moves halfway to its own");
+    // Lava decals (the destroyed Namek): a row of one kind 9 pixels apart, each at its own place on the texture, the
+    // camera moving them 6 pixels right (more than half their spacing: by place the nearest is a neighbour). Each
+    // takes the one at its texture place and moves halfway to it.
+    std::vector<Flame> decals_older,decals_newer;
+    for(unsigned n=0;n<40;++n)decals_older.push_back({0x2BC0,20+n*9,200,30000,1,0,1+n*4});
+    for(auto f=decals_older.rbegin();f!=decals_older.rend();++f) {auto g=*f;g.x+=6;decals_newer.push_back(g);}
+    const auto decals=blendVif1(flames(decals_older,0x00400040u),flames(decals_newer,0x00400040u),0.5f);
+    check(decals.has_value(),"decals blend");
+    bool own=true;
+    for(std::size_t f=0;f<decals_newer.size();++f)own=own && (word(*decals,f,0,4)&0xFFFF)==(decals_newer[f].x-3)*16;
+    check(own,"each decal moves halfway to the one at its texture place");
 }
 }
 

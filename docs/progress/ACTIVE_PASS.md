@@ -7,7 +7,7 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-21 00:19 with the faster GS packet blend (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-21 02:34 with the destroyed Namek's fix (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -38,6 +38,16 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
   memory freed under the lock is freed after it. No lock hold over 2 ms in any fight. The committed
   `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
   and the whole stack now round-trips with `fetch_parallel_gs.py`.
+
+**Done 2026-12-21, second pass: the destroyed Namek's flicker** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
+"The destroyed Namek's flicker found"): the lava plane now moves with its mesh in in-between pictures
+(`vu/gs_packet_blend.cpp`: pairing by texture place first, partly paired meshes moved by their shared corners, a vote
+at shared corners). Waiting: the user's look at the benchmark's fights 2 and 4. Left: thin slivers of lava in fast
+camera moves (CPU fight stage 15, flips 704 to 716). Input lag and the effect chains were examined, not built
+(run-ahead step 2 is next for lag; the chains' per-pixel form is written in the 60 fps plan). The frame-time
+comparison before and after is PROG.md's Numbers. Scratch of this pass:
+`C:\Users\oric2\AppData\Local\Temp\claude\s\605758000622\scratchpad` (`run_bench.sh`, `stats.py`, `namek/runx.sh`,
+`namek/odd.py`: the in-between score, `namek/ana.py`: a DIRECT block's units by kind).
 
 **Done 2026-12-21: the glow stutter** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The glow stutter
 found"): the in-between picture's GS packet blend (`vu/gs_packet_blend.cpp`) searched each glow triangle's partner
