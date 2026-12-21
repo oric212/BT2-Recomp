@@ -214,6 +214,16 @@ void gsPacketTests() {
     for(unsigned corner=0;corner<4;++corner)stays=stays && corner_at(flash_packets,2,corner)==corner_at(lit,2,corner);
     check(stays,"a flash sharing only the cut frame's corner with the backdrop does not move with it");
     check((corner_at(flash_packets,1,1)&0xFFFF)==(1778-20)*16,"the backdrop beside it still moves with the camera");
+    // Art drawn on the screen (its texture in texels, one depth) is not in the world: a gauge grown by a pixel while the camera
+    // moves the world half a pixel right and down goes halfway to its own old place, not with the camera. The same shape with S and T does.
+    const auto gauge=[&](unsigned prim) {
+        const auto out=blendVif1(seen(1000,flames({{0x2BF0,200,300,30000,1,0,0,0x80808080u,4,prim}},0x00400040u),60),
+                                 seen(1060,flames({{0x2BF0,201,300,30000,1,0,0,0x80808080u,4,prim}},0x00400040u),120),0.5f);
+        check(out.has_value(),"a gauge blends");
+        return word(at(*out),0,0,4);
+    };
+    check(gauge(0x15C)==(200u*16+8)+(300u*16<<16),"the HUD does not move with the camera");
+    check(gauge(0x5C)>>16<300*16,"what is projected from the world does");
 }
 }
 
@@ -402,6 +412,20 @@ int main() {
     // found by a shift could take another bone).
     const auto shifted=blendVif1(block(20,5,0,10),block(20,5,10,12,3),0.5f,&blended,nullptr,1024,&refused);
     check(shifted && blended==0 && *shifted==block(20,5,10,12,3),"shifted data stays the newer frame's");
+    // A shadow map's camera (19 quadwords, the light's matrix twice at the end): both positions halfway, as the fighter's bones
+    // and the matrix that lays the shadow on the ground; with another scale, or moved too far, it stays the newer frame's.
+    const auto light=[](float x,float scale=5000) {
+        std::vector<std::uint32_t> l{0x01000101u,0x6C130000u};
+        for(unsigned w=0;w<44;++w)l.push_back(bits(x+float(w))); // Whatever was there.
+        const float m[16]={0,scale,0,0, -455,-3000,0,0, -scale,0,0,0, x*scale,-4000000,-12582912,-750};
+        for(unsigned copy=0;copy<2;++copy)for(const float v:m)l.push_back(bits(v));
+        return l;
+    };
+    const auto shadow=blendVif1(light(300),light(310),0.5f,&blended);
+    check(shadow && value((*shadow)[2+56])==305.0f*5000 && value((*shadow)[2+72])==305.0f*5000 && blended==6,"a shadow's camera moves halfway");
+    check((*shadow)[2]==light(310)[2] && value((*shadow)[2+45])==5000.0f && value((*shadow)[2+59])==-750.0f,"the rest of its block is the newer frame's");
+    const auto lit_anew=blendVif1(light(300,4000),light(310),0.5f),far_light=blendVif1(light(300),light(900),0.5f);
+    check(lit_anew && *lit_anew==light(310) && far_light && *far_light==light(900),"another light, or one far away, stays the newer frame's");
     // Other data around a transform at the same place: the transform is blended, the rest is the newer frame's.
     auto unrelated=block(20,5,10,12);for(std::size_t w=2;w<unrelated.size();++w)if((w-2)/4<5 || (w-2)/4>8)unrelated[w]=bits(-7.0f-float(w));
     const auto other=blendVif1(block(20,5,0,10),unrelated,0.5f,&blended,nullptr,1024,&refused);

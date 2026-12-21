@@ -203,6 +203,14 @@ RigidBlend blendRigid(std::span<const std::uint32_t> older,std::size_t a,std::sp
     for(unsigned k=0;k<3;++k) {const float p=wordFloat(older[a+12+k]),r=wordFloat(newer[b+12+k]);to[12+k]=floatWord(r-(1-t)*(r-p));}
     return RigidBlend::Done;
 }
+// A shadow map's camera (19 quadwords): the light's view of a fighter in the last eight, one matrix twice, of which only the
+// position (quadwords 14 and 18) follows the fighter. Every scale and turn the same in both frames.
+constexpr std::size_t light_block=19;
+bool sameLight(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b) {
+    const auto o=older.subspan(a+44,32),n=newer.subspan(b+44,32);
+    return std::equal(o.begin(),o.begin()+12,n.begin()) && std::equal(o.begin(),o.begin()+16,o.begin()+16) && std::equal(n.begin(),n.begin()+16,n.begin()+16)
+        && o[15]==n[15] && (n[3]|n[7]|n[11])==0 && normal(n[15]);
+}
 // A camera block (12 quadwords): its last four (the viewport's scale and offset) are the same in both.
 bool sameCamera(std::span<const std::uint32_t> older,std::size_t a,std::span<const std::uint32_t> newer,std::size_t b) {
     return std::equal(older.begin()+std::ptrdiff_t(a+32),older.begin()+std::ptrdiff_t(a+48),newer.begin()+std::ptrdiff_t(b+32));
@@ -377,6 +385,24 @@ void blendVif1(Vif1Overlay& out,const Vif1Pairing& pairing,std::span<const std::
                 GsPacketCamera p;p.at=y.start;
                 std::memcpy(p.older.data(),older.data()+x.start,64);std::memcpy(p.newer.data(),w,64);std::memcpy(p.blend.data(),c.blend.data(),64);
                 screen_cameras.push_back(p);
+            }
+            continue;
+        }
+        // The light's camera a fighter's shadow is drawn with, its position halfway, as the fighter in it and the matrix that
+        // lays the shadow on the ground (a rigid transform, below) are. Left at the newer frame's, the shadow lay half a frame's
+        // move off its place in every in-between picture, to and fro as the fighter dashed (the user, 2026-12-21).
+        if(quadwords==light_block && sameLight(older,x.start,newer,y.start)) {
+            float reach=0; // The largest scale: as far in the world as a bone may move.
+            for(std::size_t w=44;w<56;++w)reach=std::max(reach,std::abs(wordFloat(newer[y.start+w])));
+            float moved=0;
+            for(std::size_t w=56;w<59;++w) {const float d=wordFloat(newer[y.start+w])-wordFloat(older[x.start+w]);moved+=d*d;}
+            if(moved<=200.0f*200.0f*reach*reach) {
+                auto* to=out.touch(y);
+                for(std::size_t w=56;w<59;++w) {
+                    const float p=wordFloat(older[x.start+w]),r=wordFloat(newer[y.start+w]);
+                    to[y.start+w]=to[y.start+w+16]=floatWord(r-(1-t)*(r-p));
+                }
+                changed+=6;
             }
             continue;
         }

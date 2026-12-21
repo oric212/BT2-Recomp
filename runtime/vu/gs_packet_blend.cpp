@@ -13,8 +13,9 @@ namespace {
 struct Vertex {std::uint32_t at;bool fog,wide;};
 // placed: every vertex has a place on the texture (places). loose: the key without where in GS memory the texture and its
 // palette lie. colour: its vertices' colours in one value, 0 when its tag does not write them. tinted: textured, blended
-// triangles, whose colours are blended too.
-struct Unit {std::uint64_t key;std::size_t first,count;bool used,placed;std::uint64_t loose,colour;bool tinted;};
+// triangles, whose colours are blended too. flat: art drawn on the screen (the HUD): untextured or its texture in texels (UV), all at
+// one depth; what the game projects from the world has S, T and Q.
+struct Unit {std::uint64_t key;std::size_t first,count;bool used,placed;std::uint64_t loose,colour;bool tinted,flat;};
 // The RGBA a vertex is drawn with and the word its unit writes it at (packed: a channel a word; else all in one).
 struct Tint {std::uint32_t rgba=0,at=0;enum : std::uint8_t {None,Packed,Word} form=None;};
 struct Position {std::int32_t x,y;std::int64_t z;};
@@ -55,7 +56,7 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
         for(unsigned n=0;n<nreg;++n)regs[n]=std::uint8_t(hi>>(4*n)&15);
         std::uint64_t key=mix(lo&~std::uint64_t(0x8000),hi); // Not EOP: only a block's last tag has it.
         bool keyed=false;
-        bool placed=true,tinted=false;
+        bool placed=true,tinted=false,flat=true;
         std::uint64_t loose=key,colour=0;
         tint.form=Tint::None; // Written before this tag: not this unit's to change.
         const auto vertex=[&](std::size_t a,unsigned reg,bool wide) {
@@ -64,11 +65,13 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
                 loose=mix(mix(key,prim),tex0&~addresses);key=mix(mix(key,prim),tex0);keyed=true;
                 const unsigned type=unsigned(prim&7);
                 tinted=type>=3 && type<=5 && (prim>>4&1) && (prim>>6&1);
+                flat=!(prim>>4&1) || (prim>>8&1);
             }
             p.tints.push_back(tint);
             if(tint.form!=Tint::None)colour=mix(colour,tint.rgba);
             p.vertices.push_back({std::uint32_t(a),isFog(reg),wide});
             p.positions.push_back(read(w,p.vertices.back()));
+            flat=flat && p.positions.back().z==p.positions[first].z;
             Place place{0,0};
             if(!(prim>>4&1))placed=false; // Untextured.
             else if(prim>>8&1) { // UV, in 1/16 texels
@@ -118,7 +121,7 @@ void parse(std::span<const std::uint32_t> w,std::size_t start,std::size_t words,
             if(size>end-at)return;
             at+=size;
         }
-        if(p.vertices.size()>first)p.units.push_back({key,first,p.vertices.size()-first,false,placed,loose,colour,tinted});
+        if(p.vertices.size()>first)p.units.push_back({key,first,p.vertices.size()-first,false,placed,loose,colour,tinted,flat});
     }
 }
 
@@ -264,7 +267,7 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
     // world (fixed), or at the same place on the screen. drifts: no partner, of a kind that keeps to the world. corner: its
     // partner is not where the world has it, but one of its vertices is (a polygon clipped anew). block: the newer list's DIRECT block it is in.
     // outvoted: its partner disagrees with its mesh (below).
-    struct Moving {std::size_t first,count;int paired;std::size_t block;bool tinted;bool fixed=false,drifts=false,corner=false,outvoted=false;};
+    struct Moving {std::size_t first,count;int paired;std::size_t block;bool tinted;bool fixed=false,drifts=false,corner=false,outvoted=false,flat=false;};
     struct Scratch {
         Parsed pa,pb;
         struct Keyed {std::uint64_t key;std::int32_t x,y;std::uint32_t unit;}; // An older unit, its first vertex's place.
@@ -285,7 +288,7 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
     auto& [pa,pb,keyed,range,partner,how,old_place,fixed,drifts,in_world,seen,lost,gone,named,found,kinds,own,corners,corners_other,units,vertices,from,now,shift,sum,tints,tint_from,colours,old_colours,group,owner,mesh_count,mesh_units,mesh_fixed,known,has_partner,placed_mesh,whole_mesh]=s;
     units.clear();vertices.clear();from.clear();tints.clear();tint_from.clear();
     const auto add=[&](const Unit& unit,const Unit* older_unit,int paired,std::size_t block,bool stands=false,bool drifting=false,bool corner=false) {
-        units.push_back({vertices.size(),unit.count,paired,block,unit.tinted && older_unit,stands,drifting,corner,false});
+        units.push_back({vertices.size(),unit.count,paired,block,unit.tinted && older_unit,stands,drifting,corner,false,unit.flat});
         for(std::size_t n=0;n<unit.count;++n) {
             vertices.push_back(pb.vertices[unit.first+n]);
             from.push_back(older_unit?read(older,pa.vertices[older_unit->first+n]):Position{});
@@ -347,7 +350,10 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
         own.assign(many,0);
         const Reprojection* view=viewAt(y.start);
         old_place.resize(pb.positions.size());
+        // The HUD is not in the world: a ki gauge filling by a pixel lay within a pixel of where the camera would have had it,
+        // went through the in-between camera and lost its top row in every other picture (the user, 2026-12-21).
         if(view)for(std::size_t n=0;n<many;++n) {
+            if(pb.units[n].flat)continue;
             seen[n]=1;
             for(std::size_t v=pb.units[n].first;v<pb.units[n].first+pb.units[n].count;++v) {
                 if(!reproject(view->older,pb.positions[v],old_place[v]))seen[n]=0;
@@ -558,8 +564,12 @@ std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older
         // screen: one picture without the light, 2026-12-21.)
         const auto& place=now[cornerVertex(corners[r])];
         const bool joins=!(cutAcross(place) && cutDown(place));
+        std::array<std::size_t,2> first{SIZE_MAX,SIZE_MAX}; // The first unit here, in the world and on the screen: the two never join.
         while(e<corners.size() && corners[e]>>32==corners[r]>>32) {
-            if(e>r && joins)group[root(owner[cornerVertex(corners[e])])]=root(owner[cornerVertex(corners[r])]);
+            const std::size_t u=owner[cornerVertex(corners[e])];
+            auto& with=first[units[u].flat];
+            if(with==SIZE_MAX)with=u;
+            else if(joins)group[root(u)]=root(with);
             ++e;
         }
         if(e-r>1) {

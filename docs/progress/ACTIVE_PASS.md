@@ -6,16 +6,18 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
 ## State
 
 - **Branch:** `master`. Last release: v0.6 (2026-12-14).
-- **Gate:** passed 2026-12-21 15:57 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Gate:** passed 2026-12-21 16:38 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players' glitches.
   Find what causes the slowdowns with the benchmark and fix the causes broadly, not one stutter at a time (2026-12-15).
-- **Last pass:** glow in in-between pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Glow between two frames").
+- **Last pass:** shadows, the ki gauge and the text border, from the user's play ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
+  "Shadows and the HUD between two frames").
 
 ## Next
 
-1. **What the user sees in play:** fights with super attacks at 60 fps. Their last logged play (2026-12-17) is older than
-   every fix of 2026-12-20 and 21.
+1. **What the user sees in play:** fights with super attacks at 60 fps. They felt slowdowns on
+   2026-12-21; that session's log shows none in the game's speed (15 of 20,524 fields late by over 1 ms, the worst 2.8 ms) but
+   had no latency log, so gaps between pictures are unknown. If they come again: F8 at the moment, or a latency log.
 2. **Late pictures left** (PROG.md, Numbers): in-between pictures finished late on the GPU or asked for late. Ruled out:
    the graphics card's clock and load, core sharing, thread priority, glow. No single cause
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
@@ -28,6 +30,8 @@ cost in the in-between renderer and at 2x and 8x.
 
 ## Waiting for the user
 
+- **From their play of 2026-12-21** (`work/frames/shadow-hud-text/`, before above after): shadows, dashes, the ki gauge, the text's
+  border; whether the slowdowns are gone.
 - **A super attack at 60 fps:** the flash, the glow's fading, the debris, camera cuts; whether stutters still come.
 - **The destroyed Namek at 60 fps** (`work/frames/namek-fountains/`), **Kaio-ken** (`kaioken/`), **smoke** (`smoke/`), **text and the HUD
   at the edges** (`text-edges/`).

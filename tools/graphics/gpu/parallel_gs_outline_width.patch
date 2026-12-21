@@ -1,0 +1,42 @@
+diff --git a/gs/gs_interface.cpp b/gs/gs_interface.cpp
+index b12ac6a..e70f36c 100644
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -2605,8 +2605,9 @@ uint32_t GSInterface::replacement_2d_texture(uint32_t tex, uint32_t tex_index, c
+ // replacement several times the original's size, those offsets in game pixels stay while the art's strokes become
+ // thin: the shadow reads as a second copy, the outline as a row of steps and ticks. The copies before a sprite, all
+ // with the same replacement, texture coordinates and size and in one other colour, are moved toward it: a
+-// shadow to the offset divided by the replacement's scale (its texels), an outline to a third of its offset (it keeps
+-// a visible width without gaps beside thin strokes), with their edges per sample instead of on whole pixels.
++// shadow to the offset divided by the replacement's scale (its texels), an outline's corners to two thirds of theirs
++// across and half down (as wide each way on the screen), the copies between them to a third (no gap beside thin
++// strokes, which one distance all round left), with their edges per sample instead of on whole pixels.
+ void GSInterface::tighten_replacement_shadow()
+ {
+ 	if (render_pass.primitive_count < 2)
+@@ -2652,7 +2653,13 @@ void GSInterface::tighten_replacement_shadow()
+ 	while (copies < second && copies < most_copies && is_copy(second - 1 - copies))
+ 		copies++;
+ 	const bool outline = copies > 2;
+-	const int divisor = outline ? 3 : scale;
++	const auto is_corner = [&](uint32_t n) {
++		const ivec2 offset = render_pass.positions[3 * (second - n)].pos - letter_pos[0].pos;
++		return offset.x != 0 && offset.y != 0;
++	};
++	bool corners = false;
++	for (uint32_t n = 1; n <= copies; n++)
++		corners = corners || is_corner(n);
+ 	// The letter is drawn on whole pixels, so to the end of its last one; an outline's copies reach as far, their
+ 	// coordinates going on at the same rate, or the outline is missing along the letter's bottom and right.
+ 	ivec2 more(0);
+@@ -2669,8 +2676,9 @@ void GSInterface::tighten_replacement_shadow()
+ 		const ivec2 offset = pos[0].pos - letter_pos[0].pos;
+ 		if (all(equal(offset, ivec2(0))))
+ 			continue;
++		const ivec2 moved = !outline ? offset / scale : corners && !is_corner(n) ? offset / 3 : ivec2(offset.x * 2 / 3, offset.y / 2);
+ 		for (unsigned i = 0; i < 2; i++)
+-			pos[i].pos = letter_pos[i].pos + offset / divisor;
++			pos[i].pos = letter_pos[i].pos + moved;
+ 		if (any(notEqual(more, ivec2(0))))
+ 		{
+ 			auto *attr = render_pass.attributes + 3 * (second - n);

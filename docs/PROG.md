@@ -8,7 +8,7 @@ C++, on a small layer that answers for the PS2. Not an emulator. How and why: th
 even 60 fps fights, then quicker buttons.
 
 - **Release:** [v0.6](https://github.com/oric212/BT2-Recomp/releases/tag/v0.6), 2026-12-14. Later work is on `master`.
-- **Gate:** passed 2026-12-21 15:57 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Gate:** passed 2026-12-21 16:38 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 
 ## What works
@@ -48,6 +48,8 @@ Since v0.6:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | 60 fps: fighters' shadows move evenly and no longer jitter in a dash; the HUD's ki gauge fills without flickering. |
+| 2026-12-21 | HD textures: the black border around text is wider again, and as wide on every side. |
 | 2026-12-21 | 60 fps: glows brighten and fade evenly, debris flies evenly, and a super attack's flash no longer goes out for one picture. |
 | 2026-12-21 | 60 fps: no more 6 seconds at 30 fps after a super attack; four fifths fewer late in-between pictures in replays. |
 | 2026-12-21 | 60 fps: the destroyed Namek's lava fountains, ground and sky no longer jump. |

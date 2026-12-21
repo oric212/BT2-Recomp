@@ -119,6 +119,11 @@ The user: text slightly blurry with a bad shadow, white cubes at the bottom of l
 
 Checked: the CPU fight at five flips, the same picture as before outside the HUD; the benchmark's fight 1 at twelve flips and seven in-between pictures, differences only at text and HUD edges (up to 0.16% of a fight picture); before and after in `work/frames/text-edges/`. Without HD textures nothing changes. Edge smoothing's effect on text was not measured.
 
+**The border wider again** (2026-12-21, the user: "a slight black border like it had before"). At a third of its offset the outline was a
+third of a game pixel wide at the letters' sides. Now the copies at the corners go to two thirds across and half down (about 1.6 screen
+pixels each way at 1280 x 720 widescreen) and those between them to a third, so no gap opens beside thin strokes
+(`tools/graphics/gpu/parallel_gs_outline_width.patch`; `work/frames/shadow-hud-text/text-before-after.png`).
+
 ## The texture names' load (2026-11-02)
 
 With HD textures the main renderer's GS thread spent about 11% of its time in the texture names. Line by line (`profile_lines.py`): CLUT loads of 256 entries (each entry's address computed through the page tables, and whether to read a drawn page's copy decided per entry) and the scan of a 4-bit texture's indices while hashing (per byte, through `std::min` of an initializer list). Now a load takes its entries' offsets from a table made once (CBP's first word plus each entry's place in a page-wide PSMCT32 square) and decides the drawn copy once per page (a palette spans at most two), and the scan takes 16 bytes at a time (SSE2 minimum and maximum). Uploads repeated into unchanged blocks are skipped since earlier the same day (`block_written_`). The CPU fight with HD at 16x, 2,000 flips: the GS threads' work 26.8 to 22.4 s (about 2.2 ms a flip on the main GS thread). The naming log has the same 4,738,397 namings; lit palettes' names vary between runs with the GPU's timing as before (two runs of one build differ as much).

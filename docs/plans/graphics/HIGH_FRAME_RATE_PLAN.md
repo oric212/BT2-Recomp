@@ -862,6 +862,23 @@ In-between pictures had an effect's place halfway but the newer frame's brightne
 - **The cut frame's corners join nothing.** The game cuts polygons to a frame just outside the screen, so a full-screen flash and the sky
   share its corner. Taken as one mesh, the flash moved with the sky and off the screen for one picture (fight 3, flip 9,895).
 
+## Shadows and the HUD between two frames (2026-12-21, the user's play)
+
+The user: shadows at 30 fps look weird, flickering while dashing, the ki gauge looks wrong as it fills. Reproduced in the benchmark's
+fight 1 (flips 2,555 to 2,745: a ki charge, then a dash).
+
+- **Shadows.** The game draws a fighter's shadow into a small map through a light's camera that follows the fighter (a 19-quadword
+  block, the matrix twice in its last eight), then lays the map on the ground with a rigid matrix (quadwords 12 to 15 of a 17-quadword
+  block). The bones and the second matrix were halfway, the light's camera was not: the shadow lay half a frame's move off its place in
+  every in-between picture (6.5 world units in the dash), to and fro at 60 Hz. The light's position now goes halfway too (`vu/vif1_blend.cpp`).
+- **The ki gauge.** Its growing piece moves by a pixel; within a pixel of where the camera would have had it, it was taken for
+  something standing in the world and went through the in-between camera: 0.4 pixels down at flip 2,610, its top row gone in that
+  picture. Art drawn on the screen (untextured or its texture in texels, all at one depth: in the lists looked at, all of
+  the HUD and nothing of the world) no longer goes with the camera or joins a mesh of the world (`vu/gs_packet_blend.cpp`).
+- **Three more dashes looked at** (flips 2,945 to 3,000, 3,305 to 3,345, 3,388 to 3,420): the pictures least like their neighbours show the
+  fighter caught halfway in a fast move and speed lines the game draws anew each frame. The charge's lightning and arcs change shape
+  each frame and stay the newer frame's.
+
 ## Order of work
 
 1. **The command stream of a fight frame — done 2026-10-20** (`BT2_VIF1_DUMP`, versus fight, flips 1,000 to 1,003): two successive frames' VIF1 streams have the same structure, all 12,382 VIF codes in the same order (4,292 unpacks, 879 DIRECT blocks, 2,664 program starts, all at address 0). Their data is equal except in about 100 unpacks: 95 blocks of 34 quadwords and 5 of 12, and 150 of the 879 DIRECT blocks. A 34-quadword block holds GIF tags and integer data (quadwords 0 to 21), two 4 × 4 matrices (22 to 25 and 26 to 29: a rotation and a world position each, the two bones of the skinned-vertex program) and constants; between the frames the rotations turn a little and the positions move. The vertex data does not change. So an in-between picture is: the frame's VIF1 stream with each changing bone matrix halfway (rotation by quaternion, position linearly), the 12-quadword blocks (probably the camera) likewise, the DIRECT blocks as in the newer frame (or their positions halfway where they pair). Open: drawing it without disturbing the real frame's GS memory (a second renderer fed with a copy of GS memory at the frame's start, or the frame drawn into spare memory), and the PATH3 data and texture uploads of the frame.
