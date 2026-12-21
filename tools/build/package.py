@@ -1,6 +1,10 @@
 """Package the player's programs as a release folder and zip under dist/ (docs/guides/release/).
 
-    python tools/build/package.py [--config Release] [--out dist]
+    python tools/build/package.py [--config Release] [--out dist] [--linux build/release-linux]
+
+--linux packages the Linux programs of that build folder instead (docs/plans/linux/LINUX_PORT_PLAN.md): SDL3 in lib/ in
+place of the MSVC DLLs, the Linux guides, a .tar.gz that keeps the programs executable. It reads the programs' glibc
+needs itself, so it runs on Windows too. It makes BT2-Recomp-<version>-linux-x64.tar.gz.
 
 The folder holds what a player needs besides their own game: the game program, the launcher and the runtime
 (build/probe/<config>), the MSVC runtime DLLs they load (Visual Studio's redistributable files, shipped next to the
@@ -11,11 +15,13 @@ image, game executable, texture pack, save, setting or capture of the console go
 Releases follow BT3-Recomp's model (docs/project/LEGAL.md, docs/plans/launcher/RELEASE_PLAN.md): the runtime ships
 with the game's code compiled in; the game's data stays on the player's disc.
 """
-import argparse,json,re,shutil,subprocess,sys,zipfile
+import argparse,json,re,shutil,subprocess,sys,tarfile,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tools/build'));sys.path.insert(0,str(ROOT/'tools/ps2recomp'))
 PROGRAMS=('bt2-game.exe','bt2-launcher.exe','bt2-entry-probe.exe')
+LINUX_PROGRAMS=('bt2-game','bt2-launcher','bt2-entry-probe')
+GLIBC_BASELINE=(2,35) # Ubuntu 22.04's, the build container's (tools/build/linux-release/Containerfile).
 # Left out: the launcher's logo is the game's own title logo (the publishers' artwork); without it the launcher shows its title.
 LEFT_OUT={'logo.png'}
 CRT=('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') # What the programs import (dumpbin /dependents), beyond Windows' own.
@@ -29,7 +35,7 @@ def redistributable(vs_root):
     if not folders:raise SystemExit('Visual Studio has no x64 C runtime redistributable files (VC/Redist/MSVC)')
     return folders[-1]
 
-def notices(dependencies):
+def notices(dependencies,linux=None):
     """THIRD-PARTY-NOTICES.txt: each component the runtime links, with its license text."""
     lock=json.loads((ROOT/'config/parallel_gs.lock.json').read_text(encoding='utf-8'))['parallel-gs']
     gs=next(dependencies.glob('parallel-gs-*'));xx=next(dependencies.glob('xxhash-*'))
@@ -39,6 +45,9 @@ def notices(dependencies):
            ('Vulkan headers (part of Granite)','Apache-2.0 or MIT.',gs/'Granite/third_party/khronos/vulkan-headers/LICENSE.md'),
            ('xxHash','BSD 2-Clause (the library), compiled into the runtime.',xx/'LICENSE'),
            ('Microsoft Visual C++ runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll)','Distributed under the Visual Studio redistributable terms.',None)]
+    if linux:
+        parts[-1:]=[('SDL3 (lib/libSDL3.so.0)','Simple DirectMedia Layer 3.4.22, built unchanged from its source. zlib license.',linux/'lib/SDL3-LICENSE.txt'),
+                    ('GNU C++ library and GCC runtime (linked into the programs)','GPL-3.0 with the GCC Runtime Library Exception.',None)]
     text='Third-party components in this release\n=======================================\n'
     for name,about,path in parts:
         text+=f'\n\n{name}\n{"-"*len(name)}\n{about}\n'
@@ -49,12 +58,19 @@ def notices(dependencies):
 
 def git(*args):return subprocess.run(['git',*args],cwd=ROOT,capture_output=True,text=True,check=True).stdout.strip()
 
-def plan(build,crt):
+def glibc_needed(program):
+    """The newest glibc version a Linux program or library asks for (the version names in its dynamic strings)."""
+    return max((tuple(int(n) for n in v.split(b'.')) for v in re.findall(rb'GLIBC_(\d+\.\d+(?:\.\d+)?)\0',Path(program).read_bytes())),default=(0,))
+
+def plan(build,crt,linux=False):
     """(source, path in the package) for every file; text files as (str contents, path)."""
-    files=[(build/name,name) for name in PROGRAMS]+[(crt/name,name) for name in CRT]
+    if linux:files=[(build/name,name) for name in LINUX_PROGRAMS]+[(build/'lib/libSDL3.so.0','lib/libSDL3.so.0')]
+    else:files=[(build/name,name) for name in PROGRAMS]+[(crt/name,name) for name in CRT]
     files+=[(path,'assets/'+path.relative_to(build/'assets').as_posix()) for path in sorted((build/'assets').rglob('*')) if path.is_file() and path.name not in LEFT_OUT]
-    files+=[(ROOT/'docs/guides/release/README.md','README.txt'),(ROOT/'docs/guides/release/ONLINE_SETUP.md','ONLINE-SETUP.txt'),(ROOT/'docs/guides/release/SAVES.md','SAVES.txt'),(ROOT/'LICENSE','LICENSE.txt')]
-    files+=[(DATA_NOTE,'data/PUT YOUR GAME HERE.txt'),(TEXTURE_NOTE,'data/textures/PUT HD TEXTURE PACKS HERE.txt')]
+    guides=ROOT/'docs/guides/release'/('linux' if linux else '')
+    files+=[(guides/'README.md','README.txt'),(guides/'ONLINE_SETUP.md','ONLINE-SETUP.txt'),(guides/'SAVES.md','SAVES.txt'),(ROOT/'LICENSE','LICENSE.txt')]
+    if linux:files=[(source.read_text(encoding='utf-8') if target.endswith('.txt') else source,target) for source,target in files] # Written with LF line ends.
+    files+=[(DATA_NOTE,'data/PUT YOUR GAME HERE.txt'),(TEXTURE_NOTE.replace('\\','/') if linux else TEXTURE_NOTE,'data/textures/PUT HD TEXTURE PACKS HERE.txt')]
     for source,target in files:
         if FORBIDDEN.search(Path(target).name):raise SystemExit(f'Refused: {target} looks like game content or a build leftover')
         if isinstance(source,Path) and not source.is_file():raise SystemExit(f'Missing: {source}')
@@ -63,13 +79,22 @@ def plan(build,crt):
 def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--config',choices=('Release','Debug'),default='Release');p.add_argument('--out',type=Path,default=ROOT/'dist')
+    p.add_argument('--version',help='The version in the name (default: the tag of the checkout). A Linux package of a release keeps its tag: v1.0.')
+    p.add_argument('--linux',type=Path,metavar='BUILD',help='Package the Linux programs of this build folder.')
+    p.add_argument('--dependencies',type=Path,default=ROOT/'work/dependencies',help='The fetched dependencies, for their licenses (default: %(default)s).')
     a=p.parse_args()
-    from msvc import installation
-    version=git('describe','--tags','--always','--dirty')
-    name=f'BT2-Recomp-{version}'
-    folder=a.out/name;zipped=a.out/(name+'.zip')
-    files=plan(ROOT/'build/probe'/a.config,redistributable(installation()))
-    extra=[(notices(ROOT/'work/dependencies'),'THIRD-PARTY-NOTICES.txt'),
+    version=a.version or git('describe','--tags','--always','--dirty')
+    name=f'BT2-Recomp-{version}'+('-linux-x64' if a.linux else '')
+    folder=a.out/name;zipped=a.out/(name+('.tar.gz' if a.linux else '.zip'))
+    if a.linux:
+        build=a.linux.resolve()/a.config
+        files=plan(build,None,True)
+        for program in (*LINUX_PROGRAMS,'lib/libSDL3.so.0'):
+            if glibc_needed(build/program)>GLIBC_BASELINE:raise SystemExit(f'{program} needs a glibc newer than {GLIBC_BASELINE}: build it in the release container')
+    else:
+        from msvc import installation
+        files=plan(ROOT/'build/probe'/a.config,redistributable(installation()))
+    extra=[(notices(a.dependencies,build if a.linux else None),'THIRD-PARTY-NOTICES.txt'),
            (f"Source code: {git('remote','get-url','origin').removesuffix('.git')} at commit {git('rev-parse','HEAD')} (GPL-3.0, LICENSE.txt).\n"
             "paraLLEl-GS (LGPL-3.0) is built from its repository at the revision in config/parallel_gs.lock.json with the patches in\n"
             "tools/graphics/gpu/ of that source; the build scripts there rebuild it.\n",'SOURCE.txt')]
@@ -77,11 +102,18 @@ def main():
     for source,target in files+extra:
         path=folder/target;path.parent.mkdir(parents=True,exist_ok=True)
         if isinstance(source,Path):shutil.copy2(source,path)
-        else:path.write_text(source,encoding='utf-8',newline='\r\n')
+        else:path.write_text(source,encoding='utf-8',newline='\n' if a.linux else '\r\n')
     zipped.unlink(missing_ok=True)
-    with zipfile.ZipFile(zipped,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-        for path in sorted(folder.rglob('*')):
-            if path.is_file():z.write(path,Path(name)/path.relative_to(folder))
+    if a.linux:
+        def entry(info): # The same owner and rights wherever it is packed; Windows has no executable bit.
+            info.uid=info.gid=0;info.uname=info.gname=''
+            info.mode=0o755 if info.isdir() or info.name.removeprefix(name+'/') in LINUX_PROGRAMS else 0o644
+            return info
+        with tarfile.open(zipped,'w:gz',compresslevel=6) as z:z.add(folder,arcname=name,filter=entry)
+    else:
+        with zipfile.ZipFile(zipped,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+            for path in sorted(folder.rglob('*')):
+                if path.is_file():z.write(path,Path(name)/path.relative_to(folder))
     size=sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
     print(f'{folder} ({len(files)+len(extra)} files, {size/2**20:.0f} MB)\n{zipped} ({zipped.stat().st_size/2**20:.0f} MB)')
 

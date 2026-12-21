@@ -55,10 +55,11 @@ def judge(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--disc', type=Path, required=True)
+    parser.add_argument('--build', default='build/probe', help='Build folder (the Linux release: build/release-linux).')
     parser.add_argument('--report', type=Path, default=ROOT / 'work/bt2-generation/gate-battle.json')
     args = parser.parse_args()
     import run_startup_probe
-    if not run_startup_probe.gpu_build('Release'):
+    if not run_startup_probe.gpu_build('Release', args.build):
         print('Battle run skipped: the Release build has no GPU renderer, and only it draws the 3D frames.')
         return 0
     script = (Path(__file__).with_name('pad-fight.txt')).read_text(encoding='utf-8').strip()
@@ -66,7 +67,7 @@ def main():
     for name in ('BT2_CARD_FOLDER', 'BT2_PLAYER_SETTINGS', 'BT2_VU1_INTERPRET', 'BT2_VU1_NO_HAND_WRITTEN', 'BT2_GPU_GS_SNAPSHOT'):
         env.pop(name, None)
     args.report.unlink(missing_ok=True)  # A failed run leaves no report, never the last run's.
-    done = subprocess.run([sys.executable, str(ROOT / 'tools/ps2recomp/run_startup_probe.py'), '--disc', str(args.disc), '--config', 'Release',
+    done = subprocess.run([sys.executable, str(ROOT / 'tools/ps2recomp/run_startup_probe.py'), '--disc', str(args.disc), '--build', args.build, '--config', 'Release',
                            '--frames', str(FRAMES), '--pad-script', script, '--report', str(args.report)],
                           cwd=ROOT, env=env, capture_output=True, text=True, errors='replace')
     if not args.report.exists():

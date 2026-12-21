@@ -1,0 +1,20 @@
+# The build machine of the Linux release (tools/build/release_linux.py): Ubuntu 22.04, so the programs need glibc 2.35
+# or newer (Ubuntu 22.04, Debian 12, Fedora, SteamOS, Arch and their kin). GCC 12 compiles; SDL3, which 22.04 does not
+# have, is built from its pinned release and shipped next to the programs (lib/libSDL3.so.0). Nothing of the game is in
+# the image: the repository, with its locally generated code, is mounted when the build runs.
+FROM docker.io/library/ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc-12 g++-12 cmake ninja-build python3 git ca-certificates pkg-config file curl \
+        libfreetype-dev libfontconfig-dev \
+        libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+        libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev \
+        libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libibus-1.0-dev \
+    && rm -rf /var/lib/apt/lists/*
+# SDL3, pinned: tag release-3.4.22 at 4efb4a0d95e8187a77f2574d197e6843e483c5bf.
+RUN git clone --filter=blob:none https://github.com/libsdl-org/SDL.git /tmp/sdl \
+    && git -C /tmp/sdl checkout --detach 4efb4a0d95e8187a77f2574d197e6843e483c5bf \
+    && cmake -S /tmp/sdl -B /tmp/sdl/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/sdl3 \
+        -DCMAKE_C_COMPILER=gcc-12 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_STATIC=OFF -DSDL_SHARED=ON \
+    && cmake --build /tmp/sdl/build && cmake --install /tmp/sdl/build \
+    && cp /tmp/sdl/LICENSE.txt /opt/sdl3/LICENSE.txt && rm -rf /tmp/sdl
