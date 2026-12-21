@@ -85,6 +85,7 @@ compiles it. Its handler table is described in `ee_interpreter_handlers.h`; the 
   Each is installed only when the game's code matches the expected hash, and falls back to the generated function
   where its fast path does not apply.
 - `game_patches.*`: the player's optional patches of the executable (widescreen), applied after it is loaded.
+- `voice_lines.*`: Super Saiyan 2 Goku's English win lines, two files early on the disc, read from their places.
 - `struggle_buttons.*`: "Beam struggles by buttons", which turns button presses into the game's own push measure.
 - `hud_widescreen.*`: "Fight HUD at 4:3", each HUD piece's vertices placed where the game computes them (0x113620).
 - Online battles change only what each player sees and their menus, the same way on both PCs: `online_view.*` (each

@@ -453,7 +453,8 @@ bool GsTextureNames::paint(std::uint64_t prim,unsigned context,std::uint64_t off
     covered([&](unsigned page,int block,bool) {
         const bool is_known=known[visit++];
         if(block>=0) {
-            if(!clut_pages_[page])return;
+            // Every page's blocks, watched or not: an upload the paint covered is not repeated by sending it again (Namek's
+            // clear over a palette page and the HUD's bars and digits; their names came from the clear, 2026-12-21).
             if(is_known) {block_written_[page*32+unsigned(block)]=block_painted_[page*32+unsigned(block)]=generation_;late_blocks_[page*32+unsigned(block)]=false;}
             else block_drawn_[page*32+unsigned(block)]=generation_;
             return;

@@ -719,7 +719,9 @@ the [robustness and speed plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md),
 ran more than 1 ms late, how many by a whole field or more, and where: in fights (within four fields of the fight's
 frame wait), loading (disc, file and stream requests or loading waits in the field), films (video decoded) or
 elsewhere. In 60 fps fights it counts the in-between pictures shown, those not ready in time, and those ready but
-left out to keep a steady 30. It counts the pictures the graphics card took longer than a field for, and lists the ten
+left out to keep a steady 30, and the gaps between the pictures presented: how many more than 2 ms off a field, how many
+longer than 1.5 fields and the longest (the limits of `tools/perf/latency_report.py --fights`, without a latency log). It
+counts the pictures the graphics card took longer than a field for, and lists the ten
 worst late fields with their flip and game calls. A crash prints the same summary. A player's `user/last-run.log` holds
 it, so a report of drops comes with its numbers.
 

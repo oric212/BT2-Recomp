@@ -123,6 +123,22 @@ Decided by the user on 2026-10-13: judging sound by comparison instead of by ear
 
 Status does not wait for this step: sound that works in the runs and that the user has heard is marked Operational, like the other subsystems.
 
+## A win line for the wrong opponent (the user, 2026-12-21)
+
+Super Saiyan 2 Goku beats young Gohan and says "Sorry, Grandpa", which belongs to Grandpa Gohan. **The original disc's fault,
+put right in the port** (`ee/voice_lines.*`).
+
+- **How a line is chosen.** `0x10A1E8` takes the winner's own entry for the opponent (a number, or -1 for line 3 or 4 at random)
+  and plays line 30 plus that number through `0x101608`, which plays file base + 100 x fighter + line. The archive holds 100
+  voice files a fighter, Japanese and English apart.
+- **The fault.** Fighter 2's (Super Saiyan 2 Goku's) eight English win lines lie two files early: files 28 to 35 are byte for byte
+  the 30 to 37 of fighters 1 and 3. So every one of its special win lines was the one meant for another opponent. The Japanese
+  files are in their places, and none of the other 139 voice blocks has this shift.
+- **The fix.** For fighter 2 in English, lines 30 to 37 are read two files earlier. Only the file number changes, and only when the
+  function's code is the expected one.
+- **Checked.** A fight to the K.O. against young Gohan with the sound recorded: the line played is the file meant for young Gohan
+  (match 0.64; the next best of the fighter's lines 0.18). What the lines say was not transcribed; the user hears it in play.
+
 ## Stop conditions
 
 A sampling rate that does not divide 48 kHz, PCM outside IOP memory, a bank layout or a SOUNDS request whose meaning BT2's evidence does not settle: stop at a checked boundary, or stay silent and say so. No invented sound, and no BT3 constant used without BT2 evidence. A level set with the user's ear is allowed and is recorded as such.

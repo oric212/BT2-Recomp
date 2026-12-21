@@ -38,6 +38,7 @@ set(BT2_EE_RUNTIME_SOURCES
     runtime/ee/online_lock_on.cpp
     runtime/ee/guest_image.cpp
     runtime/ee/struggle_buttons.cpp
+    runtime/ee/voice_lines.cpp
     runtime/ee/hud_widescreen.cpp
     runtime/services/disc_service.cpp
     runtime/services/fileio_service.cpp
@@ -283,6 +284,9 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-struggle-buttons-tests runtime/tests/struggle_buttons_tests.cpp)
     bt2_ee_target(bt2-struggle-buttons-tests)
     add_test(NAME struggle-buttons COMMAND bt2-struggle-buttons-tests)
+    add_executable(bt2-voice-lines-tests runtime/tests/voice_lines_tests.cpp)
+    bt2_ee_target(bt2-voice-lines-tests)
+    add_test(NAME voice-lines COMMAND bt2-voice-lines-tests)
     add_executable(bt2-hud-widescreen-tests runtime/tests/hud_widescreen_tests.cpp)
     bt2_ee_target(bt2-hud-widescreen-tests)
     add_test(NAME hud-widescreen COMMAND bt2-hud-widescreen-tests)
@@ -464,7 +468,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME disc-sector-bounds COMMAND bt2-disc-sector-tests)
 endif()
 
-foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-hud-widescreen-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
+foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-voice-lines-tests bt2-hud-widescreen-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
     if(TARGET ${bt2_ee_runtime_target})
         target_link_libraries(${bt2_ee_runtime_target} PRIVATE bt2-ee-runtime)
     endif()

@@ -63,6 +63,16 @@ public:
         if(gpu_ms>field_ms)++slow_pictures_;
         slowest_picture_ms_=std::max(slowest_picture_ms_,gpu_ms);
     }
+    // The time between two pictures presented in a row in a 60 fps fight (one of them an in-between picture, or the
+    // frame repeated in its place): a field each when even. The limits are those of tools/perf/latency_report.py --fights.
+    void gap(double ms) {
+        std::lock_guard hold(lock_);
+        const double off=ms>field_ms?ms-field_ms:field_ms-ms;
+        ++gaps_;
+        if(off>2.0)++uneven_gaps_;
+        if(ms>1.5*field_ms)++long_gaps_;
+        longest_gap_ms_=std::max(longest_gap_ms_,ms);
+    }
     std::uint64_t pacedFields() const {std::lock_guard hold(lock_);std::uint64_t n=0;for(const auto f:fields_)n+=f;return n;}
     std::uint64_t lateFields() const {std::lock_guard hold(lock_);std::uint64_t n=0;for(const auto f:late_)n+=f;return n;}
 
@@ -91,6 +101,13 @@ public:
                           static_cast<unsigned long long>(shown),static_cast<unsigned long long>(not_ready),static_cast<unsigned long long>(left_out),static_cast<unsigned long long>(not_made));
             text+=line;
         }
+        if(gaps_) {
+            const double shown_minutes=double(gaps_)*field_ms/60000.0;
+            std::snprintf(line,sizeof line,"Frame drops, 60 fps pictures on screen: %llu gaps, %llu more than 2 ms off a field (%.1f a minute), %llu longer than 1.5 fields, the longest %.1f ms.\n",
+                          static_cast<unsigned long long>(gaps_),static_cast<unsigned long long>(uneven_gaps_),double(uneven_gaps_)/shown_minutes,
+                          static_cast<unsigned long long>(long_gaps_),longest_gap_ms_);
+            text+=line;
+        }
         if(pictures_) {
             std::snprintf(line,sizeof line,"Frame drops, graphics card: %llu of %llu pictures took it longer than a field (the slowest %.1f ms).\n",
                           static_cast<unsigned long long>(slow_pictures_),static_cast<unsigned long long>(pictures_),slowest_picture_ms_);
@@ -108,6 +125,7 @@ private:
     mutable std::mutex lock_;
     std::array<std::uint64_t,std::size_t(Context::Count)> fields_{},late_{},whole_{};
     std::array<std::uint64_t,std::size_t(InBetween::Count)> in_between_{};
+    std::uint64_t gaps_=0,uneven_gaps_=0,long_gaps_=0;double longest_gap_ms_=0;
     std::uint64_t pictures_=0,slow_pictures_=0;double slowest_picture_ms_=0;
     std::vector<Field> worst_;
 };

@@ -105,6 +105,7 @@ private:
     std::optional<Request> last_shown_; // The last picture presented, for showAgain.
     // On the thread: when the last picture was presented, or its time when it waited for its refresh slot.
     std::chrono::steady_clock::time_point last_present_{};
+    std::chrono::steady_clock::time_point last_flipped_{};char last_kind_=0; // The picture before, for the gaps (run).
     mutable std::mutex presents_lock_;Presents presents_; // presents()
     RefreshSlots slots_{refreshPhase()}; // On the thread: the refreshes pictures were presented in (run).
     static double refreshPhase();

@@ -60,5 +60,13 @@ int main() {
         check(has(text,"84 in-between pictures shown, 1 not ready in time, 15 ready but left out to keep a steady 30, 3 not made"));
         check(has(text,"1 of 2 pictures took it longer than a field (the slowest 30.0 ms)"));
     }
+    {
+        DropLog log;
+        log.field({.field=1});
+        check(!has(log.summary(),"on screen")); // No 60 fps pictures: no line.
+        for(unsigned n=0;n<3596;++n)log.gap(DropLog::field_ms+(n%2?0.9:-0.9)); // Even within 1 ms.
+        log.gap(DropLog::field_ms-3);log.gap(DropLog::field_ms+3);log.gap(26.0);log.gap(33.4);
+        check(has(log.summary(),"3600 gaps, 4 more than 2 ms off a field (4.0 a minute), 2 longer than 1.5 fields, the longest 33.4 ms"));
+    }
     std::cout<<"Drop log checks passed\n";
 }

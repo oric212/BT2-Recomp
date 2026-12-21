@@ -300,6 +300,19 @@ the pack's textures are drawn, but a 256-texel texture over 20 game pixels has n
 the texture side can sharpen him: what can is more pixels (the [image quality plan](IMAGE_QUALITY_PLAN.md)'s step 8,
 more samples than 16x, the user's decision) or the game's camera. Closed as a texture matter.
 
+## Solved: the HUD's bars and digits not in HD on Namek (the user, 2026-12-21)
+
+On Planet Namek (stage 14) the fight HUD's bars, gauges and digits showed the original art, on every run; frame and portraits
+were HD. Other stages were right.
+
+- **Cause.** The names are taken from a copy of GS memory that follows the game's uploads and, since "Drawn palettes painted", its
+  sprites over palette pages. On Namek the game clears an area that covers a palette page and the pages of the HUD's art, then
+  uploads that art again. The clear was painted into the copy but noted by block only in the palette page, so the upload looked like a
+  repeat of the last one into unchanged memory and was skipped: the copy stayed black and the names were of black textures.
+- **Fix.** A painted sprite now counts as a write in every block it covers (`GsTextureNames::paint`).
+- **Checked.** The same fight at the same flip before and after: bars, gauges and digits in the pack's art, in the in-between pictures too. A unit
+  test (a clear over both pages, then the same upload) fails without the fix.
+
 ## Solved: characters under water not in HD (the user, 2026-11-12)
 
 **Solved (the user, 2026-12-08):** characters under water are drawn in HD; the notes below are kept as the record.

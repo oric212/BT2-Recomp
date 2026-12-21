@@ -401,6 +401,24 @@ int main() {
         require(!load()->palette_drawn);
     }
     {
+        // A clear painted over a palette page and the next page, where a texture lies (Namek's fights: the HUD's bars and
+        // digits), then the same texture sent again: the same data to the same place, but not a repeated upload.
+        GsTextureNames names;
+        std::vector<std::uint8_t> pixels(64*32/2);
+        for(std::size_t i=0;i<pixels.size();++i)pixels[i]=std::uint8_t(i*7+3);
+        const auto name=[&]{names.reg(0x06,tex0(0x320,2,0x14,6,5,0x300,0,1));return names.name(tex0(0x320,2,0x14,6,5,0x300),0)->texture;};
+        upload(names,0x300,1,0x00,8,2,std::vector<std::uint8_t>(16*4,0x40));
+        upload(names,0x320,2,0x14,64,32,pixels);
+        const auto original=name(); // Page 24 watched from now on; the texture is in page 25.
+        upload(names,0x320,2,0x14,64,32,pixels);
+        require(names.repeated_uploads==1 && name()==original);
+        names.reg(0x4C,24ull|(2ull<<16));names.reg(0x4E,1ull<<32);names.reg(0x47,0x30000);names.reg(0x18,0);
+        names.reg(0x00,6);names.reg(0x01,0x80000000);names.reg(0x05,0);names.reg(0x05,(128ull<<4)|((32ull<<4)<<16));
+        require(names.painted_sprites==1 && name()!=original);
+        upload(names,0x320,2,0x14,64,32,pixels);
+        require(names.repeated_uploads==1 && name()==original);
+    }
+    {
         // The copy before an upload over a drawn palette: asked for once, at that upload, for the palette's page; once the
         // renderer hands it back, the drawn palette loaded before the next such upload is known, with the copy's entries.
         GsTextureNames names;
