@@ -58,11 +58,13 @@ public:
     // A new frame (each flip): the time first uses may wait for the loader starts again.
     void startFrame();
     // The lit variant closest in colour (texture_colours.h) to a texture of the pack's texture hash and
-    // format under a palette it has no file for. `key` none: no variant within variant_limit (or none in
+    // format under a palette it has no file for, and the change of its colours to the texture's own (`fit`), which the
+    // renderer draws it with. `key` none: no variant within variant_limit (or none in
     // the pack); `loading`: the loader is still reading the variants' colours.
-    struct Choice {std::optional<Key> key;bool loading=false;};
+    struct Choice {std::optional<Key> key;bool loading=false;TextureColours::Fit fit;};
     Choice closest(std::uint64_t texture,std::uint32_t format,const TextureColours& wanted);
-    // The root mean square colour difference (0 to 255) beyond which a variant is not drawn. An approximate
+    // The root mean square colour difference (0 to 255) beyond which a variant is not drawn; since 2026-12-21 what is
+    // left of it after the fit (Kaio-ken's red bodies kept the pack's normal colours, 45 to 70 away). An approximate
     // lighting is accepted (the user, 2026-10-26): measured in a fight, half the palettes are within 9 of a
     // variant, 95 % within 40; the few far beyond (up to about 240) are flashes and fades whose nearest
     // variant is another look altogether, and stay original. Raised from 48 (2026-11-12, the user: fighters popping

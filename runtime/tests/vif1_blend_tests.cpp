@@ -116,6 +116,53 @@ void gsPacketTests() {
     bool own=true;
     for(std::size_t f=0;f<decals_newer.size();++f)own=own && (word(*decals,f,0,4)&0xFFFF)==(decals_newer[f].x-3)*16;
     check(own,"each decal moves halfway to the one at its texture place");
+    // What stands still in the world goes through the in-between camera. A row of one kind 30 pixels apart, the camera
+    // moving it 40 pixels right, sent in the other order, with one more that came into view: nearness alone would pair
+    // each with a neighbour (a lava fountain's segments); each moves back 20 pixels, the new one too.
+    const std::size_t camera_words=2+48; // STCYCL, UNPACK V4-32 of 12 quadwords
+    const auto seen=[&](float tx,const std::vector<std::uint32_t>& packets,float ty=0) {
+        std::vector<std::uint32_t> l{0x01000101u,0x6C0C0000u};
+        const float m[48]={1000,0,0,0, 0,1000,0,0, 300,200,0,1, tx,ty,3000000,0, 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, 1000,0,0,0, 0,1000,0,0, 0,0,1000,0, 2048,2048,1000,1};
+        for(const float v:m)l.push_back(bits(v));
+        l.insert(l.end(),packets.begin(),packets.end());
+        return l;
+    };
+    const auto at=[&](const std::vector<std::uint32_t>& l){return std::vector<std::uint32_t>(l.begin()+std::ptrdiff_t(camera_words),l.end());};
+    std::vector<Flame> row_older,row_newer;
+    for(unsigned n=0;n<10;++n)row_older.push_back({0x2BD0,200+n*30,200,30000,1});
+    for(auto f=row_older.rbegin();f!=row_older.rend();++f)row_newer.push_back({0x2BD0,f->x+40,200,30000,2});
+    row_newer.push_back({0x2BD0,210,200,30000,2});
+    const auto row=blendVif1(seen(1000,flames(row_older,0x00400040u)),seen(5000,flames(row_newer,0x00400040u)),0.5f);
+    check(row.has_value(),"a row in the world blends");
+    bool still=true;
+    for(std::size_t f=0;f<row_newer.size();++f)for(unsigned corner=0;corner<4;++corner) {
+        const auto xy=word(at(*row),f,corner,4);
+        still=still && (xy&0xFFFF)==(row_newer[f].x+(corner&1)*8-20)*16 && (xy>>16)==(200+(corner>>1)*8)*16;
+    }
+    check(still,"what stands still in the world goes through the in-between camera, also what came into view");
+    // A backdrop of squares sharing corners, each in a block of its own; one more of them leaves those after it without
+    // their partner (the blocks pair in order), and the whole backdrop still moves with the camera.
+    const auto backdrop=[&](const std::vector<Flame>& squares) {
+        std::vector<std::uint32_t> l;
+        for(const auto& q:squares) {const auto one=flames({q},0x00400040u);l.insert(l.end(),one.begin(),one.end());}
+        return l;
+    };
+    const auto sky=blendVif1(seen(1000,backdrop({{0x2BE0,600,100,30000,1},{0x2BE2,616,100,30000,1},{0x2BE3,624,100,30000,1}})),
+                             seen(5000,backdrop({{0x2BE0,640,100,30000,1},{0x2BE1,648,100,30000,1},{0x2BE2,656,100,30000,1},{0x2BE3,664,100,30000,1}})),0.5f);
+    check(sky.has_value(),"a backdrop blends");
+    const auto sky_packets=at(*sky);const std::size_t square=backdrop({{0x2BE0,600,100,30000,1}}).size();
+    bool whole=true;
+    for(unsigned n=0;n<4;++n)for(unsigned corner=0;corner<4;++corner)whole=whole && (sky_packets[n*square+1+8+8+corner*6+4]&0xFFFF)==(640+n*8+(corner&1)*8-20)*16;
+    check(whole,"a backdrop with one more polygon moves whole with the camera");
+    // Its corners on the line the game cuts at (y 26 pixels above the frame, 1798) stay on it: moved with the camera the cut
+    // came into the frame.
+    const auto cut_sky=blendVif1(seen(1000,backdrop({{0x2BE0,600,1758,30000,1},{0x2BE1,608,1758,30000,1}}),1000),
+                             seen(1000,backdrop({{0x2BE0,600,1798,30000,1},{0x2BE1,608,1798,30000,1}}),5000),0.5f);
+    check(cut_sky.has_value(),"a backdrop cut above the frame blends");
+    const auto cut_packets=at(*cut_sky);
+    bool held=true;
+    for(unsigned n=0;n<2;++n)for(unsigned corner=0;corner<4;++corner)held=held && cut_packets[n*square+1+8+8+corner*6+4]>>16==(corner>>1?1786u:1798u)*16;
+    check(held,"a backdrop's corners on the clip line stay there, the others move with the camera");
 }
 }
 

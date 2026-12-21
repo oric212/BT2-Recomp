@@ -39,6 +39,8 @@ struct Slot
 	vec4 scale;  // Texels to the image's coordinates: xy multiply, zw add.
 	vec4 size;   // Width and height in texels; z, w non-zero: S, T clamped to the region.
 	vec4 region; // The first and last texels of the clamp (x, y, x, y).
+	vec4 gain;   // A replacement's colours to the texture's own lighting: colour * gain + offset (0 to 255).
+	vec4 offset;
 };
 
 layout(set = 0, binding = 3, std140) uniform Pass
@@ -135,7 +137,7 @@ vec4 texel(uint slot_index, vec3 stq, bool perspective)
 	vec2 texels = perspective ? stq.xy / stq.z * slot.size.xy : stq.xy;
 	vec2 clamped = clamp(texels, slot.region.xy + 0.5, slot.region.zw + 0.5);
 	texels = mix(texels, clamped, notEqual(slot.size.zw, vec2(0.0)));
-	return floor(sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0 + 0.5);
+	return floor(clamp(sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0 * slot.gain + slot.offset, 0.0, 255.0) + 0.5);
 }
 
 void main()

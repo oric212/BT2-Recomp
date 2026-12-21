@@ -30,7 +30,7 @@ struct Triangle {
     float s[4],t[4],q[4],s2[4],t2[4],q2[4];
     std::uint32_t info[4];
 };
-struct Slot {float scale[4],size[4],region[4];};
+struct Slot {float scale[4],size[4],region[4],gain[4],offset[4];};
 struct Uniforms {std::uint32_t area[4],buffers[4],memory[4];Slot slots[slotCount];};
 struct SlotKey {
     std::uint32_t texture;bool clamp_s,clamp_t,linear;
@@ -325,7 +325,9 @@ bool fighters(const NativeRenderPass& pass,NativeContext& context) {
                 const auto& region=texture.info.region;
                 u.slots[s]={{texture.info.sizes.z,texture.info.sizes.w,texture.info.bias.x,texture.info.bias.y},
                             {texture.info.sizes.x,texture.info.sizes.y,key.clamp_s?1.0f:0.0f,key.clamp_t?1.0f:0.0f},
-                            {region.x,region.y,region.z,region.w}};
+                            {region.x,region.y,region.z,region.w},
+                            {texture.recolour.gain[0],texture.recolour.gain[1],texture.recolour.gain[2],1.0f},
+                            {texture.recolour.offset[0],texture.recolour.offset[1],texture.recolour.offset[2],0.0f}};
                 const bool clamp=key.clamp_s || key.clamp_t;
                 const auto sampler=key.linear?(clamp?Vulkan::StockSampler::LinearClamp:Vulkan::StockSampler::LinearWrap)
                                              :(clamp?Vulkan::StockSampler::NearestClamp:Vulkan::StockSampler::NearestWrap);

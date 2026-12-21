@@ -93,7 +93,7 @@ struct GpuGsBackend::State {
     std::vector<LatePage> late_pages; // For the late ones.
     // The lit variant chosen for each drawn palette (texture and format mixed, palette); none: drawn as the original.
     struct PairHash {std::size_t operator()(const std::pair<std::uint64_t,std::uint64_t>& k) const {return std::size_t(k.first^(k.second*0xC2B2AE3D27D4EB4Full));}};
-    std::unordered_map<std::pair<std::uint64_t,std::uint64_t>,std::optional<HdTexturePack::Key>,PairHash> variants;    Vulkan::ImageHandle missing_marker; // BT2_HD_SHOW_MISSING: drawn for a texture without a replacement.
+    std::unordered_map<std::pair<std::uint64_t,std::uint64_t>,HdTexturePack::Choice,PairHash> variants;    Vulkan::ImageHandle missing_marker; // BT2_HD_SHOW_MISSING: drawn for a texture without a replacement.
     std::filesystem::path dump_folder;std::unordered_set<std::string> dumped; // BT2_TEXTURE_DUMP.
     // BT2_GIF_DUMP=<first flip>:<flips>:<file>: the main renderer's input over those flips, as records
     // 'T' size data (a GIF transfer), 'P' index value (a privileged register), 'F' flip (a flip's end);
@@ -638,11 +638,17 @@ void GpuGsBackend::replaceTextures(GsTextureNames& names) {
                     if(choice.loading)loading=true;
                     else {
                         if(state_->variants.size()>=4096)state_->variants.clear();
-                        chosen=state_->variants.emplace(at,choice.key).first;
+                        chosen=state_->variants.emplace(at,choice).first;
                     }
                 }
             }
-            if(chosen!=state_->variants.end() && chosen->second)image=look(chosen->second->palette);
+            if(chosen!=state_->variants.end() && chosen->second.key) {
+                image=look(chosen->second.key->palette);
+                auto& recolour=state_->gs.texture_replacement_recolour;
+                const auto& fit=chosen->second.fit;
+                recolour.enabled=image!=nullptr;
+                std::copy(fit.gain.begin(),fit.gain.end(),recolour.gain);std::copy(fit.offset.begin(),fit.offset.end(),recolour.offset);
+            }
         }
         if(!image && loading)state_->gs.texture_replacement_pending=true; // The original is not kept meanwhile.
         if(!image && !loading && !state_->dump_folder.empty())dumpTexture(names,desc.tex0.bits,name->has_palette?name->textUsed():name->text());

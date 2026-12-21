@@ -181,9 +181,12 @@ HdTexturePack::Choice HdTexturePack::closest(std::uint64_t texture,std::uint32_t
     float least=candidates.front().detail;
     for(const auto& c:candidates)least=std::min(least,c.detail);
     const float equal=least+std::max(0.15f,0.1f*least); // Detail distances are log ratios.
-    const Key* best=nullptr;float nearest=0;
+    const Key* best=nullptr;const TextureColours* best_level=nullptr;float nearest=0;
     for(const auto& c:candidates)
-        if(c.detail<=equal && (!best || c.colour<nearest)) {best=c.key;nearest=c.colour;}
+        if(c.detail<=equal && (!best || c.colour<nearest)) {best=c.key;best_level=c.level;nearest=c.colour;}
+    // Its colours taken to the game's: the limit is on what that leaves.
+    const auto fit=TextureColours::fit(wanted,*best_level).value_or(TextureColours::Fit{});
+    nearest=TextureColours::distance(wanted,fit.apply(*best_level)).value_or(nearest);
     if(choice_log_) {
         // One line a choice: texture, format, the game's width and mean spread, the chosen palette (0: none within the
         // limit), then each candidate's palette, detail distance, colour distance and mean spread.
@@ -196,11 +199,11 @@ HdTexturePack::Choice HdTexturePack::closest(std::uint64_t texture,std::uint32_t
             for(unsigned k=0;k<TextureColours::cells;++k)if(wanted.cover[k]>=1.0f/16 && c.level->cover[k]>=1.0f/16) {v+=c.level->spread[k];++m;}
             std::fprintf(choice_log_," %016llx:%.1f:%.1f:%.1f",(unsigned long long)c.key->palette,c.detail,c.colour,m?v/float(m):0.0f);
         }
-        std::fputc('\n',choice_log_);
+        std::fprintf(choice_log_," fit %.2f,%.2f,%.2f %.0f,%.0f,%.0f left %.1f\n",fit.gain[0],fit.gain[1],fit.gain[2],fit.offset[0],fit.offset[1],fit.offset[2],nearest);
     }
     if(nearest>variant_limit) {++variants_too_far;return {};}
     ++variants_chosen;
-    return {*best,false};
+    return {*best,false,fit};
 }
 
 void HdTexturePack::waitLoaded() {

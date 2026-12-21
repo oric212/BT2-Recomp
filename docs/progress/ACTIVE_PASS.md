@@ -7,7 +7,7 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-21 12:13 with the 5 ms margin, the text and HUD changes (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-21 14:28 with Kaio-ken's colours, the Namek pairing and the smoke (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -38,6 +38,19 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
   memory freed under the lock is freed after it. No lock hold over 2 ms in any fight. The committed
   `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
   and the whole stack now round-trips with `fetch_parallel_gs.py`.
+
+**Done 2026-12-21, fifth pass: Kaio-ken, the destroyed Namek's fountains, smoke.**
+- **Kaio-ken with HD textures** ([HD plan](../plans/graphics/HD_TEXTURES_PLAN.md), step 9): the variant's colours fitted to the
+  game's; patch `parallel_gs_replacement_recolour.patch`, the last in the lock.
+- **The fountains and the sky** in in-between pictures ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The destroyed
+  Namek's fountains"): what stands still in the world goes through the in-between camera; the blend no dearer than before. The user saw the top
+  row flicker in the test window: the sky's cut edge moved into the frame, fixed before the commit.
+- **Paced replays** of fights 1 and 2 level with the build before ([December history](2026-12.md)).
+- **Smoke** soft where it meets the scene, with finer detail ([hybrid plan](../plans/graphics/HYBRID_RENDERING_PLAN.md), step 3).
+- **The build folder held an older program from about 12:10 to 12:23** that day (restored before the gate, whose Release run
+  tested it); the scripted fight was run again at 12:24 with the right one, same hash. Before a gate: delete
+  `bt2-entry-probe.exe` if it was swapped, or Ninja takes it as built.
+- Waiting: the user's look at all three (`work/frames/kaioken/`, `namek-fountains/`, `smoke/`).
 
 **Done 2026-12-21, fourth pass: the margin, the threads, text and the HUD.**
 - **5 ms margin** for early in-between pictures; core sharing ruled out; the slow pictures have no single cause
@@ -124,10 +137,8 @@ line and the early-times CSV), `abreport.py <runs>` (fight 1's first 40 s).
 
 ## Open from the user's play
 
-- **The destroyed Namek's flicker at 60 fps is not fixed** (2026-12-21: "slightly better than before"). What is known to be
-  left: thin slivers of lava in fast camera moves (CPU fight, stage 15, flips 704 to 716, which scored the same before
-  and after the fix). Whether that is all the user sees is not known: start from pictures of their own fights there
-  (the benchmark's fights 2 and 4), not from the CPU fight alone.
+- **The destroyed Namek's flicker at 60 fps:** the fountains and the sky fixed 2026-12-21 (fifth pass), not yet seen by the user. If
+  they still see it: thin slivers of lava in fast camera moves are left (CPU fight, stage 15, flips 704 to 716).
 
 ## Waiting for the user
 

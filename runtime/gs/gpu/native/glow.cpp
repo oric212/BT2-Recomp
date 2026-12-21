@@ -7,13 +7,16 @@
 #include "gs/gpu/native/shaders/glow_spv.h"
 #include <algorithm>
 #include <climits>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace {
 using namespace ParallelGS;
 
 constexpr std::uint32_t slotCount=8; // Texture bindings of shaders/glow.comp.
-constexpr std::uint32_t flagGouraud=1,flagPerspective=2,flagTcc=4,flagColclamp=8,flagFix=16,flagZtest=32,flagZgreater=64,flagMinusDestination=128,flagParallelogram=256,flagPerSample=512;
+constexpr std::uint32_t flagGouraud=1,flagPerspective=2,flagTcc=4,flagColclamp=8,flagFix=16,flagZtest=32,flagZgreater=64,flagMinusDestination=128,flagParallelogram=256,flagPerSample=512,flagSoft=1024,flagDetail=2048;
 
 struct Triangle {
     std::int32_t x[4],y[4];
@@ -21,7 +24,7 @@ struct Triangle {
     float s[4],t[4],q[4];
     std::uint32_t info[4];
 };
-struct Slot {float scale[4],size[4],region[4];};
+struct Slot {float scale[4],size[4],region[4],gain[4],offset[4];};
 struct Uniforms {std::uint32_t area[4],buffers[4],memory[4],run[4];Slot slots[slotCount];};
 
 // A texture as a slot binds it: its index in the render pass, which coordinates clamp, the filter.
@@ -30,13 +33,31 @@ struct SlotKey {
     bool operator==(const SlotKey&) const=default;
 };
 
+// Smoke and dust: a small texture (at most 64 x 64 texels) blended over the scene on a quad that faces the camera (it leans
+// from the screen by less than half its size; what lies on the ground or a wall leans more). The size of its picture in
+// game pixels, or 0 when it is none. The lean from the depths, which fall as one over the distance (pixels_a_unit: how
+// large a thing as far away as it is wide is drawn).
+constexpr float pixels_a_unit=432.0f;
+float facingSize(const Triangle& tri) {
+    float side=0;
+    for(int v=0;v<3;++v)side=std::max(side,std::hypot(float(tri.x[v]-tri.x[(v+1)%3]),float(tri.y[v]-tri.y[(v+1)%3]))/16.0f);
+    const auto [lo,hi]=std::minmax({tri.z[0],tri.z[1],tri.z[2]});
+    if(side<4 || !lo)return 0;
+    return float(hi-lo)/float(hi)*pixels_a_unit<0.5f*side?side:0;
+}
+// BT2_SMOKE: 0 as the game draws it, 1 soft where it meets the scene, 2 finer detail, 3 both.
+int smokeLook() {
+    static const int look=[]{const char* v=std::getenv("BT2_SMOKE");return v?std::atoi(v):3;}();
+    return look;
+}
+
 std::uint32_t mode(std::uint32_t blend_mode,int offset,int bits) {return (blend_mode>>offset)&((1u<<bits)-1u);}
 }
 
 // A triangle, strip or fan with a texture, blended, depth-tested, into a PSMCT32 frame with the depth buffer masked; no fog,
 // antialiasing, alpha or destination alpha test; blending (Cs - 0 or Cd) x (As or FIX) / 128 + Cd, MODULATE, one mip level.
 // Its program (also made when the passes start: gpu/pipeline_warmup.h).
-void glowPrepare(Vulkan::Device& device) {nativeComputeProgram(device,glow_spv,2,0,1,slotCount,1);}
+void glowPrepare(Vulkan::Device& device) {nativeComputeProgram(device,glow_spv,2,0,1,slotCount,2);}
 
 bool glowDraw(const RegisterState& registers) {
     const auto& prim=registers.prim.desc;
@@ -67,6 +88,7 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
 
     std::vector<Triangle> triangles;triangles.reserve(rp.num_primitives);
     std::vector<SlotKey> keys; // Per triangle.
+    std::uint64_t smoke=0; // Pixels of its triangles' boxes.
     int lo_x=INT_MAX,lo_y=INT_MAX,hi_x=INT_MIN,hi_y=INT_MIN;
     for(std::uint32_t n=0;n<rp.num_primitives;++n) {
         const auto& prim=pass.primitives[n];
@@ -125,6 +147,14 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
         if(bb.z<bb.x || bb.w<bb.y)return false;
         tri.x[3]=bb.x;tri.y[3]=bb.y;tri.z[3]=std::uint32_t(bb.z)|(std::uint32_t(bb.w)<<16);
         tri.info[0]=flags;tri.info[1]=(prim.alpha>>ALPHA_AFIX_OFFSET)&0xFFu;tri.info[2]=prim.fbmsk;
+        if(smokeLook() && b==BLEND_RGB_DEST && c==BLEND_ALPHA_SOURCE && tex0.TW<=6 && tex0.TH<=6)if(const float side=facingSize(tri);side>0) {
+            // It fades over a third of its size in depth before what is behind it.
+            if(smokeLook()&1)tri.info[0]|=flagSoft;
+            if((smokeLook()&2) && side>16)tri.info[0]|=flagDetail;
+            const float fade=pixels_a_unit/(side*0.33f);
+            std::memcpy(&tri.info[1],&fade,4);
+            smoke+=std::uint64_t(prim.bb.z-prim.bb.x+1)*std::uint64_t(prim.bb.w-prim.bb.y+1);
+        }
         triangles.push_back(tri);
         lo_x=std::min<int>(lo_x,bb.x);lo_y=std::min<int>(lo_y,bb.y);hi_x=std::max<int>(hi_x,bb.z);hi_y=std::max<int>(hi_y,bb.w);
     }
@@ -135,7 +165,10 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
     std::uint64_t boxes=0;
     for(const auto& tri:triangles)
         boxes+=std::uint64_t((tri.z[3]&0xFFFFu)-std::uint32_t(tri.x[3])+1)*std::uint64_t((tri.z[3]>>16)-std::uint32_t(tri.y[3])+1);
-    if(boxes<512u*448u)return false;
+    // Smoke from a fourteenth of that on, for its look, unless the pictures are small (2,048 pixels on average): hits pile
+    // hundreds of sparks and flashes on a small place, where few pixels each go through all of them (200 on 66 x 85 pixels
+    // took 1.5 ms here and 0.16 in the renderer: the CPU fight, flip 947).
+    if(boxes<512u*448u && (smoke<16384u || boxes<triangles.size()*2048u))return false;
     // Runs of consecutive triangles that use at most slotCount textures: one dispatch each, in order.
     struct Run {std::uint32_t first,count;std::vector<SlotKey> slots;};
     std::vector<Run> runs;
@@ -160,10 +193,10 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
     uniforms.buffers[0]=frame.FBP*32u;uniforms.buffers[1]=frame.FBW;uniforms.buffers[2]=zbuf.ZBP*32u;uniforms.buffers[3]=frame.FBW;
     uniforms.memory[0]=gs.get_vram_size()/4u;uniforms.memory[1]=1u<<(pass.sampling_rate_x_log2+pass.sampling_rate_y_log2);
     uniforms.memory[2]=1;uniforms.memory[3]=1; // Reference planes present; a 24-bit depth buffer.
-    auto* program=nativeComputeProgram(device,glow_spv,2,0,1,slotCount,1); // As glowPrepare.
+    auto* program=nativeComputeProgram(device,glow_spv,2,0,1,slotCount,2); // As glowPrepare.
     gs.record_native_work([&](Vulkan::CommandBuffer& cmd) {
         cmd.set_program(program);
-        cmd.set_specialization_constant_mask(1);
+        cmd.set_specialization_constant_mask(3);
         cmd.set_specialization_constant(0,uniforms.memory[1]);
         cmd.set_storage_buffer(0,0,gs.get_vram_buffer());
         cmd.set_storage_buffer(0,1,*buffer);
@@ -171,7 +204,8 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
             const auto& run=runs[r];
             if(r)cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                              VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,VK_ACCESS_2_SHADER_STORAGE_READ_BIT|VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-            Uniforms u=uniforms;
+            Uniforms u=uniforms;std::uint32_t features=0; // As the shader's FEATURES.
+            for(auto n=run.first;n<run.first+run.count;++n)if(triangles[n].info[0]&(flagSoft|flagDetail))features|=1;
             u.run[0]=run.first;u.run[1]=run.count;
             for(std::uint32_t s=0;s<slotCount;++s) {
                 const auto& key=run.slots[std::min<std::size_t>(s,run.slots.size()-1)];
@@ -179,13 +213,17 @@ bool glow(const NativeRenderPass& pass,NativeContext& context) {
                 const auto& region=texture.info.region;
                 u.slots[s]={{texture.info.sizes.z,texture.info.sizes.w,texture.info.bias.x,texture.info.bias.y},
                             {texture.info.sizes.x,texture.info.sizes.y,key.clamp_s?1.0f:0.0f,key.clamp_t?1.0f:0.0f},
-                            {region.x,region.y,region.z,region.w}};
+                            {region.x,region.y,region.z,region.w},
+                            {texture.recolour.gain[0],texture.recolour.gain[1],texture.recolour.gain[2],1.0f},
+                            {texture.recolour.offset[0],texture.recolour.offset[1],texture.recolour.offset[2],0.0f}};
+                for(int k=0;k<3;++k)if(texture.recolour.gain[k]!=1.0f || texture.recolour.offset[k]!=0.0f)features|=2;
                 const bool clamp=key.clamp_s || key.clamp_t;
                 const auto sampler=key.linear?(clamp?Vulkan::StockSampler::LinearClamp:Vulkan::StockSampler::LinearWrap)
                                              :(clamp?Vulkan::StockSampler::NearestClamp:Vulkan::StockSampler::NearestWrap);
                 cmd.set_texture(0,3+s,*texture.view,sampler);
             }
             *static_cast<Uniforms*>(cmd.allocate_constant_data(0,2,sizeof u))=u;
+            cmd.set_specialization_constant(1,features);
             cmd.dispatch((width+7)/8,(height+7)/8,1);
         }
     });

@@ -340,7 +340,7 @@ void blendVif1(Vif1Overlay& out,const Vif1Pairing& pairing,std::span<const std::
     std::size_t changed=0,others=0;
     // Each camera's screen matrices (its first eight quadwords, as the newer frame has them) and their blend.
     struct Camera {std::array<std::uint32_t,32> newer,blend;};
-    std::vector<Camera> cameras;
+    std::vector<Camera> cameras;std::vector<GsPacketCamera> screen_cameras;
     // A fighter's bones (quadwords 0 to 7 of its pieces' constant blocks) are blended only all together: when one turned
     // or moved too far (a fighter spinning round in a frame: 19 bones past 150 degrees, flip 1,295 of the CPU fight),
     // those left at the newer pose beside blended ones made a body of two poses. Then the whole fighter is the newer
@@ -371,6 +371,13 @@ void blendVif1(Vif1Overlay& out,const Vif1Pairing& pairing,std::span<const std::
                 c.blend[w]=floatWord(fq-(1-t)*(fq-fp));
             }
             cameras.push_back(c);
+            // One that projects (its w is not constant) with a viewport after it is the packets' camera too.
+            const auto* w=newer.data()+y.start;
+            if((w[3]|w[7]|w[11])!=0 && !(w[33]|w[34]|w[35]|w[36]|w[38]|w[39])) {
+                GsPacketCamera p;p.at=y.start;
+                std::memcpy(p.older.data(),older.data()+x.start,64);std::memcpy(p.newer.data(),w,64);std::memcpy(p.blend.data(),c.blend.data(),64);
+                screen_cameras.push_back(p);
+            }
             continue;
         }
         // Rigid transforms (bones) where the older frame has one at the same place (the pair's unpacks have the
@@ -441,7 +448,7 @@ void blendVif1(Vif1Overlay& out,const Vif1Pairing& pairing,std::span<const std::
             changed+=16;
         }
     }
-    changed+=3*blendGsPackets(out,older,newer,t,pairing.older_directs,pairing.newer_directs); // vu/gs_packet_blend.h
+    changed+=3*blendGsPackets(out,older,newer,t,pairing.older_directs,pairing.newer_directs,&screen_cameras); // vu/gs_packet_blend.h
     if(blended)*blended=changed;
     if(unmatched)*unmatched=b->size()-pairs->size();
     if(refused)*refused=others;

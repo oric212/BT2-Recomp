@@ -469,6 +469,31 @@ int main() {
         require(*TextureColours::distance(drawn,drawn)==0.0f && *TextureColours::distance(lined,plain)>40);
     }
     {
+        // Kaio-ken (the user, 2026-12-21): the game blends a body's palette towards red; the fit finds the blend, from the
+        // cells' averages, or from the spreads on plain skin with lines (all cells alike).
+        const auto body=[](float blend,bool alike) {
+            TextureColours c;c.width=64;
+            const auto add=[&](unsigned cell,float r,float g,float b,float n) {
+                c.add(cell,r+(255-r)*blend,g+(40-g)*blend,b+(40-b)*blend,1,n);
+            };
+            for(unsigned cell=0;cell<TextureColours::cells;++cell) {
+                const float shade=alike?1.0f:0.4f+0.04f*float(cell);
+                add(cell,240*shade,200*shade,160*shade,220);add(cell,20,10,10,36);
+            }
+            c.finish();return c;
+        };
+        for(const bool alike:{false,true}) {
+            const auto normal=body(0,alike),red=body(0.5f,alike);
+            const auto fit=*TextureColours::fit(red,normal);
+            require(*TextureColours::distance(red,normal)>40 && *TextureColours::distance(red,fit.apply(normal))<4);
+            for(unsigned k=0;k<3;++k)require(std::abs(fit.gain[k]-0.5f)<0.06f);
+            require(std::abs(fit.offset[0]-127.5f)<14 && std::abs(fit.offset[1]-20)<12);
+        }
+        const auto same=body(0,false);
+        const auto none=*TextureColours::fit(same,same);
+        for(unsigned k=0;k<3;++k)require(std::abs(none.gain[k]-1)<0.001f && std::abs(none.offset[k])<0.1f);
+    }
+    {
         // A body lit anew, or with its lines fading in (Frieza's tail at flip 6,640 of the user's fight): the game's
         // lines are fainter than the lined variant's, and its colour is a little nearer the plain one, so the
         // colour alone chose the plain one. Detail first keeps the lines; a texture the game draws plain still

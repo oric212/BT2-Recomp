@@ -57,6 +57,41 @@ std::optional<float> TextureColours::detailDistance(const TextureColours& game,c
     return d>=0?d:-2*d;
 }
 
+std::optional<TextureColours::Fit> TextureColours::fit(const TextureColours& game,const TextureColours& variant) {
+    constexpr float covered=1.0f/16,noise=4; // As distance() and detailDistance().
+    std::array<float,3> g{},v{},vv{},gv{};float game_spread=0,variant_spread=0,n=0;
+    for(unsigned c=0;c<cells;++c) {
+        if(game.cover[c]<covered || variant.cover[c]<covered)continue;
+        const float w=game.cover[c];
+        n+=w;game_spread+=w*game.spread[c];variant_spread+=w*variant.spread[c];
+        for(unsigned k=0;k<3;++k) {
+            g[k]+=w*game.rgb[c][k];v[k]+=w*variant.rgb[c][k];
+            vv[k]+=w*variant.rgb[c][k]*variant.rgb[c][k];gv[k]+=w*game.rgb[c][k]*variant.rgb[c][k];
+        }
+    }
+    if(n<=0)return std::nullopt;
+    const float ratio=std::clamp((game_spread/n+noise)/(variant_spread/n+noise),0.0f,1.5f);
+    constexpr float held=64; // A variance of 8 levels between the cells weighs as much as the spreads.
+    Fit f;
+    for(unsigned k=0;k<3;++k) {
+        const float mg=g[k]/n,mv=v[k]/n;
+        const float variance=std::max(0.0f,vv[k]/n-mv*mv),covariance=gv[k]/n-mg*mv;
+        f.gain[k]=std::clamp((covariance+held*ratio)/(variance+held),0.0f,1.9f);
+        f.offset[k]=std::clamp(mg-f.gain[k]*mv,-255.0f,255.0f);
+    }
+    return f;
+}
+
+TextureColours TextureColours::Fit::apply(const TextureColours& variant) const {
+    TextureColours out=variant;
+    const float mean=(gain[0]+gain[1]+gain[2])/3;
+    for(unsigned c=0;c<cells;++c) {
+        for(unsigned k=0;k<3;++k)out.rgb[c][k]=std::clamp(variant.rgb[c][k]*gain[k]+offset[k],0.0f,255.0f);
+        out.spread[c]=variant.spread[c]*mean;
+    }
+    return out;
+}
+
 namespace {
 // A block's 16 pixels as RGBA, alpha 0 to 255 (the public BC1 to BC3 layouts).
 void colourBlock(const std::uint8_t* b,bool four_colours_always,std::array<std::array<std::uint8_t,4>,16>& out) {

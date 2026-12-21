@@ -8,6 +8,10 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 // Samples per pixel, 4 or 16, a constant: the loops over samples unroll and the samples stay in registers.
 layout(constant_id = 0) const uint SAMPLES = 16u;
+// What the run needs besides, a constant so the others do not carry it (it cost them a tenth): 1 smoke, 2 replacements'
+// colours.
+layout(constant_id = 1) const uint FEATURES = 3u;
+const bool SMOKE = (FEATURES & 1u) != 0u, RECOLOUR = (FEATURES & 2u) != 0u;
 // Samples shaded together: at 16x a 2 x 2 quarter of the pixel (samples 4g to 4g + 3), at 4x each sample.
 const uint GROUP = SAMPLES == 16u ? 4u : 1u;
 
@@ -22,7 +26,7 @@ struct Triangle
 	vec4 s;       // Texture coordinates: S, T and Q, or U and V in texels with Q 1 (FST); w unused.
 	vec4 t;
 	vec4 q;
-	uvec4 info;   // x: flags; y: FIX; z: frame mask; w: texture slot.
+	uvec4 info;   // x: flags; y: FIX, or for smoke the fade (float bits); z: frame mask; w: texture slot.
 };
 
 layout(set = 0, binding = 1, std430) readonly buffer Triangles { Triangle triangles[]; };
@@ -32,6 +36,8 @@ struct Slot
 	vec4 scale;  // Texels to the image's coordinates: xy multiply, zw add.
 	vec4 size;   // Width and height in texels; z, w non-zero: S, T clamped to the region.
 	vec4 region; // The first and last texels of the clamp (x, y, x, y), as the renderer clamps: to their middles.
+	vec4 gain;   // A replacement's colours to the texture's own lighting: colour * gain + offset (0 to 255).
+	vec4 offset;
 };
 
 layout(set = 0, binding = 2, std140) uniform Pass
@@ -54,7 +60,7 @@ layout(set = 0, binding = 10) uniform sampler2D texture7;
 
 const uint FLAG_GOURAUD = 1u, FLAG_PERSPECTIVE = 2u, FLAG_TCC = 4u, FLAG_COLCLAMP = 8u, FLAG_FIX = 16u;
 const uint FLAG_ZTEST = 32u, FLAG_ZGREATER = 64u, FLAG_MINUS_DESTINATION = 128u, FLAG_PARALLELOGRAM = 256u;
-const uint FLAG_PER_SAMPLE = 512u;
+const uint FLAG_PER_SAMPLE = 512u, FLAG_SOFT = 1024u, FLAG_DETAIL = 2048u;
 
 vec4 sample_slot(uint slot, vec2 uv)
 {
@@ -104,6 +110,19 @@ float edge(ivec2 a, ivec2 b, ivec2 p)
 bool owns_tie(ivec2 d)
 {
 	return d.y < 0 || (d.y == 0 && d.x > 0);
+}
+
+// Value noise, 0 to 1, over a grid of whole numbers, smooth between them.
+float noise(vec2 p)
+{
+	vec2 cell = floor(p), f = p - cell;
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 h = vec4(cell.x, cell.x + 1.0, cell.x, cell.x + 1.0) * 0.1031 + vec4(cell.y, cell.y, cell.y + 1.0, cell.y + 1.0) * 0.1737;
+	h = fract(h);
+	h *= h + 33.33;
+	h *= h + h;
+	h = fract(h);
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
 vec4 channels(uint c)
@@ -280,7 +299,28 @@ void main()
 			vec2 texels = (flags & FLAG_PERSPECTIVE) != 0u ? vec2(sv, tv) / qv * slot.size.xy : vec2(sv, tv);
 			vec2 clamped = clamp(texels, slot.region.xy + 0.5, slot.region.zw + 0.5);
 			texels = mix(texels, clamped, notEqual(slot.size.zw, vec2(0.0)));
-			vec4 texel = floor(sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0 + 0.5);
+			// Smoke's finer detail: its small texture is drawn many times its size. The place on the texture is bent by a
+			// coarse noise (wisps instead of round blobs), and a finer one, over the texture as well so it moves with the
+			// puff, thins it where it is half clear and shades it.
+			float detail = 0.0;
+			if (SMOKE && (flags & FLAG_DETAIL) != 0u)
+			{
+				vec2 place = texels / slot.size.xy * 7.0;
+				vec2 bend = vec2(noise(place + 11.0), noise(place + 47.0)) - 0.5;
+				texels += bend * slot.size.xy * 0.08;
+				vec2 fine = place * 2.3 + bend * 2.0;
+				detail = noise(fine) * 0.55 + noise(fine * 2.1 + 5.0) * 0.3 + noise(fine * 4.3 + 9.0) * 0.15 - 0.5;
+			}
+			vec4 texel = sample_slot(slot_index, texels * slot.scale.xy + slot.scale.zw) * 255.0;
+			if (RECOLOUR)
+				texel = clamp(texel * slot.gain + slot.offset, 0.0, 255.0);
+			texel = floor(texel + 0.5);
+			if (SMOKE && (flags & FLAG_DETAIL) != 0u)
+			{
+				float a = min(texel.a / 128.0, 1.0);
+				texel.a = floor(clamp(texel.a + detail * a * (1.0 - a * 0.6) * 200.0, 0.0, 255.0));
+				texel.rgb = floor(clamp(texel.rgb * (1.0 + detail * 0.45), 0.0, 255.0));
+			}
 			// MODULATE.
 			vec4 source = min(floor(texel * vertex / 128.0), vec4(255.0));
 			if ((flags & FLAG_TCC) == 0u)
@@ -293,8 +333,20 @@ void main()
 				if ((bits & (1u << i)) == 0u)
 					continue;
 				vec3 dest = channels(colour[s]).rgb;
+				float weight = factor, nearest = 0.0; // Rounded down as the GS does; what fades to the nearest, or
+				                                      // each of a puff's faint layers would darken the frame a step.
+				if (SMOKE && (flags & FLAG_SOFT) != 0u)
+				{
+					// Depths fall as one over the distance (the game's: 3.26 million over it, less 49): how much farther
+					// the scene is than the puff, in parts of the puff's distance, times the fade.
+					vec2 o = vec2(sample_offset(s, side));
+					float z = z0 + zx * o.x + zy * o.y + 49.0;
+					float behind = clamp((z / (float(depth[s]) + 49.0) - 1.0) * uintBitsToFloat(triangles[n].info.y), 0.0, 1.0);
+					weight *= behind * behind * (3.0 - 2.0 * behind);
+					nearest = 0.5;
+				}
 				// (Cs - 0) x C / 128 + Cd, or (Cs - Cd) x C / 128 + Cd.
-				vec3 sum = (minus_destination ? floor((source.rgb - dest) * factor / 128.0) : term) + dest;
+				vec3 sum = (minus_destination ? floor((source.rgb - dest) * weight / 128.0 + nearest) : term) + dest;
 				sum = (flags & FLAG_COLCLAMP) != 0u ? clamp(sum, vec3(0.0), vec3(255.0)) : mod(sum, 256.0);
 				uvec4 r = uvec4(uvec3(sum), uint(source.a));
 				uint result = r.x | (r.y << 8u) | (r.z << 16u) | (r.w << 24u);

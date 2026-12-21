@@ -11,7 +11,7 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-21 12:13 with the 5 ms margin, the text and HUD changes (31 of 31 comparisons with the original, the scripted fight
+- **Gate:** passed 2026-12-21 14:28 with Kaio-ken's colours, the Namek pairing and the smoke (31 of 31 comparisons with the original, the scripted fight
   on its recorded hash `aeff76be1011da3b`).
 
 ## What works
@@ -74,6 +74,9 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | Smoke and dust: no more flat cuts where a puff meets the ground, and finer detail; up to 0.3 ms of GPU time a frame while there is smoke. |
+| 2026-12-21 | The destroyed Namek at 60 fps: lava fountains and the sky no longer jump in in-between pictures. |
+| 2026-12-21 | Kaio-ken's red body with HD textures, as in the original; relit fighters' colours nearer to the game's. |
 | 2026-12-21 | Text with HD textures: clean outlines instead of a smeared shadow, no more square feet under letters. |
 | 2026-12-21 | The fight HUD in widescreen moved out to the screen's edges; the clock's digits stay in their frame; a super attack's name keeps its shape too. |
 | 2026-12-21 | 60 fps fights: in-between pictures planned 5 ms ahead instead of 3: four fifths fewer late ones in replays, pictures 2.3 ms later. |
@@ -105,8 +108,8 @@ Reported by players and not fixed:
 - **Stutters now and then in 60 fps fights** (Now, item 1).
 - **Fighters look blurry from far away.** The game draws them with the same model and textures as near, without
   mip levels: they are only small. More samples than 16x would help (the user's decision).
-- **The destroyed Namek** at 60 fps: still flickers (the user, 2026-12-21: slightly better after that day's fix of the bands of lava); thin slivers of
-  lava at the screen's edge remain in some in-between pictures during fast camera moves.
+- **The destroyed Namek** at 60 fps: the fountains and sky that jumped are fixed (2026-12-21, not yet seen by the user); thin slivers of
+  lava at the screen's edge may remain during fast camera moves.
 - **Widescreen:** a guard break's glow is drawn a third too large.
 - **Online:** "Press O to recover" sometimes does not appear; no fault found in the port yet.
 - **Seen once:** base Goku stretched for a moment as he kicked.

@@ -731,6 +731,39 @@ the ground where neither frame around them has lava (flip 912: bands 20 to 80 pi
   fighters' poses differ; not taken further. The blend's cost on the heaviest glow frames (`work/vif1-glow/`) 1.25
   to 1.54 and 2.13 to 2.56 ms a picture. **Seen by the user the same day: slightly better, not fixed.** Open.
 
+### The destroyed Namek's fountains, and what stands still in the world (2026-12-21; the user: "also fix the namek flicker now")
+
+Reproduced in the benchmark's fight 2 (flips 6,450 on, the destroyed Namek) at the user's settings, main and in-between
+pictures side by side. Single in-between pictures drew the lava fountains wrong: at flip 6,452 one split in two and joined
+to the next by a slanted band, at 7,294 one standing as a hard-edged column beside its place.
+
+- **Cause:** the GS packet blend still paired by nearness on the screen what has no texture place of its own. A fountain
+  grows a new top segment, whose nearest free older unit is the next fountain's, 90 pixels away; a puff of smoke that
+  appears took one that went. And the sky's polygons are each in a block of their own: one more of them (clipped
+  anew) shifted the blocks' pairing and left the whole sky at the newer frame's place (7,291, 7,292).
+- **Done** (`vu/gs_packet_blend.cpp`): the lists hold both frames' cameras (the camera block's matrix takes the world to the
+  screen, depth included), so where the older frame had a point that stands still is known: within 0.05 pixels
+  for the lava plane. Units are paired first where they were on the screen, then where the older camera puts them,
+  then as before (texture place, nearness; the nearest pairs first, in the world or on the screen, whichever is less).
+  What stands still goes through the in-between camera itself, as the stage does, also units without a partner of a kind
+  that keeps to the world. A partner more than four times the usual distance for its kind and 16 pixels off is refused. A
+  mesh moves by its units that have a say: those without a partner or only clipped anew have none.
+- **Measured** (pixels of the in-between picture unlike both neighbours): 6,452 652 to 1, 7,294 1,740 to 0. 7,053 (1,753) and
+  7,291 (3,075) are as before and correct: a leg and an arm swung far in a frame, caught halfway.
+- **Cost:** the first version took 25 to 45% longer than the committed blend (the user: optimize it). With packed corners in
+  a radix sort, candidates by kind, rounding by casts and no division a register it takes less than before, the output of
+  the first version byte for byte: 1.36 to 1.90 ms a picture on six Namek lists (1.44 to 1.97 before), 2.30 to 2.60 on
+  three of the heaviest glow (2.40 to 2.80).
+- **A fault of it, seen by the user in the test window the same day ("the top row of pixels flickered in the first fight"):** the game
+  cuts the sky's and the ground's polygons just outside the frame (y -26 and 473.94, x -29.75 and 541.69). Moved with the camera
+  such a cut came into the frame: 23 in-between pictures of the benchmark's first fight without sky along the top. A corner on a cut
+  line now stays on it. Flips 3,680 and 3,681: the whole top row wrong before, right now; at 3,680, a camera jump in a
+  blast, the committed build tore the sky and the ground, this one does not.
+- **Tests** (`vif1_blend_tests`): a row standing still under a moving camera with one more in view; a backdrop with one more
+  polygon; a backdrop cut above the frame.
+- **The CPU fight on stage 15** (flips 704 to 716 and 905 to 916, the committed build against this one): 712 4,276 to 585, 711 3,260 to
+  1,252, 912 1,120 to 15, 911 407 to 31; 714 (2,487), 715 and 910 (2,962) about as before, not looked at. **Not yet seen by the user.**
+
 ### Next for a whole frame's GPU cost (2026-12-21, the user: a broader GS work for performance)
 
 Fight 1 at 16x, the main renderer's passes (8.1 ms of the 8.7): the game's blur, bloom and depth-of-field chains on

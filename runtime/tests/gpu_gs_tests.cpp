@@ -105,7 +105,13 @@ void hdTexturePackLoading(GpuGsBackend& gpu) {
     pack.waitLoaded();
     const auto reddish=pack.closest(0x77,0x1a53,colours(240,10,0));
     require(reddish.key && reddish.key->palette==1 && pack.variants_chosen==1,"the nearer variant");
-    require(!pack.closest(0x77,0x1a53,colours(0,200,0)).key && pack.variants_too_far==1,"none near enough");
+    // Its colours are taken to the game's; one whose cells differ in a way no gain and offset give stays original.
+    const auto green=pack.closest(0x77,0x1a53,colours(0,200,0));
+    require(green.key && std::abs(green.fit.offset[1]-200)<1,"a variant in another lighting, recoloured");
+    TextureColours halves;
+    for(unsigned cell=0;cell<TextureColours::cells;++cell) {const float v=cell%2?255.0f:0.0f;halves.add(cell,v,v,v,1,1);}
+    halves.finish();
+    require(!pack.closest(0x77,0x1a53,halves).key && pack.variants_too_far==1,"none near enough");
     require(!pack.closest(0x78,0x1a53,colours(240,10,0)).key,"a texture without variants");
     std::error_code error;std::filesystem::remove_all(folder,error);
 }
@@ -289,6 +295,27 @@ void nativeGlow(GpuGsBackend& gpu) {
     // The GS filters with weights in sixteenths, the GPU's sampler finer: one step of the texture's steepest ramp (210 a
     // texel, where it repeats) is about 13 levels.
     require(largest<=16,"the same picture within one filter step");
+    // Smoke: 240 layers of the quad facing the camera (its depth 2,000 to 2,004), (Cs - Cd) x As / 128 + Cd, over a scene far
+    // behind it on the left half and just behind it (1,995) on the right: drawn on the left, faded out on the right, where
+    // the renderer draws it whole.
+    auto smoke=std::vector<std::pair<std::uint64_t,std::uint64_t>>(writes.begin(),writes.begin()+4);
+    smoke.insert(smoke.end(),{{0x4E,zbuf},{0x47,(1u<<16)|(1u<<17)},{0x00,6},{0x01,0x80202020},{0x05,xyz(0,0,100)},{0x05,xyz(32,32,100)},
+        {0x05,xyz(32,0,1995)},{0x05,xyz(64,32,1995)},{0x4E,zbuf|(1ull<<32)},{0x47,(1u<<16)|(2u<<17)},{0x46,1},{0x42,0x44},
+        {0x06,0x100|(1ull<<14)|(3ull<<26)|(3ull<<30)|(1ull<<34)},{0x14,0x60},{0x01,0x10808080}});
+    for(int layer=0;layer<240;++layer)
+        smoke.insert(smoke.end(),{{0x00,4|(1u<<4)|(1u<<6)|(1u<<8)},{0x03,uv(0,0)},{0x05,xyz(8,4,2000)},{0x03,uv(8,0)},{0x05,xyz(56,4,2004)},
+                                  {0x03,uv(0,8)},{0x05,xyz(8,28,2000)},{0x03,uv(8,8)},{0x05,xyz(56,28,2004)}});
+    smoke.insert(smoke.end(),writes.end()-7,writes.end());
+    const auto puffs=packet(smoke);
+    for(auto* r:{&emulated,&native})r->transfer(puffs);
+    const auto whole_view=emulated.readVram();
+    const std::vector<std::uint32_t> whole(whole_view.begin(),whole_view.end());
+    const auto soft=native.readVram();
+    require(native.nativePassSummary()=="Native passes: glow 2","smoke is drawn by the pass");
+    const auto off=[](std::uint32_t a,std::uint32_t b){unsigned most=0;for(int k=0;k<24;k+=8)most=std::max<unsigned>(most,unsigned(std::abs(int((a>>k)&255)-int((b>>k)&255))));return most;};
+    require(off(pixel(whole,20,16),0x202020u)>30 && off(pixel(whole,44,16),0x202020u)>30,"the renderer draws the smoke whole");
+    require(off(pixel(soft,20,16),0x202020u)>30,"smoke far before the scene is drawn");
+    require(off(pixel(soft,44,16),0x202020u)<=4,"smoke fades out where it meets the scene");
 }
 
 // The fighters (native pass "fighters", a compute rasterizer): a textured quad drawn as a fighter's piece is, its opaque

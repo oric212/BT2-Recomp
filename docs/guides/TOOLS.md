@@ -113,7 +113,8 @@ links the renderer into the game, which then draws every picture. A build withou
 **The native passes' shaders.** `python tools/graphics/gpu/build_native_shaders.py` compiles the GLSL shaders of the
 native passes into the headers the runtime includes. It needs the Vulkan SDK's `glslc`. `--check` only compares, as
 the graphics Python suite does. A change to one of paraLLEl-GS's own shaders also needs its SPIR-V updated in
-`slangmosh.hpp`: compile it with `glslc --target-env=vulkan1.1` and the include path from `slangmosh.json`.
+`slangmosh.hpp`: compile it with `glslc --target-env=vulkan1.1` and the include path from `slangmosh.json`. The ubershader's
+is in `ubershader_replacement.hpp` (the command is in its first line).
 
 ## Turning the game's code into C++
 
@@ -511,7 +512,8 @@ Each of these is also a player setting in the launcher.
   and the band per sample (`ink-band`); `continuous` the game's band with edges up and down too; `game` the game's
   edges across only (the look before 2026-12-09).
   - `glow`: glows such as a super attack's (blended, textured, depth-tested triangles that don't write depth), shaded
-    once per game pixel. Only with super-sampling; on by default.
+    per quarter of a game pixel. Only with super-sampling; on by default. Smoke in it is drawn soft and finer:
+    **`BT2_SMOKE=0`** draws it as the game does, `1` only soft where it meets the scene, `2` only finer, `3` (the default) both.
   - `fighters`: the fighters' two layers drawn by the GPU's rasterizer at one pixel per sample. On with 60 fps battles,
     which then keep the in-between renderer on the graphics queue
     ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
@@ -540,7 +542,8 @@ Each of these is also a player setting in the launcher.
 
 - **`BT2_HD_VARIANT_LOG=<file>`** (with `BT2_HD_TEXTURES`) writes every lit variant choice
   (`runtime/gs/gpu/hd_texture_pack.cpp`): the texture, format, the game's width and mean cell spread, the palette chosen
-  (0: none near enough), then each candidate as `palette:detail distance:colour distance:mean spread`. It shows which
+  (0: none near enough), then each candidate as `palette:detail distance:colour distance:mean spread`, then the colours' fit
+  (`fit` gain per channel, offset per channel, `left` the distance after it). It shows which
   variants a fighter's relit palettes get ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md), Burter's body).
 - **`BT2_TEXTURE_NAMES=<file>`** names every texture the run draws the way PCSX2's texture replacement does
   (`runtime/gs/textures/gs_texture_names.*`), and writes the names, how often each was used, and what its copy of GS

@@ -11,14 +11,25 @@
 // polygons, each in a block of its own) are blended only all together. Paired vertices get their screen position
 // and depth blended at t; colours, texture coordinates and fog stay the newer frame's, as does everything else;
 // at t = 1 the result is the newer list exactly.
+// What stands still in the world (2026-12-21, the destroyed Namek's lava fountains and plane): the lists hold both
+// frames' cameras, and a drawn vertex has its depth, so where the older frame had a fixed point is known (within 0.1
+// pixel). A unit whose older one is there goes through the in-between camera itself, as the stage VU1 draws does; so
+// do units without a partner in such a mesh or of a kind that mostly keeps to the world (a segment that came into view, a
+// polygon clipped anew). The rest pair by their own motion, over the screen or in the world, whichever is
+// less, and a partner much farther than is usual for the kind is refused.
 #pragma once
 #include "vu/vif1_blend.h"
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
+
+// A camera block's matrix from the world to the screen (row vectors, 1/1 pixels and depth after the division by w) in
+// both frames and as blended; `at`: the block's place in the newer list. It holds for the packets after it.
+struct GsPacketCamera {std::size_t at=0;std::array<float,16> older{},newer{},blend{};};
 
 // Blends `out` (the newer list, its changed DIRECT blocks copied: vu/vif1_blend.h) at t against `older`; returns the
 // vertices blended. The lists' DIRECT blocks (walkVif1) when known, else found here.
 std::size_t blendGsPackets(Vif1Overlay& out,std::span<const std::uint32_t> older,std::span<const std::uint32_t> newer,float t,
                            const std::vector<Vif1Unpack>* older_blocks=nullptr,const std::vector<Vif1Unpack>* newer_blocks=nullptr,
-                           float max_pixels=128.0f);
+                           const std::vector<GsPacketCamera>* cameras=nullptr,float max_pixels=128.0f);

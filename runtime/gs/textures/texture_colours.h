@@ -30,6 +30,15 @@ struct TextureColours {
     // twice when it has less (lines the game draws missing from the variant show more than lines too strong); none
     // when no cell is covered in both. Spreads compare only at the same width, as for distance().
     static std::optional<float> detailDistance(const TextureColours& game,const TextureColours& variant);
+    // The gain and offset per channel that take `variant`'s colours to `game`'s (colour * gain + offset): the game lights a
+    // fighter by scaling its palette and blending it towards one colour (Kaio-ken: red), which is just that. Least
+    // squares over the cells both cover; where the cells' averages hardly differ from each other they say
+    // nothing about the gain, and it is held near the ratio of the spreads. None when no cell is covered in both.
+    struct Fit {
+        std::array<float,3> gain{1,1,1},offset{};
+        TextureColours apply(const TextureColours& variant) const; // Its colours and spreads so changed.
+    };
+    static std::optional<Fit> fit(const TextureColours& game,const TextureColours& variant);
     // The summary of a block-compressed image level (BC1, BC2 or BC3 by `bc`; others are not read): its
     // 4 x 4 pixel blocks decoded, alpha 255 as 1. None for another format or a level smaller than 4 x 4.
     static std::optional<TextureColours> ofBlocks(unsigned bc,unsigned width,unsigned height,std::span<const std::uint8_t> blocks);
