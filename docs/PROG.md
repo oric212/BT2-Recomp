@@ -11,7 +11,7 @@ fights without stutters at 60 fps, then quicker buttons.
   `master` and not released.
 - **Focus** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then the glitches
   players reported.
-- **Gate:** passed 2026-12-21 02:34 with the destroyed Namek's fix (31 of 31 comparisons with the original, the scripted fight
+- **Gate:** passed 2026-12-21 10:20 with the native effect chains (31 of 31 comparisons with the original, the scripted fight
   on its recorded hash `aeff76be1011da3b`).
 
 ## What works
@@ -61,11 +61,11 @@ runs interpret nothing.
    108 ms). Looked at again 2026-12-21: what is left is the game's own frames; the small levers are bounded at 1 to 2
    ms each. Next: run-ahead, one game frame (about 33 ms) less; planned and measured, not built
    ([run-ahead plan](plans/ee/RUN_AHEAD_PLAN.md)).
-4. **GPU load:** the game's blur and bloom chains (about 2.9 ms a frame a renderer at 16x) examined 2026-12-21: the
-   renderer already reads one source value per pixel there and shades it 16 times; a native pass reading once per
-   pixel and blending per sample would save most of it, for weaker cards, not for stutters. Not built.
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each;
    planned, not built.
+4. **GPU load:** the depth of field's and bloom's large passes run natively since 2026-12-21: the main renderer's GPU
+   work in fight 1 from about 7.4 to 5.8 ms a frame at 16x, the same picture. For weaker cards and power, not for
+   stutters or input lag. Left: the in-between renderer repeating the main one's uploads and palettes.
 
 The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#next).
 
@@ -73,6 +73,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | The depth of field's and bloom's large passes run natively: about a fifth less GPU work per fight frame at 16x, the same picture. A texture first used in a native pass no longer stays empty. |
 | 2026-12-21 | The destroyed Namek's flicker at 60 fps: the lava plane no longer stays behind in in-between pictures (bands of lava over the ground). |
 | 2026-12-21 | The glow stutter: the in-between picture's GS packet blend 4 to 22 times faster (same output); no more 6 s at 30 fps after a super attack. |
 | 2026-12-20 | Glow a third cheaper on the GPU (shaded per 2 x 2 samples at 16x); the HUD found to cost nothing measurable. |

@@ -1,0 +1,88 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Native pass "filtered-layers" (runtime/gs/gpu/native/filtered_layers.cpp): one full-screen layer read with bilinear
+// filtering from a smaller super-sampled buffer (BT2's blurred pictures blended back over the frame). Each sample's texture
+// coordinates and filter are the renderer's own (ubershader.comp, sample_texture; triangle_setup.comp centres the
+// samples' coordinates on the pixel's), from its texture image and its phase table; then as screen_layers.comp.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const uint SAMPLES = 16u;
+
+layout(set = 0, binding = 0, std430) buffer GSMemory { uint words[]; };
+layout(set = 0, binding = 1) uniform sampler2DArray texture_linear;
+layout(set = 0, binding = 2) uniform sampler2DArray texture_nearest;
+layout(set = 0, binding = 3) uniform usampler2D phase_table;
+
+layout(push_constant) uniform Push
+{
+	uvec4 area;    // First pixel x, y; size in pixels.
+	uvec4 frame;   // The frame's block and width; words per plane; mode (bit 0: the resolved texels; bits 1, 2: clamp S, T).
+	uvec4 state;   // As shade takes it (layer_shading.glsl).
+	vec4 mapping;  // Texture coordinates at `origin`, and their steps a pixel.
+	vec4 origin;   // Pixel x, y the mapping is given at.
+	vec4 texels;   // 1 / texture size, bias.
+	vec4 region;   // The clamp's first and last texels.
+} push;
+
+#include "layer_shading.glsl"
+
+const uint MODE_RESOLVED = 1u, MODE_CLAMP_S = 2u, MODE_CLAMP_T = 4u;
+
+vec4 sample_layer(vec2 uv)
+{
+	bool clamp_s = (push.frame.w & MODE_CLAMP_S) != 0u, clamp_t = (push.frame.w & MODE_CLAMP_T) != 0u;
+	if (clamp_s)
+		uv.x = clamp(uv.x, floor(push.region.x) + 0.5, floor(push.region.z) + 0.5);
+	if (clamp_t)
+		uv.y = clamp(uv.y, floor(push.region.y) + 0.5, floor(push.region.w) + 0.5);
+	uv += 1.0 / 1024.0;
+	if ((push.frame.w & MODE_RESOLVED) != 0u)
+		return textureLod(texture_linear, vec3(uv * push.texels.xy + push.texels.zw, 0.0), 0.0);
+
+	// The four nearest samples of the texels around, weighted by the phase table.
+	float rate = SAMPLES == 16u ? 4.0 : 2.0;
+	vec2 shifted = uv - (0.5 - 0.5 * (rate - 1.0) / rate);
+	vec2 texel = floor(shifted);
+	uvec2 phase = textureLod(phase_table, shifted - texel, 0.0).xy;
+	vec4 weights = unpackUnorm4x8(phase.y);
+	vec2 at = (texel + 0.5) * push.texels.xy + push.texels.zw;
+	vec4 colour = textureLod(texture_nearest, vec3(at, float(bitfieldExtract(phase.x, 0, 4) + 1u)), 0.0);
+	if ((clamp_s || clamp_t) && any(equal(texel.xyxy, push.region)))
+		return colour;
+	colour *= weights.x;
+	for (int i = 1; i < 4; i++)
+	{
+		vec2 offset = vec2(bitfieldExtract(int(phase.x), 16 + 4 * i, 2), bitfieldExtract(int(phase.x), 18 + 4 * i, 2));
+		if (weights[i] > 0.0)
+			colour += weights[i] * textureLod(texture_nearest, vec3(at + offset * push.texels.xy, float(bitfieldExtract(phase.x, 4 * i, 4) + 1u)), 0.0);
+	}
+	return colour;
+}
+
+void main()
+{
+	uvec2 local = gl_GlobalInvocationID.xy;
+	if (any(greaterThanEqual(local, push.area.zw)))
+		return;
+	uvec2 p = push.area.xy + local;
+	uint plane = push.frame.z;
+	uint ci = ct32_word(push.frame.x, push.frame.y, p);
+	bool colour_samples = words[ci + plane] == ~0u;
+	uint resolved = words[ci];
+	// The samples' mean place is the pixel's own: (rate - 1) / 2 samples before each sample's.
+	float rate = SAMPLES == 16u ? 4.0 : 2.0;
+	vec2 from = vec2(p) - push.origin.xy - 0.5 * (rate - 1.0) / rate;
+
+	uint colour[SAMPLES];
+	bool written = false;
+	for (uint s = 0u; s < SAMPLES; s++)
+	{
+		// Sample s in the regular grid: y in bits 0 and 2, x in bits 1 and 3.
+		vec2 grid = vec2(((s >> 1u) & 1u) + 2u * ((s >> 3u) & 1u), (s & 1u) + 2u * ((s >> 2u) & 1u)) / rate;
+		vec2 uv = push.mapping.xy + (from + grid) * push.mapping.zw;
+		uint texel = packUnorm4x8(roundEven(255.0 * sample_layer(uv)) / 255.0);
+		uint old = colour_samples ? words[ci + (s + 2u) * plane] : resolved;
+		colour[s] = shade(push.state, texel, old, written);
+	}
+	if (written)
+		store_samples(ci, plane, true, colour);
+}

@@ -7,7 +7,7 @@
 // (shaders/screen_layers.comp): the same GS memory at 1x and 16x (runtime/tests/gpu_gs_tests.cpp; a fight's 1,300
 // flips). Only the fade at a fight's start differs, by one level, where paraLLEl-GS's own result changes with where
 // its render passes break (the draw kinds split them).
-#include "gs/gpu/native/native_pass.h"
+#include "gs/gpu/native/layer_state.h"
 #include "gs/gpu/native/shaders/screen_layers_spv.h"
 #include <algorithm>
 #include <climits>
@@ -19,11 +19,8 @@ using namespace ParallelGS;
 struct Layer {std::uint32_t rect[4],texture[4],state[4];};
 struct Push {std::uint32_t area[4],frame[4],memory[4];};
 
-constexpr std::uint32_t flagTme=1,flagTcc=2,flagModulate=4,flagPalette=8,flagTexelSamples=16,flagAbe=32,flagAte=64,flagDate=128,
-    flagDatm=256,flagPabe=512,flagColclamp=1024,flagFba=2048;
 constexpr std::uint32_t maxLayers=64;
 
-std::uint32_t bits(std::uint32_t value,int offset,int count) {return (value>>offset)&((1u<<count)-1u);}
 int floorDiv16(int v) {return v>>4;}
 }
 
@@ -61,6 +58,8 @@ bool screenLayers(const NativeRenderPass& pass,NativeContext& context) {
 
     std::vector<Layer> layers;
     std::uint64_t covered=0;
+    std::uint32_t last_texture=UINT32_MAX;
+    int last_ox=0,last_oy=0;
     int lo_x=INT_MAX,lo_y=INT_MAX,hi_x=INT_MIN,hi_y=INT_MIN;
     for(std::uint32_t n=0;n<rp.num_primitives;++n) {
         const auto& prim=pass.primitives[n];
@@ -69,15 +68,10 @@ bool screenLayers(const NativeRenderPass& pass,NativeContext& context) {
         constexpr std::uint32_t refused=(1u<<STATE_BIT_LINE)|(1u<<STATE_BIT_MULTISAMPLE)|(1u<<STATE_BIT_SCANMSK_EVEN)
             |(1u<<STATE_BIT_SCANMSK_ODD)|(1u<<STATE_BIT_Z_TEST)|(1u<<STATE_BIT_Z_WRITE);
         if(!(prim.state&(1u<<STATE_BIT_SPRITE)) || (prim.state&refused))return false;
-        const auto& state=rp.states[(prim.state>>STATE_INDEX_BIT_OFFSET)&((1u<<STATE_INDEX_BIT_COUNT)-1u)];
-        const auto blend=state.blend_mode;
-        if((state.combiner&COMBINER_FOG_BIT) || (blend&BLEND_MODE_DTHE_BIT))return false;
-        const auto combiner=bits(state.combiner,COMBINER_MODE_OFFSET,COMBINER_MODE_BITS);
-        const bool tme=(state.combiner&COMBINER_TME_BIT)!=0;
-        if(tme && combiner!=COMBINER_MODULATE && combiner!=COMBINER_DECAL)return false;
-        const auto a=bits(blend,BLEND_MODE_A_MODE_OFFSET,2),b=bits(blend,BLEND_MODE_B_MODE_OFFSET,2);
-        const auto c=bits(blend,BLEND_MODE_C_MODE_OFFSET,2),d=bits(blend,BLEND_MODE_D_MODE_OFFSET,2);
-        if((blend&BLEND_MODE_ABE_BIT) && (a==3 || b==3 || c==3 || d==3))return false;
+        Layer layer{};
+        if(!layerState(pass,n,layer.state))return false;
+        auto& flags=layer.state[0];
+        const bool tme=(flags&layerTme)!=0;
 
         // Whole pixels: every sample of a pixel is covered alike.
         const auto& p0=pass.positions[3*n].pos;const auto& p1=pass.positions[3*n+1].pos;
@@ -86,8 +80,8 @@ bool screenLayers(const NativeRenderPass& pass,NativeContext& context) {
         const int rx1=std::min((std::max(p0.x,p1.x)>>4)-1,int(prim.bb.z)),ry1=std::min((std::max(p0.y,p1.y)>>4)-1,int(prim.bb.w));
         if(rx1<rx0 || ry1<ry0)continue; // Covers nothing.
 
-        Layer layer{{std::uint32_t(rx0),std::uint32_t(ry0),std::uint32_t(rx1),std::uint32_t(ry1)},{},{}};
-        std::uint32_t flags=0;
+        const std::uint32_t rect[4]={std::uint32_t(rx0),std::uint32_t(ry0),std::uint32_t(rx1),std::uint32_t(ry1)};
+        std::copy(std::begin(rect),std::end(rect),std::begin(layer.rect));
         if(tme) {
             // Texture coordinates as U and V (an untextured sprite's ST and Q change nothing: its colour is flat).
             if(prim.state&(1u<<STATE_BIT_PERSPECTIVE))return false;
@@ -95,7 +89,7 @@ bool screenLayers(const NativeRenderPass& pass,NativeContext& context) {
             // renderer's phase table gives a copy at scale 1 (ubershader.comp, sample_texture).
             if(prim.tex&(TEX_SAMPLER_MAG_LINEAR_BIT|TEX_SAMPLER_MIN_LINEAR_BIT|TEX_SAMPLER_MIPMAP_LINEAR_BIT|TEX_SAMPLE_MAPPING_BIT
                          |TEX_REPLACEMENT_BIT|(((1u<<TEX_MAX_MIP_LEVEL_BITS)-1u)<<TEX_MAX_MIP_LEVEL_OFFSET)))return false;
-            const std::uint32_t texture=bits(prim.tex,TEX_TEXTURE_INDEX_OFFSET,TEX_TEXTURE_INDEX_BITS);
+            const std::uint32_t texture=layerBits(prim.tex,TEX_TEXTURE_INDEX_OFFSET,TEX_TEXTURE_INDEX_BITS);
             if(texture>=rp.num_textures)return false;
             const auto& tex0=pass.tex0[texture];
             const auto& info=rp.textures[texture].info;
@@ -118,26 +112,21 @@ bool screenLayers(const NativeRenderPass& pass,NativeContext& context) {
             const bool snap_raster=(prim.state&(1u<<STATE_BIT_SNAP_RASTER))!=0,snap_attribute=(prim.state&(1u<<STATE_BIT_SNAP_ATTRIBUTE))!=0;
             const bool super_sampled=pass.sampling_rate_x_log2!=0;
             if(super_sampled && info.arrayed) {
-                if(!(prim.tex&TEX_PER_SAMPLE_BIT) || (prim.tex&TEX_SAMPLE_RESOLVED_BIT) || snap_attribute)return false;
-                flags|=flagTexelSamples;
+                if(!(prim.tex&TEX_PER_SAMPLE_BIT) || (prim.tex&TEX_SAMPLE_RESOLVED_BIT))return false;
+                // Snapped to the pixel as every plain sprite is, a copy at scale 1 is mapped sample to sample
+                // (triangle_setup.comp, TEX_SAMPLE_MAPPING_BIT): again each sample its own. Not where the renderer deduces
+                // a blur, one texture read at two offsets, whose additive layers read the resolved texel.
+                if(snap_attribute) {
+                    if(texture==last_texture && (ox!=last_ox || oy!=last_oy))return false;
+                    last_texture=texture;last_ox=ox;last_oy=oy;
+                }
+                flags|=layerTexelSamples;
             }
             else if(super_sampled && !(snap_attribute || (snap_raster && !array_variant)))return false;
             layer.texture[0]=tex0.TBP0;layer.texture[1]=tex0.TBW;
             layer.texture[2]=(std::uint32_t(ox)&0xFFFFu)|(std::uint32_t(oy)<<16);layer.texture[3]=tex0.CBP;
-            flags|=flagTme|(combiner==COMBINER_MODULATE?flagModulate:0u)|((state.combiner&COMBINER_TCC_BIT)?flagTcc:0u)|(palette?flagPalette:0u);
+            if(palette)flags|=layerPalette;
         }
-        if(blend&BLEND_MODE_ABE_BIT)flags|=flagAbe;
-        if(blend&BLEND_MODE_ATE_BIT)flags|=flagAte;
-        if(blend&BLEND_MODE_DATE_BIT)flags|=flagDate;
-        if(blend&BLEND_MODE_DATM_BIT)flags|=flagDatm;
-        if(blend&BLEND_MODE_PABE_BIT)flags|=flagPabe;
-        if(blend&BLEND_MODE_COLCLAMP_BIT)flags|=flagColclamp;
-        if(blend&BLEND_MODE_FB_ALPHA_BIT)flags|=flagFba;
-        layer.state[0]=flags;
-        layer.state[1]=pass.attributes[3*n].rgba; // A sprite is flat: the renderer takes its first vertex's colour.
-        layer.state[2]=prim.fbmsk;
-        layer.state[3]=a|(b<<2)|(c<<4)|(d<<6)|(bits(prim.alpha,ALPHA_AFIX_OFFSET,8)<<8)|(bits(prim.alpha,ALPHA_AREF_OFFSET,8)<<16)
-            |(bits(blend,BLEND_MODE_ATE_MODE_OFFSET,3)<<24)|(bits(blend,BLEND_MODE_AFAIL_MODE_OFFSET,2)<<27);
 
         // A strip beside the last one with the same state and texel offset joins it.
         covered+=std::uint64_t(rx1-rx0+1)*std::uint64_t(ry1-ry0+1);
@@ -154,8 +143,9 @@ bool screenLayers(const NativeRenderPass& pass,NativeContext& context) {
     }
     if(layers.empty())return false;
     // Enough work for a dispatch: its fixed cost is more than the renderer takes for a little area (glow.cpp measured
-    // about 0.07 ms); a screen of layers is where it pays.
-    if(covered<512u*448u)return false;
+    // about 0.07 ms); a screen of layers is where it pays (less a strip or two, which the renderer may have begun in the
+    // render pass before).
+    if(covered<448u*448u)return false;
 
     auto& gs=context.gs;
     auto& device=context.device;

@@ -7,7 +7,7 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
 ## State
 
 - **Branch:** `master`. Release v0.6 (2026-12-14) is the last release.
-- **Gate:** passed 2026-12-21 02:34 with the destroyed Namek's fix (battle hash `aeff76be1011da3b`, 31 of 31
+- **Gate:** passed 2026-12-21 10:20 with the native effect chains (battle hash `aeff76be1011da3b`, 31 of 31
   comparisons).
 - **Priority** (the user, 2026-12-09): frame times, input lag and even pictures at 60 and 30 fps; then players'
   glitches. **How** (the user, 2026-12-15): use the benchmark to find what causes the slowdowns and fix those causes
@@ -39,6 +39,13 @@ Updated 2026-12-21. The state for the next pass; finished work with its numbers 
   `granite_memory_reserve.patch` had one wrong context line in `device.hpp` (it applied only to the old checkout); fixed,
   and the whole stack now round-trips with `fetch_parallel_gs.py`.
 
+**Done 2026-12-21, third pass: the effect chains native** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The
+effect chains native"): `filtered-layers` (new) and `screen-layers` (extended) draw the depth of field's and bloom's
+large passes; about 21% less GPU time a fight frame in the main renderer, GS memory the same. The native pass hook now
+finishes the texture uploads of the render passes it takes (`parallel_gs_native_pass_textures.patch`). Not measured: the
+in-between renderer's share, 2x and 8x. **Input lag was not touched:** run-ahead's step 2
+([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md)) is next for it. Waiting: the user's look at a fight.
+
 **Done 2026-12-21, second pass: the destroyed Namek's flicker** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
 "The destroyed Namek's flicker found"): the lava plane now moves with its mesh in in-between pictures
 (`vu/gs_packet_blend.cpp`: pairing by texture place first, partly paired meshes moved by their shared corners, a vote
@@ -54,7 +61,7 @@ found"): the in-between picture's GS packet blend (`vu/gs_packet_blend.cpp`) sea
 among hundreds; now outward from its x with an early stop, byte-identical output, 8.2 to 1.5 ms on glow frames and
 47 to 2.1 ms after fight 3's super attack (60 fps no longer rests there for 6 s). Waiting: the user's play.
 **Next, asked by the user:** a whole frame's GPU cost, by a plan first ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md),
-"Next for a whole frame's GPU cost"): the effect chains native at whole pixels, the in-between renderer reusing the
+"Next for a whole frame's GPU cost"): the effect chains native (done, above), the in-between renderer reusing the
 main renderer's uploads and palettes. Scratch helpers of this pass: `C:\Users\oric2\AppData\Local\Temp\claude\s\591508161373\scratchpad`
 (`run_bench.sh`, `replay_env.py`, `blend_bench.cpp`: times the blend on `BT2_VIF1_DUMP` folders and hashes it;
 the dumps in `work/vif1-glow/`).

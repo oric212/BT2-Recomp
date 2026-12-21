@@ -517,6 +517,9 @@ Each of these is also a player setting in the launcher.
     ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)).
   - `dof-weight`: the depth of field's strength, set by `BT2_DOF_STRENGTH=<percent>`; on when that is below 100. The
     setting "Light depth of field" sets 25.
+  - `screen-layers`: full-screen layers read one texel per pixel (tints, fades, clears, 1:1 copies). On by default.
+  - `filtered-layers`: a smaller buffer's picture blended over the frame with filtering (the depth of field's and the
+    bloom's last step). At 4x and 16x; on by default.
   - `alpha-fill`: a check pass, off by default.
 - **`BT2_GAME_PATCHES=<name>[,<name>]`** applies optional patches to the game after it is loaded
   (`runtime/ee/game_patches.cpp`). There is one so far, `widescreen`. Each patched word's

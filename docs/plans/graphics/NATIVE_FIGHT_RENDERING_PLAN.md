@@ -147,6 +147,10 @@ the ubershader's arithmetic (`runtime/gs/gpu/native/screen_layers.cpp`, `shaders
 - **Not taken yet:** the filtered layers (the bloom's and the depth of field's blends back, bilinear), the layers
   with depth writes, the 3D. The renderer's passes into the two frames still cost about 1.1 ms a flip each.
 
+**The blends back and the super-sampled copies taken 2026-12-21** (`filtered-layers`, and `screen-layers` extended): about
+21% less GPU time a fight frame in the main renderer at 16x, the same GS memory ([60 fps plan](HIGH_FRAME_RATE_PLAN.md), "The effect chains native"). Left of step B: the small blur buffers and
+the depth-tested copy into the depth buffer's memory, about 0.6 ms together.
+
 **Step 6 tried 2026-12-15: the fighters in compute (`fighters`, off by default).** The pass's GPU rasterizer replaced
 by a compute rasterizer on the model of `glow`: the triangles and a list per 8 x 8 pixel tile made on the processor,
 one lane a game pixel, coverage, the depth test and depth writes per sample, the base and its cel shading in one

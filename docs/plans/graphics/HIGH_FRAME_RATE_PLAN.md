@@ -739,7 +739,8 @@ palette updates, uploads and copies (about 3 ms, 2026-12-20). The in-between ren
 The two larger ways, each a plan of its own before work: the effect chains native at whole pixels (the native fight
 plan's step B), and the in-between renderer reusing the main renderer's uploads and palettes.
 
-**The effect chains examined (2026-12-21; the user: "examine this").** How paraLLEl-GS reads the game's own
+**The effect chains examined (2026-12-21; the user: "examine this").** Corrected the same day: the source is per
+pixel for the shrinking sprites only ("The effect chains native", below). How paraLLEl-GS reads the game's own
 buffers in those passes (`triangle_setup.comp`, from line 678): a sprite that shrinks its texture (a downscale) or
 reads it as a blur kernel (additive, no depth test, the render pass marked as a blur) is demoted to the texture's
 base layer, one value per pixel; an enlarging sprite (the blend back) reads the resolved layer. So in the blur and
@@ -753,6 +754,43 @@ every flip). What it saves: up to the chains' 2.9 ms a frame a renderer at 16x, 
 PC; the gain is GPU load (weaker cards, power, heat), not stutters or input lag. Not built in this pass; the native
 fight plan's step B is the plan, now with this narrower form: per-pixel sources, per-sample blends, the chains
 recognised by the demotion rules above rather than by draw counts.
+
+### The effect chains native (2026-12-21; the user: "build a fix for input lag or the effect chains")
+
+The effect chains were built; the input lag (run-ahead) is untouched.
+
+- **Yesterday's shape was wrong for the costly half.** "Every sample of a pixel reads the same source value" holds
+  for the shrinking sprites only. For an enlarging one (the blends back, which cost the most) `triangle_setup.comp`
+  clears STATE_BIT_SNAP_ATTRIBUTE: each sample filters at its own coordinate, from the resolved layer when enlarged at
+  least twice on both axes, through the renderer's phase table otherwise. Once per pixel would have changed the
+  picture. What a native pass saves is the binning and the general shader, not the filtering.
+- **`filtered-layers`** (new, on by default; `gs/gpu/native/filtered_layers.cpp`): one bilinear picture from a smaller
+  CT32 buffer over at least 448 x 448 pixels of the frame, without depth, at 4x and 16x: filtered per sample from the
+  renderer's own texture image, samplers and phase table.
+- **`screen-layers`** also takes the 1:1 copies of super-sampled buffers, which the renderer maps sample to sample; its
+  smallest area is 448 x 448 (was 512 x 448). Both share `layer_state.h` and `shaders/layer_shading.glsl`. The
+  resolve's sums are `precise`: fused multiply-adds moved it by one level.
+- **An older fault of every native pass, found by the new test:** when a native pass took a render pass, a texture
+  first cached in it never got its texels uploaded, and later draws reused it so. Fixed in the hook
+  (`tools/graphics/gpu/parallel_gs_native_pass_textures.patch`). It may be behind "glow without its texture"
+  (2026-12-20); not shown.
+- **Exactness.** Unit tests (`nativeScreenCopies`, `nativeFilteredLayers`): GS memory with its samples the same as the
+  renderer's. CPU fight at 16x, 1,300 flips, both passes on against off: the same after every flip (12,390 and 3,890
+  passes ran). The benchmark's fight 1 without HD textures, 3,040 flips: `filtered-layers` the same at every flip;
+  `screen-layers` differs at 13 flips (2,991 to 3,001, 3,033, 3,034), as the committed build already does. With the pass
+  only splitting the render passes and drawing nothing, memory equals the full pass's at every flip: the difference is
+  the renderer's own result changing with where its render passes break. At flip 2,996 20,152 pixels by up to 25
+  levels, faint, in a beam's light on the ground. With HD textures two runs of one build differ, so nothing exact can
+  be said there.
+- **GPU time**, main renderer at 16x and the user's settings, fight 1's flips 3,000 to 3,700, headless, two alternating
+  pairs: 7.36 and 7.39 ms a frame before, 5.98 and 5.59 after (21% less). The in-between renderer draws nearly the same
+  again; not measured.
+- **Pictures in a window** (fight 1 to flip 4,000, silent, in the order before, after, after, before): gaps more than 2 ms
+  off a field 25.9 and 22.5 a minute before, 19.9 and 19.0 after; within 1 ms of a field 98.8 and 98.9% against 99.1
+  and 99.1%. No regression; two runs each of one fight are too few to call it a gain (the runs of one build spread as much
+  on other days).
+- **Left to the renderer:** the small blur buffers (about 0.4 ms) and the depth-tested copy into the depth buffer's
+  memory (about 0.17 ms). 2x and 8x super-sampling keep the renderer's way for the filtered layers.
 
 ## Order of work
 

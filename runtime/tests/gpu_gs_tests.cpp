@@ -405,6 +405,98 @@ void nativeScreenLayers(GpuGsBackend& gpu) {
     }
 }
 
+// Draws `draw` on a renderer with the native pass `name` alone and on one without native passes: GS memory the same, and
+// the pass run `runs` times on the first only.
+void sameWithNativePass(GpuGsBackend& gpu,const char* name,unsigned rate,unsigned runs,std::span<const std::uint8_t> draw) {
+    const auto passes=[](const char* value) {
+#ifdef _WIN32
+        _putenv_s("BT2_NATIVE_PASSES",value);
+#else
+        setenv("BT2_NATIVE_PASSES",value,1);
+#endif
+    };
+    const std::string what="Native "+std::string(name)+" at "+std::to_string(rate)+"x: ";
+    passes("none");GpuGsBackend emulated;emulated.initShared(gpu,rate);
+    passes(name);GpuGsBackend native;native.initShared(gpu,rate);
+    passes("");
+    emulated.transfer(draw);native.transfer(draw);
+    const auto e=emulated.readVram();
+    const std::vector<std::uint32_t> expected(e.begin(),e.end());
+    const auto n=native.readVram();
+    if(native.nativePassSummary()!="Native passes: "+std::string(name)+" "+std::to_string(runs))
+        throw std::runtime_error(what+"expected "+std::to_string(runs)+" runs: "+native.nativePassSummary());
+    unsigned differ=0,first=0,largest=0;
+    for(unsigned i=0;i<expected.size();++i)if(expected[i]!=n[i]) {
+        if(!differ)first=i;
+        ++differ;
+        for(int b=0;b<32;b+=8)largest=std::max<unsigned>(largest,unsigned(std::abs(int((expected[i]>>b)&255)-int((n[i]>>b)&255))));
+    }
+    if(differ)throw std::runtime_error(what+std::to_string(differ)+" words differ by up to "+std::to_string(largest)+", the first at "
+        +std::to_string(first)+": "+std::to_string(expected[first])+" against "+std::to_string(n[first]));
+}
+
+// A 512 x 448 frame at page 0 and a buffer at block 0x2a00, `width` pixels wide, both with slanted edges, so pixels have
+// samples of their own; the frame is the target afterwards.
+std::vector<std::pair<std::uint64_t,std::uint64_t>> slantedBuffers(unsigned width) {
+    const auto xyz=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
+    return {{0x1A,1},{0x18,0},{0x4E,0x70|(1ull<<24)|(1ull<<32)},{0x47,0x30000},{0x45,0},{0x46,1},
+        {0x4C,0x150|(std::uint64_t(width/64)<<16)},{0x40,0x01BF000001FF0000ULL},
+        {0x00,6},{0x01,0x60103050},{0x05,xyz(0,0)},{0x05,xyz(width,448)},
+        {0x00,3|(1u<<3)},{0x01,0x20F08010},{0x05,xyz(5,3)},{0x01,0x90208070},{0x05,xyz(250,60)},{0x01,0x703010F0},{0x05,xyz(30,210)},
+        {0x01,0x80FF40A0},{0x05,xyz(200,20)},{0x01,0x10104080},{0x05,xyz(240,250)},{0x01,0xF0A0F020},{0x05,xyz(90,170)},
+        {0x4C,8ull<<16},
+        {0x00,6},{0x01,0x80302010},{0x05,xyz(0,0)},{0x05,xyz(512,448)},
+        {0x00,3},{0x01,0x40C08020},{0x05,xyz(10,5)},{0x05,xyz(300,40)},{0x05,xyz(60,400)},
+        {0x01,0x80FF40A0},{0x05,xyz(200,100)},{0x05,xyz(500,300)},{0x05,xyz(150,440)}};
+}
+
+// Copies at scale 1 as BT2 draws them, in 32-pixel strips with texture coordinates at the texels' middles: a CT32 buffer's
+// alpha into the frame's (its colours masked), then the frame's own alpha byte through a palette over its colours, added
+// to them (native pass "screen-layers").
+void nativeScreenCopies(GpuGsBackend& gpu) {
+    const auto xyz=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
+    const auto uv=[](unsigned x,unsigned y){return std::uint64_t(x*16+8)|(std::uint64_t(y*16+8)<<16);};
+    auto writes=slantedBuffers(512);
+    // The palette at block 0x3e80.
+    writes.insert(writes.end(),{{0x4C,0x1F4|(1ull<<16)},{0x00,6}});
+    for(unsigned i=0;i<256;++i)writes.insert(writes.end(),{{0x01,(i*0x00010203u)^0x50000000u},{0x05,xyz(i%16,i/16)},{0x05,xyz(i%16+1,i/16+1)}});
+    const auto strips=[&](std::uint64_t frame,std::uint64_t tex0,std::uint64_t alpha) {
+        writes.insert(writes.end(),{{0x3F,0},{0x4C,frame},{0x06,tex0},{0x14,0},{0x08,0},{0x42,alpha},{0x01,0x80808080},{0x00,6|(1u<<4)|(1u<<6)|(1u<<8)}});
+        for(unsigned x=0;x<512;x+=32)writes.insert(writes.end(),{{0x03,uv(x,0)},{0x05,xyz(x,0)},{0x03,uv(x+32,448)},{0x05,xyz(x+32,448)}});
+    };
+    const std::uint64_t size=(8ull<<14)|(9ull<<26)|(9ull<<30)|(1ull<<34)|(1ull<<35);
+    strips((8ull<<16)|(0x00FFFFFFull<<32),0x2a00|size,0x44);
+    strips(0x150|(8ull<<16),size|(0x1Bull<<20)|(0x3e80ull<<37)|(1ull<<61),0x48); // Cs x As / 128 + Cd.
+    writes.insert(writes.end(),{{0x4C,8ull<<16},{0x00,3},{0x01,0},{0x05,xyz(0,0)},{0x05,xyz(1,0)},{0x05,xyz(0,1)}});
+    const auto draw=packet(writes);
+    for(const unsigned rate:{16u,4u,1u})sameWithNativePass(gpu,"screen-layers",rate,3,draw); // With the background.
+}
+
+// A blurred picture blended back over the frame as BT2 draws it (native pass "filtered-layers"), in both ways the renderer
+// samples it: 256 x 256 to 512 x 448, less than twice as tall (its own samples through the phase table), and 256 x 224 to
+// 512 x 448 and 128 x 128 to 512 x 448 (the resolved texels), held to the picture or to the whole texture.
+void nativeFilteredLayers(GpuGsBackend& gpu) {
+    const auto xyz=[](unsigned x,unsigned y){return std::uint64_t(x*16)|(std::uint64_t(y*16)<<16);};
+    struct Case {unsigned width,height,strips;std::uint64_t clamp,alpha,mask,colour;bool backwards;};
+    for(const auto& k:{Case{256,256,8,0x3FC003FC00AULL,0x68|(0x80ull<<32),0,0x80808080,false},
+                       Case{256,256,8,0x3FC003FC00AULL,0x44,0,0x50808080,true},
+                       Case{256,224,1,5,0x54|(0x40ull<<32),0xFF000000u,0x80808080,false},
+                       Case{128,128,16,0x3FC003FC00AULL,0x44,0xFF000000u,0x80808080,false}}) {
+        auto writes=slantedBuffers(256);
+        writes.insert(writes.end(),{{0x3F,0},{0x4C,(8ull<<16)|(k.mask<<32)},{0x06,0x2a00|(4ull<<14)|(8ull<<26)|(8ull<<30)|(1ull<<34)},
+            {0x14,0x60},{0x08,k.clamp},{0x42,k.alpha},{0x01,k.colour},{0x00,6|(1u<<4)|(1u<<6)|(1u<<8)}});
+        for(unsigned i=0;i<k.strips;++i) {
+            const unsigned x0=512*i/k.strips,x1=512*(i+1)/k.strips,u0=k.width*i/k.strips*16+8,u1=k.width*(i+1)/k.strips*16+8,v1=k.height*16+8;
+            const std::pair<std::uint64_t,std::uint64_t> from[]={{0x03,u0|(8u<<16)},{0x05,xyz(x0,0)}},to[]={{0x03,u1|(std::uint64_t(v1)<<16)},{0x05,xyz(x1,448)}};
+            writes.insert(writes.end(),std::begin(k.backwards?to:from),std::end(k.backwards?to:from));
+            writes.insert(writes.end(),std::begin(k.backwards?from:to),std::end(k.backwards?from:to));
+        }
+        writes.insert(writes.end(),{{0x00,3},{0x01,0},{0x05,xyz(0,0)},{0x05,xyz(1,0)},{0x05,xyz(0,1)}});
+        const auto draw=packet(writes);
+        for(const unsigned rate:{16u,4u})sameWithNativePass(gpu,"filtered-layers",rate,1,draw);
+    }
+}
+
 // The picture under water (native pass "underwater"): the frame (512 x 448) copied into a buffer half as tall by a
 // bilinear sprite and drawn back by a triangle strip, as BT2 does on Namek, here without the game's wave or tint. The
 // frame's rows alternate white and black: through the copy each pair of rows becomes grey (the renderer); the pass reads
@@ -578,6 +670,8 @@ int main() try {
     nativeGlow(gpu);
     nativeFighters(gpu);
     nativeScreenLayers(gpu);
+    nativeScreenCopies(gpu);
+    nativeFilteredLayers(gpu);
     nativeUnderwater(gpu);
     nativeInkBand(gpu);
     ct24Upload(gpu);

@@ -34,6 +34,9 @@ constexpr std::array passes{
     // 2026-12-15"). After dof-weight, whose weight layers keep render passes of their own. On (the user's decision of
     // 2026-12-15: the fastest version measured).
     NativePass{"screen-layers",NativePass::On,screenLayersDraw,screenLayers,screenLayersPrepare},
+    // The blurred pictures of the depth of field and the bloom blended back over the frame, filtered per sample with the
+    // renderer's own sampling (filtered_layers.cpp); with super-sampling only, on: the same output.
+    NativePass{"filtered-layers",NativePass::On,filteredLayersDraw,filteredLayers,filteredLayersPrepare},
     // The picture under water drawn back through the game's wave from the frame's samples instead of its half-height copy
     // (underwater.cpp); with super-sampling only, on (the user, 2026-11-12: the underwater render low resolution).
     NativePass{"underwater",NativePass::On,underwaterDraw,underwater,underwaterPrepare},

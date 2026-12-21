@@ -63,6 +63,9 @@ void fightersPrepare(Vulkan::Device& device);
 bool screenLayersDraw(const ParallelGS::RegisterState& registers); // screen_layers.cpp
 bool screenLayers(const NativeRenderPass& pass,NativeContext& context);
 void screenLayersPrepare(Vulkan::Device& device);
+bool filteredLayersDraw(const ParallelGS::RegisterState& registers); // filtered_layers.cpp
+bool filteredLayers(const NativeRenderPass& pass,NativeContext& context);
+void filteredLayersPrepare(Vulkan::Device& device);
 bool dofWeightDraw(const ParallelGS::RegisterState& registers); // dof_weight.cpp
 bool dofWeight(const NativeRenderPass& pass,NativeContext& context);
 void dofWeightPrepare(Vulkan::Device& device);

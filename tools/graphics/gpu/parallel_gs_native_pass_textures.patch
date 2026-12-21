@@ -1,0 +1,111 @@
+BT2 Recomp patch: a render pass a native pass drew still finishes the uploads of the textures first cached in it.
+A cached texture uploads only the blocks the analysis in flush_rendering finds in use. That analysis did not run
+when a native pass took the render pass, so the texture stayed without its texels for every later draw that reused
+it. flush_rendering's setup is a function of its own now, and finish_native_pass runs it when such textures wait.
+get_phase_lut: the table the ubershader filters super-sampled textures with, for native passes that must filter
+alike (docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md, The effect chains native).
+
+diff --git a/gs/gs_interface.cpp b/gs/gs_interface.cpp
+--- a/gs/gs_interface.cpp
++++ b/gs/gs_interface.cpp
+@@ -322,6 +322,8 @@ void GSInterface::flush_render_pass(FlushReason reason)
+ 			// have been cached properly.
+ 			promote_render_pass_to_backbuffer(rp);
+ 		}
++		else
++			renderer.finish_native_pass(rp);
+ 
+ 		TRACE_HEADER("FLUSH RENDER", rp);
+ 	}
+@@ -4781,6 +4783,11 @@ uint32_t GSInterface::get_vram_size() const
+ 	return vram_size;
+ }
+ 
++const Vulkan::ImageView &GSInterface::get_phase_lut() const
++{
++	return renderer.get_phase_lut();
++}
++
+ void GSInterface::set_frame_boundaries(bool enable)
+ {
+ 	renderer.set_frame_boundaries(enable);
+diff --git a/gs/gs_interface.hpp b/gs/gs_interface.hpp
+--- a/gs/gs_interface.hpp
++++ b/gs/gs_interface.hpp
+@@ -374,6 +374,8 @@ public:
+ 	// memory: the resolved value, its super-sample reference at + get_vram_size() bytes, sample s at + (s + 2) times.
+ 	void record_native_work(const std::function<void (Vulkan::CommandBuffer &)> &record);
+ 	uint32_t get_vram_size() const;
++	// BT2 Recomp patch: the ubershader's phase table (uPhaseLUT), so a native pass filters super-sampled textures alike.
++	const Vulkan::ImageView &get_phase_lut() const;
+ 
+ private:
+ 	friend class PageTracker;
+diff --git a/gs/gs_renderer.cpp b/gs/gs_renderer.cpp
+--- a/gs/gs_renderer.cpp
++++ b/gs/gs_renderer.cpp
+@@ -3287,16 +3287,10 @@ void GSRenderer::record_native_work(const std::function<void (Vulkan::CommandBuf
+ 	check_flush_stats();
+ }
+ 
+-void GSRenderer::flush_rendering(const RenderPass &rp)
++// BT2 Recomp patch: the part of flush_rendering that comes before shading, on its own: a native pass takes the shading's
++// place, but the textures first cached in its render pass upload only the blocks the analysis here finds in use.
++void GSRenderer::setup_render_pass(const RenderPass &rp)
+ {
+-	if (rp.num_primitives == 0)
+-		return;
+-	assert(rp.num_primitives <= MaxPrimitivesPerFlush);
+-
+-#ifdef PARALLEL_GS_DEBUG
+-	sanitize_state_indices(buffers.prim, rp);
+-#endif
+-
+ 	ensure_clear_cmd();
+ 
+ 	ensure_command_buffer(triangle_setup_cmd, work_queue);
+@@ -3344,6 +3338,26 @@ void GSRenderer::flush_rendering(const RenderPass &rp)
+ 			binning_cmd->end_region();
+ 		texture_analysis.clear();
+ 	}
++}
++
++void GSRenderer::finish_native_pass(const RenderPass &rp)
++{
++	if (!texture_analysis.empty())
++		setup_render_pass(rp);
++}
++
++void GSRenderer::flush_rendering(const RenderPass &rp)
++{
++	if (rp.num_primitives == 0)
++		return;
++	assert(rp.num_primitives <= MaxPrimitivesPerFlush);
++
++#ifdef PARALLEL_GS_DEBUG
++	sanitize_state_indices(buffers.prim, rp);
++#endif
++
++	setup_render_pass(rp);
++	auto &cmd = *direct_cmd;
+ 
+ 	// Flush rendering work.
+ 	{
+diff --git a/gs/gs_renderer.hpp b/gs/gs_renderer.hpp
+--- a/gs/gs_renderer.hpp
++++ b/gs/gs_renderer.hpp
+@@ -292,9 +292,14 @@ public:
+ 
+ 	// FB stage.
+ 	void flush_rendering(const RenderPass &rp);
++	// BT2 Recomp patch: after a native pass drew the render pass, in place of flush_rendering.
++	void setup_render_pass(const RenderPass &rp);
++	void finish_native_pass(const RenderPass &rp);
+ 	// BT2 Recomp patch: a native pass's work in place of a render pass (GSInterface::record_native_work).
+ 	void record_native_work(const std::function<void (Vulkan::CommandBuffer &)> &record);
+ 	bool can_potentially_super_sample() const;
++	// BT2 Recomp patch: for native passes (GSInterface::get_phase_lut).
++	const Vulkan::ImageView &get_phase_lut() const { return buffers.phase_lut->get_view(); }
+ 
+ 	// Readback stage.
+ 	void flush_readback(const uint32_t *page_indices, uint32_t num_indices);
