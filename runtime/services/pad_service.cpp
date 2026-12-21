@@ -94,9 +94,11 @@ std::optional<PadInput> EeRuntime::padHeld(unsigned port) const {
     return PadInput{std::uint16_t(~pad.buttons),pad.sticks};
 }
 
-void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
-    auto& state=nativePadState();
+// The controllers' input for this field: a pad script's step, then the live input (each port's own).
+void EeRuntime::readPadInput(NativePadState& state) {
+    const auto steps=state.pad.script_steps;
     state.pad.advanceField(); // Scripted input changes at field starts; fields count every VBlank.
+    if(on_pad_step && state.pad.script_steps!=steps)on_pad_step(state.pad.field,{std::uint16_t(~state.pad.buttons),state.pad.sticks});
     if(state.second) {
         state.pad2.advanceField();
         if(on_pad2_input) {
@@ -110,6 +112,11 @@ void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
         const PadInput before{std::uint16_t(~state.pad.buttons),state.pad.sticks};state.pad.hold(input);
         if(on_pad_change && input!=before)on_pad_change(state.pad.field,input);
     }
+}
+
+void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
+    auto& state=nativePadState();
+    if(!pad_input_held)readPadInput(state);
     if(!state.open || ++state.fields_open<pad_detection_fields)return;
     if(!state.transfers) {
         // Detection complete: the socket table reports the connected device.

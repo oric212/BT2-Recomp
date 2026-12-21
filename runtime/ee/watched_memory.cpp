@@ -14,10 +14,11 @@ bool enabled() {
     // The measure (probe/run_ahead_measure.h) and the saves of the game's state (ee/frame_save.h).
     static const bool on=[] {
         const char* v=std::getenv("BT2_RUN_AHEAD_MEASURE");
-        return (v && std::string_view(v)!="0") || std::getenv("BT2_RERUN_CHECK");
+        const char* ahead=std::getenv("BT2_RUN_AHEAD");
+        return (v && std::string_view(v)!="0") || std::getenv("BT2_RERUN_CHECK") || (ahead && std::string_view(ahead)=="1");
     }();
 #ifndef _WIN32
-    if(on)throw std::runtime_error("BT2_RUN_AHEAD_MEASURE and BT2_RERUN_CHECK need Windows' write watch; it is not available on Linux");
+    if(on)throw std::runtime_error("BT2_RUN_AHEAD_MEASURE, BT2_RERUN_CHECK and BT2_RUN_AHEAD need Windows' write watch; it is not available on Linux");
 #endif
     return on;
 }

@@ -60,5 +60,17 @@ int main() {
     memory[0x1000]=0;memory[0x2000]=1;
     save.restore(*rt,main);
     require(memory[0x1000]==8 && memory[0x2000]==0 && memory[0x1600000]==2,"the later save is the one put back");
+
+    // The sound mix: a frame ahead's voices are taken back, the player's volume as it is now.
+    const std::uint8_t samples[4]={0x00,0x10,0x00,0x10};
+    rt->audio_mixer.push(1,255,255,false,48000,samples);
+    save.save(*rt,main);
+    rt->audio_mixer.push(1,255,255,false,48000,samples);rt->audio_mixer.push(2,255,255,true,48000,samples);
+    rt->audio_mixer.master_percent=40;
+    save.restore(*rt,main);
+    require(rt->audio_mixer.master_percent==40,"the player's volume is not taken back");
+    rt->audio_mixer.master_percent=100;
+    const auto field=rt->audio_mixer.field();
+    require(field.size()>=2*514 && field[2*512]==0x1000 && field[2*513]==0x1000 && field[2*514]==0,"the mix holds the saved voice only");
     std::cout<<"frame save tests passed"<<std::endl;
 }

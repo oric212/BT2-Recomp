@@ -59,6 +59,10 @@ public:
     static constexpr unsigned kept_slots=3;
     void keepState(unsigned slot);
     void takeState(const GpuGsBackend& primary,unsigned slot);
+    // The same on this renderer alone, on its own thread in the order of its input (run-ahead, probe/run_ahead.h): its
+    // work so far completed into GS memory and kept, and later put back (its cached textures are then dropped).
+    void keepOwnState(unsigned slot);
+    void takeOwnState(unsigned slot) {takeState(*this,slot);}
     // The next quadwords of the local->host transfer the last TRXDIR started (zero past its end).
     void readFifo(std::span<std::uint8_t> out);
     // Local->host transfers answered later (paraLLEl-GS's deferred readbacks, ee/gs_downloads_later.h): at a transfer's

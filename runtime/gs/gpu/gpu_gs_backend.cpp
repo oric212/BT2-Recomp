@@ -341,6 +341,18 @@ void GpuGsBackend::keepState(unsigned slot) {
                            s.timestamps?"state kept (keepState)":nullptr);
 }
 
+void GpuGsBackend::keepOwnState(unsigned slot) {
+    auto& s=*state_;
+    s.gs.flush(); // The work so far goes first: the copy follows it.
+    {
+        // A kept state not taken back: the next copy waits for the last one's end, so its semaphore is consumed.
+        std::lock_guard guard(s.kept_lock);
+        auto& k=s.kept.at(slot);
+        if(!k.read)k.read=std::move(k.written);
+    }
+    keepState(slot);
+}
+
 void GpuGsBackend::takeState(const GpuGsBackend& primary,unsigned slot) {
     auto& s=*state_;
     s.gs.flush(); // This renderer's work so far goes first.

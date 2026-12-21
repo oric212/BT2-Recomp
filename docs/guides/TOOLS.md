@@ -631,6 +631,12 @@ Variants and checks:
   writes and, at each fight frame's wait, notes the pages written since the last, the main thread's native call
   chain and where the other guest threads are parked; the run ends with "Run-ahead measure:". Headless runs give the
   game's thread's time without the pacer's spinning wait.
+- **`BT2_RUN_AHEAD=1`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), Windows; 30 fps fights, off in free run,
+  online and with 60 fps) runs each fight frame one frame ahead and shows its picture; the run ends with "Run-ahead:"
+  (frames run ahead, pictures shown, given up, GS memory put back, save and restore times). **`BT2_RUN_AHEAD_GS=readbacks`**
+  puts the renderer's GS memory back only after frames that read it back (a study: the pictures then differ). With
+  `BT2_LATENCY_LOG`, a line `pad,<field>,<us>,<buttons>` is written at each pad script step, to measure press to picture
+  in a run.
 - **`BT2_RERUN_CHECK=<flip>[:<count>]`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), step 2; headless tool runs,
   Windows) saves the game's state at the first fight frame's wait at or after the flip (`ee/frame_save.h`), runs the frame,
   puts the save back and runs it again; one line per frame ("equal", or "DIFFERENT" with the main registers, GS input,

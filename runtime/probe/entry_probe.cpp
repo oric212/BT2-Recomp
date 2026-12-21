@@ -14,6 +14,7 @@
 #include "host/drop_log.h"
 #include "probe/run_ahead_measure.h"
 #include "probe/rerun_check.h"
+#include "probe/run_ahead.h"
 #include "host/flight_recorder.h"
 #include "host/early_picture.h"
 #include "host/usual_moment.h"
@@ -135,6 +136,13 @@ std::pair<unsigned, unsigned> picture_size{}; // The size of the last flip's pic
 }
 
 // A 60 fps fight frame's in-between picture: to the drop log and the flight recorder.
+// BT2_LATENCY_LOG=<path>: each shown flip (the flip handler, run-ahead's pictures); tools/perf/latency_report.py.
+static std::ofstream& latencyLog() {
+    static std::ofstream log = [] {const char* p = std::getenv("BT2_LATENCY_LOG");return p ? std::ofstream(p) : std::ofstream();}();
+    return log;
+}
+static std::mutex latency_lock; // The game's thread and the GS thread (run-ahead's pictures) write lines.
+
 static void inBetweenOutcome(DropLog::InBetween outcome) {
     drop_log.inBetween(outcome);
     flight_recorder.inBetween(FlightRecorder::InBetween(unsigned(outcome) + 1)); // The same order, after None.
@@ -279,6 +287,7 @@ int main(int argc, char** argv) {
         fast_loading.on = pacer && std::getenv("BT2_FAST_LOADING") && std::string_view(std::getenv("BT2_FAST_LOADING")) == "1";
         if (wav || pacer || field_log.is_open())
             runtime.on_audio_field = [&wav, &runtime](std::span<const std::int16_t> pcm) {
+                if (run_ahead::ahead()) return; // A frame run ahead: not paced, not heard (probe/run_ahead.h).
                 if (field_log.is_open() || fast_loading.on) {
                     int peak = 0;for (const auto sample : pcm) peak = std::max(peak, std::abs(int(sample)));
                     field_audio_peak = std::max(field_audio_peak, peak);
@@ -291,7 +300,7 @@ int main(int argc, char** argv) {
                 if (pacer) {
                     if (quick_title && runtime.padButtonsHeld()) quick_title = pacer->free_run = false; // The player takes over.
                     if (sixty_fps::field_picture) sixty_fps::field_picture(); // An in-between picture, at this field's deadline.
-                    if (low_lag::field_picture) low_lag::field_picture(); // The next picture, when this field flipped.
+                    if (low_lag::field_picture && !run_ahead::hidingFlips()) low_lag::field_picture(); // The next picture, when this field flipped.
                     pacer->wait(); // The field that ends here (with low input lag also a field that flipped).
                     // The drop log: this field, unless it ran free (fast forward, fast loading, quick start).
                     static std::uint64_t calls_before = 0, loads_before = 0, macroblocks_before = 0;
@@ -1025,8 +1034,63 @@ int main(int argc, char** argv) {
                     at = end + 1;
                 }
             }
+            // BT2_RUN_AHEAD=1: fights run a frame ahead of what is shown (probe/run_ahead.h).
+            if (run_ahead::requested()) {
+                if (rerun_check::on()) throw std::runtime_error("BT2_RUN_AHEAD and BT2_RERUN_CHECK are each a run of their own");
+                run_ahead::install(runtime, {
+                    [] {return !(pacer && pacer->freeRun()) && !in_between && !std::getenv("BT2_NET");},
+                    [] {gpu_mirror.keepOwnStateLater(0);},
+                    [] {gpu_mirror.takeOwnStateLater(0);},
+                    [&runtime, viewer_mode](const run_ahead::Registers& registers) {
+                        const unsigned flip = runtime.gs_display_flips + 1; // The flip that will display it.
+                        if (const auto snapshot = snapshots.find(flip); snapshot != snapshots.end()) {
+                            writePpm(snapshot->second, gpu_mirror.scanout(registers, runtime.gs_crt_request[1], flip));
+                            std::cerr << "Snapshot: flip " << flip << " (run ahead) at field " << runtime.vblank_deliveries << std::endl;
+                        }
+                        if (!viewer_mode || !viewer.gpuPresented() || !pacer || viewer.covered()) return false;
+                        // Scanned out and presented from the main renderer's GS thread after the frame's packets, at the same
+                        // moment of every field (as Low input lag's pictures): the game's thread waits for neither.
+                        using Clock = std::chrono::steady_clock;
+                        static unsigned turn = 0;
+                        const unsigned slot = turn++ % GpuGsBackend::held_slots; // 60 fps and Low input lag's slots are unused meanwhile.
+                        const Clock::time_point field_start = pacer->deadline() - pacer->period(), t0 = Clock::now();
+                        const Clock::duration period = pacer->period();
+                        const unsigned crt = runtime.gs_crt_request[1];
+                        gpu_mirror.queue([registers, crt, flip, slot, field_start, period, t0] {
+                            static UsualMoment ready;
+                            gpu_mirror.submit();
+                            const auto [width, height] = gpu_mirror.vsync(registers, crt, flip);
+                            if (!width) return;
+                            gpu_mirror.holdPicture(slot);
+                            const auto after = std::clamp<Clock::duration>(Clock::now() - field_start, Clock::duration::zero(), period);
+                            const auto at = field_start + std::max(after, std::min<Clock::duration>(ready.note(after), period));
+                            gpu_mirror.presentHeldAt(slot, at, 'A');
+                            if (auto& latency_log = latencyLog(); latency_log.is_open()) {
+                                const auto us = [](Clock::time_point t) {return std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count();};
+                                std::lock_guard hold(latency_lock);
+                                latency_log << "flip," << flip << ',' << us(t0) << ',' << us(at) << ",0\n";
+                            }
+                        });
+                        if (player) player->shown();
+                        viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, flip);
+                        return true;
+                    }});
+            }
+            // The latency log also notes each pad script step when it is read (an in-game press's time; with run-ahead
+            // only the real frames read the script): "pad,<field>,<microseconds>,<buttons>".
+            if (latencyLog().is_open())
+                runtime.on_pad_step = [](unsigned field, const PadInput& input) {
+                    std::lock_guard hold(latency_lock);
+                    latencyLog() << "pad," << field << ',' << std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
+                                 << ',' << input.pressed << '\n';
+                };
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
+                // Run-ahead: in its fights the frames ahead's pictures are shown, the flips none (probe/run_ahead.h).
+                if (run_ahead::requested()) {
+                    run_ahead::flipped(runtime.gs_privileged);
+                    if (run_ahead::hidingFlips()) {gpu_mirror.flip();return;}
+                }
                 // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
                 // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
                 // flip's own picture already went out so (host/early_picture.h).
@@ -1186,8 +1250,9 @@ int main(int argc, char** argv) {
                 // BT2_LATENCY_LOG=<path>: each shown flip: when the game flipped it and when it was handed to the
                 // window after the pacer's wait (steady clock, microseconds), and whether 60 fps holds it a field;
                 // the presenter writes <path>.presents (gpu_window_presenter.h). tools/perf/latency_report.py.
-                static std::ofstream latency_log = [] {const char* p = std::getenv("BT2_LATENCY_LOG");return p ? std::ofstream(p) : std::ofstream();}();
+                auto& latency_log = latencyLog();
                 if (latency_log.is_open()) {
+                    std::lock_guard hold(latency_lock);
                     const auto us = [](Clock::time_point t) {return std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count();};
                     latency_log << "flip," << flip << ',' << us(t0) << ',' << us(main_at) << ',' << (delayed && !ahead_sixty ? 1 : 0) << '\n';
                 }
@@ -1411,7 +1476,7 @@ int main(int argc, char** argv) {
             if (pacer || std::getenv("BT2_RUN_AHEAD_MEASURE")) throw std::runtime_error("BT2_RERUN_CHECK is for headless tool runs, without BT2_RUN_AHEAD_MEASURE");
             rerun_check::install(runtime); // probe/rerun_check.h
         }
-        if (uncapped || sixty_fps::counting || pacer || run_ahead_measure::on() || rerun_check::on()) {
+        if (uncapped || sixty_fps::counting || pacer || run_ahead_measure::on() || rerun_check::on() || run_ahead::requested()) {
             if (uncapped && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_FIGHT_UNCAPPED is for tool runs, not a player's session");
             static PS2Runtime::RecompiledFunction original_wait = nullptr;
             static unsigned from_flip = UINT32_MAX;if (uncapped) from_flip = static_cast<unsigned>(std::stoul(uncapped));
@@ -1421,6 +1486,7 @@ int main(int argc, char** argv) {
                 // other screens wait the same way for 30 pictures a second and are not fights (2026-12-13).
                 if (ee->fight_step) {++sixty_fps::fight_waits;sixty_fps::last_fight_field = ee->vblank_deliveries;}
                 if (ee->fight_step && rerun_check::on()) rerun_check::fightWait(*ee, *context);
+                else if (ee->fight_step && run_ahead::requested()) run_ahead::fightWait(*ee, *context); // probe/run_ahead.h
                 else if (ee->fight_step && run_ahead_measure::on()) run_ahead_measure::fightWait(*ee); // probe/run_ahead_measure.h
                 if (ee->gs_display_flips >= from_flip) ee->timer1.writeCount(0x190);
                 original_wait(rdram, context, base);

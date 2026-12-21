@@ -158,7 +158,7 @@ services answer the game's requests directly ([native services plan](../plans/io
 - **One file per service:** `disc_service`, `fileio_service`, `memory_card_service`, `pad_service`,
   `iop_memory_service` (the IOP heap and uploads from the game), `module_service` (LOADFILE), `sound_service` (the
   sound driver and SOUNDS) and `cri_service` (CRI ADX streams).
-- **Their pieces:** `iop_heap.h` (where things are placed in IOP memory), `module_loads.*` (LOADFILE's replies),
+- **Their pieces:** `native_pad_state.h` (the controllers' state, saved by run-ahead), `iop_heap.h` (where things are placed in IOP memory), `module_loads.*` (LOADFILE's replies),
   `memory_card_info.*` (the memory card's GetInfo answer), `card_folder.*` (a memory card as a folder on the PC),
   `pad_block.h` (the controller data layout), `cri_stream.h` and `cri_audio.h` (the stream buffers and the flow of
   sound data).
@@ -247,6 +247,7 @@ Features used by the player's game:
 - `quick_start.*`: "Quick start", which reaches the main menu by the game's own skips (`BT2_QUICK_START`).
 - `run_ahead_measure.*`: what a run-ahead save at each fight frame would hold (`BT2_RUN_AHEAD_MEASURE`).
 - `rerun_check.*`: each fight frame run twice from a save, the two results compared (`BT2_RERUN_CHECK`).
+- `run_ahead.*`: run-ahead in fights: the frame ahead's picture shown, the state put back (`BT2_RUN_AHEAD`).
 - `online_session.*`: sets up an online battle (`BT2_NET`) and plays both controller ports from it.
 
 Tools for test runs only:

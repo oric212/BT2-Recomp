@@ -581,6 +581,9 @@ public:
     unsigned fight_step=0;
     std::function<void()> on_field_end; // At each VBLANK, before anything of the next field runs (state hash); never changes guest state.
     std::function<PadInput()> on_pad_input; // Live controller input, asked once per field; unset for scripted runs.
+    // While set (a frame run ahead, probe/run_ahead.h), the controllers stay as the game last read them: neither the live
+    // input nor a pad script is asked.
+    bool pad_input_held=false;
     std::function<PadInput()> on_pad2_input; // Live input of a controller in port 2, asked before on_pad_input (none: port 2 empty, or BT2_PAD2_SCRIPT).
     // Buttons pressed for the player in port 1 this field (a PadScript bit each, as PadInput::pressed), asked once per field
     // after the controller's own input; added to what the game reads, not to the controller's state (quick start,
@@ -592,6 +595,7 @@ public:
     // (the flight recorder, host/flight_recorder.h).
     std::optional<PadInput> padHeld(unsigned port) const;
     std::function<void(unsigned field,const PadInput& input)> on_pad_change; // Live input whose buttons or sticks changed, with the pad script's field number.
+    std::function<void(unsigned field,const PadInput& input)> on_pad_step; // A pad script's step taken (port 1; the latency log).
     // Online sessions' drift check (host/net_lockstep.h): each native service request's server, function and sent
     // bytes, hashed in order; alike on two machines while their games go alike, whatever their settings and patches.
     bool hash_service_requests=false;std::uint64_t service_request_hash=0xCBF29CE484222325ull;
@@ -899,6 +903,7 @@ private:
     bool nativeCardCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server);
     bool nativePadCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server);
     NativePadState& nativePadState();
+    void readPadInput(NativePadState& state);
     std::shared_ptr<NativePadState> native_pad_;
     bool nativeHeapCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server);
     bool handleNativeRawDma(std::uint8_t* rdram,R5900Context* context);
