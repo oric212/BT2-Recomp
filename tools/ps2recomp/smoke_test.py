@@ -3,6 +3,8 @@
 from pathlib import Path
 import struct
 import subprocess
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,7 +35,7 @@ def main():
         'patch_syscalls = false\npatch_cop0 = false\npatch_cache = false\nstubs = []\nskip = []\n',
         encoding="utf-8",
     )
-    tool = ROOT / "build" / "ps2recomp-tools" / "ps2xRecomp" / "Debug" / "ps2_recomp.exe"
+    tool = ROOT / "build" / "ps2recomp-tools" / "ps2xRecomp" / "Debug" / f"ps2_recomp{EXE}"
     subprocess.run([str(tool), str(config)], cwd=folder, check=True)
     generated = list(output.glob("*.cpp"))
     text = "\n".join(path.read_text(encoding="utf-8") for path in generated)

@@ -65,3 +65,18 @@ You need Windows 10 or 11 (64-bit) and a graphics card with Vulkan support (almo
 - Online, the "Press O to recover" message sometimes doesn't show up.
 
 Found something else? In the launcher, use **Settings > Game > Make a report** and attach the file to an [issue](https://github.com/oric212/BT2-Recomp/issues).
+
+## Linux
+
+There is now a Linux version too: **`BT2-Recomp-v1.0-linux-x64.tar.gz`**, with the same game code and features. It is new and has been tested much less than the Windows version: it was checked on Ubuntu 22.04 with a software graphics driver, not yet on a real graphics card, with sound or with controllers. Reports are very welcome.
+
+1. Unpack it in your home folder: `tar xf BT2-Recomp-v1.0-linux-x64.tar.gz`
+2. Put your game's `.iso` in the `data` folder.
+3. Start `./bt2-launcher` and choose **Play**.
+
+You need a 64-bit system from about 2022 or newer (Ubuntu 22.04, Debian 12, Fedora 36, Arch and similar) and an up-to-date Vulkan driver (Mesa for AMD and Intel, NVIDIA's own for NVIDIA). Your saves, settings and texture packs from Windows work here.
+
+- Online battles work between two Linux PCs, not between Linux and Windows.
+- The router's port is not opened by itself (UPnP), and a crash leaves no crash file.
+
+The Linux window, input, sound and menu text come from [Nicolás Gabrielli's Linux port](https://github.com/nicolasgabrielli/BT2-Recomp-Linux) (GPL-3.0), adapted to v1.0. The source of this version is the branch [`linux`](https://github.com/oric212/BT2-Recomp/tree/linux).

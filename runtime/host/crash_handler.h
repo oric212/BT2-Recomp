@@ -145,4 +145,6 @@ inline void install(const std::filesystem::path& dumps,std::function<std::string
     ULONG guarantee=64*1024;SetThreadStackGuarantee(&guarantee);
 }
 }
+#else
+#include "host/linux/crash_handler.h"
 #endif

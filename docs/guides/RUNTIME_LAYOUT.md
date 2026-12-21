@@ -14,7 +14,7 @@ Generated code is never stored in `runtime/`. It stays in the ignored `game/gene
 | [`vu/`](#vu-the-3d-pipeline) | The 3D pipeline: VIF1 and the VU1 vector unit, which turn the game's models into drawing commands. |
 | [`gs/`](#gs-graphics) | The graphics chip (the GS): checking its commands and drawing them on the GPU with paraLLEl-GS. |
 | [`services/`](#services-the-native-iop-services) | The native services that answer the game's IOP requests: disc, files, memory card, controller, sound. |
-| [`host/`](#host-the-pc-side) | Everything on the PC side: window, sound output, controllers, timing, the launcher and menus, online battles. |
+| [`host/`](#host-the-pc-side) | Everything on the PC side: window, sound output, controllers, timing, the launcher and menus, online battles. `host/linux/` holds the Linux versions of the Windows-only classes, included by their Windows headers ([Linux port plan](../plans/linux/LINUX_PORT_PLAN.md)). |
 | [`game/`](#game-the-players-programs) | The player's programs `bt2-game` and `bt2-launcher`. |
 | [`probe/`](#probe-the-runtime-program-and-test-tools) | The runtime program itself (`bt2-entry-probe`) and its test-only tools. |
 | [`tests/`](#tests) | Unit and subsystem tests. |

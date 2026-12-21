@@ -78,4 +78,6 @@ private:
     unsigned channels_,queue_frames_,queued_=0;
     std::array<Buffer,32> buffers_;
 };
+#else
+#include "host/linux/audio_device.h"
 #endif

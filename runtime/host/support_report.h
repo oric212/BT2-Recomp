@@ -14,6 +14,12 @@
 #include <windows.h>
 #include <dxgi.h>
 #include <shellapi.h>
+#pragma comment(lib,"dxgi.lib")
+#pragma comment(lib,"advapi32.lib")
+#pragma comment(lib,"shell32.lib")
+#else
+#include "host/linux/support_system.h" // The system's part, below for Windows.
+#endif
 #include "host/flight_recorder.h"
 #include "host/stop_reasons.h"
 #include "host/utf8.h"
@@ -31,9 +37,6 @@
 #include <thread>
 #include <utility>
 #include <vector>
-#pragma comment(lib,"dxgi.lib")
-#pragma comment(lib,"advapi32.lib")
-#pragma comment(lib,"shell32.lib")
 
 namespace support_report {
 namespace fs=std::filesystem;
@@ -72,6 +75,7 @@ inline std::string lastLines(const std::string& text,std::size_t count) {
 }
 
 namespace detail {
+#ifdef _WIN32
 inline std::string fromWide(const std::wstring& w) {
     if(w.empty())return {};
     std::string s(std::size_t(WideCharToMultiByte(CP_UTF8,0,w.data(),int(w.size()),nullptr,0,nullptr,nullptr)),'\0');
@@ -123,6 +127,22 @@ inline std::string graphicsCards() {
     factory->Release();
     return text.empty()?"  (none found)\n":text;
 }
+inline std::string systemText() {
+    MEMORYSTATUSEX memory{sizeof memory};GlobalMemoryStatusEx(&memory);
+    const auto smart=registryNumber(HKEY_LOCAL_MACHINE,L"SYSTEM\\CurrentControlSet\\Control\\CI\\Policy",L"VerifiedAndReputablePolicyState");
+    return windowsVersion()+"\nProcessor: "+registryText(HKEY_LOCAL_MACHINE,L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",L"ProcessorNameString")
+          +", "+std::to_string(std::max(1u,std::thread::hardware_concurrency()))+" logical processors\n"
+          +"Memory: "+std::to_string(memory.ullTotalPhys>>20)+" MB, "+std::to_string(memory.ullAvailPhys>>20)+" MB free\n"
+          +"Graphics cards:\n"+graphicsCards()
+          +"Smart App Control: "+(!smart?"not present":*smart==0?"off":*smart==1?"on (it can block the game's unsigned programs)":"evaluating (it can block the game's unsigned programs)")+"\n";
+}
+// The user's own names, as Windows has them.
+inline std::vector<std::pair<std::string,std::string>> personalNames() {
+    std::vector<std::pair<std::string,std::string>> names{{environment(L"USERPROFILE"),"<home>"},{environment(L"USERNAME"),"<user>"},{environment(L"COMPUTERNAME"),"<pc>"}};
+    if(const auto home=environment(L"USERPROFILE");!home.empty()) {std::string forward=home;std::replace(forward.begin(),forward.end(),'\\','/');names.push_back({forward,"<home>"});}
+    return names;
+}
+#endif
 inline std::string fileText(const fs::path& path) {std::ifstream in(path,std::ios::binary);return std::string(std::istreambuf_iterator<char>(in),{});}
 // The program's version: a release's folder name and the first line of its SOURCE.txt (the source's address and
 // commit), else the repository's commit.
@@ -149,25 +169,23 @@ inline fs::path write(const fs::path& program,const fs::path& root,const std::st
     using namespace detail;
     const fs::path user=root/"user";
     std::ostringstream r;
-    std::time_t now=std::time(nullptr);std::tm local{};localtime_s(&local,&now);
+    std::time_t now=std::time(nullptr);std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local,&now);
+#else
+    localtime_r(&now,&local);
+#endif
     char stamp[32];std::strftime(stamp,sizeof stamp,"%Y-%m-%d %H:%M:%S",&local);
     r<<"BT2 Recomp report, made "<<stamp<<"\n";
     r<<"Version: "<<version(program,root)<<"\n\n";
-    r<<"== This PC\n"<<windowsVersion()<<"\n";
-    r<<"Processor: "<<registryText(HKEY_LOCAL_MACHINE,L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",L"ProcessorNameString")
-     <<", "<<std::max(1u,std::thread::hardware_concurrency())<<" logical processors\n";
-    MEMORYSTATUSEX memory{sizeof memory};GlobalMemoryStatusEx(&memory);
-    r<<"Memory: "<<(memory.ullTotalPhys>>20)<<" MB, "<<(memory.ullAvailPhys>>20)<<" MB free\n";
-    r<<"Graphics cards:\n"<<graphicsCards();
-    const auto smart=registryNumber(HKEY_LOCAL_MACHINE,L"SYSTEM\\CurrentControlSet\\Control\\CI\\Policy",L"VerifiedAndReputablePolicyState");
-    r<<"Smart App Control: "<<(!smart?"not present":*smart==0?"off":*smart==1?"on (it can block the game's unsigned programs)":"evaluating (it can block the game's unsigned programs)")<<"\n\n";
+    r<<"== This PC\n"<<systemText()<<"\n";
     r<<"== The game\n";
     r<<"Folder: "<<utf8(program)<<"\n";
-    ULARGE_INTEGER free{},total{};
-    if(GetDiskFreeSpaceExW(program.wstring().c_str(),&free,&total,nullptr))r<<"Its drive: "<<(free.QuadPart>>20)<<" MB free of "<<(total.QuadPart>>20)<<" MB\n";
+    std::error_code error;
+    if(const auto space=fs::space(program,error);!error)r<<"Its drive: "<<(space.available>>20)<<" MB free of "<<(space.capacity>>20)<<" MB\n";
     if(const auto notice=stop_reasons::folderNotice(utf8(program));!notice.empty())r<<notice<<"\n";
     r<<"Disc image: "<<(disc.empty()?"(none chosen)":disc)<<"\n";
-    std::error_code error;
+    error.clear();
     std::vector<std::string> dumps;
     for(fs::directory_iterator at(user,error),end;!error && at!=end;at.increment(error))
         if(at->path().extension()==".dmp")dumps.push_back(utf8(at->path().filename())+" ("+std::to_string(fs::file_size(at->path(),error)>>10)+" KB)");
@@ -187,10 +205,7 @@ inline fs::path write(const fs::path& program,const fs::path& root,const std::st
         const auto newest=*std::max_element(records.begin(),records.end()); // The names hold the date and time.
         r<<"\n== The newest flight record (user\\"<<utf8(newest.filename())<<")\n"<<fileText(newest);
     }
-    // The user's own names, as Windows has them.
-    std::vector<std::pair<std::string,std::string>> names{{environment(L"USERPROFILE"),"<home>"},{environment(L"USERNAME"),"<user>"},{environment(L"COMPUTERNAME"),"<pc>"}};
-    if(const auto home=environment(L"USERPROFILE");!home.empty()) {std::string forward=home;std::replace(forward.begin(),forward.end(),'\\','/');names.push_back({forward,"<home>"});}
-    const std::string text=redact(r.str(),names);
+    const std::string text=redact(r.str(),personalNames());
     char name[64];std::strftime(name,sizeof name,"report-%Y-%m-%d-%H%M%S.txt",&local);
     const fs::path path=user/name;
     std::ofstream out(path,std::ios::binary);
@@ -198,10 +213,11 @@ inline fs::path write(const fs::path& program,const fs::path& root,const std::st
     if(!out)throw std::runtime_error("The report could not be written to "+utf8(path));
     return path;
 }
+#ifdef _WIN32
 // Shows the report in Explorer, selected.
 inline void reveal(const fs::path& report) {
     const std::wstring arguments=L"/select,\""+report.wstring()+L"\"";
     ShellExecuteW(nullptr,L"open",L"explorer.exe",arguments.c_str(),nullptr,SW_SHOWNORMAL);
 }
-}
 #endif
+}

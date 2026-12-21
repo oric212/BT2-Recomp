@@ -20,6 +20,10 @@
 #endif
 #include "host/utf8.h"
 #include <windows.h>
+#else
+#include "host/utf8.h"
+#include "host/linux/gdi_drawing.h" // The same drawing calls, in software (FreeType for the text).
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -727,4 +731,3 @@ private:
         }
     }
 };
-#endif

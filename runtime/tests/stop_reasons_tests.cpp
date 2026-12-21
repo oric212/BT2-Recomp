@@ -14,7 +14,14 @@ bool has(const std::string& text,std::string_view part) {return text.find(part)!
 int main() {
     using namespace stop_reasons;
     // The runtime's own messages come first.
+#ifdef _WIN32
     check(has(explain(1,"Entry probe failed: GPU GS: Vulkan loader unavailable"),"Vulkan, which the game draws with, is not installed"));
+#else
+    check(has(explain(1,"Entry probe failed: GPU GS: Vulkan loader unavailable"),"your distribution's Vulkan driver"));
+    check(has(explain(128+11,""),"crashed (signal 11)"));
+    check(has(explain(128+9,""),"ran out of memory"));
+    check(has(explain(127,""),"keep its lib folder"));
+#endif
     check(has(explain(1,"Entry probe failed: GPU GS: no usable Vulkan device"),"No graphics card with Vulkan 1.2"));
     check(has(explain(1,"Minimum requirements for parallel-gs are not met.\n  - scalarBlockLayout"),"lacks Vulkan features"));
     check(has(explain(1,"Entry probe failed: This disc image is not Dragon Ball Z: Budokai Tenkaichi 2 (USA, SLUS-21441): it has no SLUS_214.41"),"not the USA release"));

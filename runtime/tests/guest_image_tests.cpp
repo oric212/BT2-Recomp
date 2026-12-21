@@ -50,8 +50,9 @@ int main() {
     // The developer's files: the executable from the disc, and the image the tools prepared.
     const std::filesystem::path root=BT2_SOURCE_DIR,prepared=root/"work/bt2-generation/guest-memory.bin";
     std::filesystem::path disc;
-    for(const auto& entry:std::filesystem::directory_iterator(root/"rom",std::filesystem::directory_options::skip_permission_denied))
-        if(entry.path().extension()==".iso")disc=entry.path();
+    if(std::filesystem::is_directory(root/"rom"))
+        for(const auto& entry:std::filesystem::directory_iterator(root/"rom",std::filesystem::directory_options::skip_permission_denied))
+            if(entry.path().extension()==".iso")disc=entry.path();
     if(disc.empty() || !std::filesystem::exists(prepared)) {std::cout<<"Guest image checks passed (no local disc: the comparison skipped)\n";return 0;}
     const auto from_disc=guestImage(gameExecutableFromDisc(disc.string()));
     check(from_disc==read(prepared));

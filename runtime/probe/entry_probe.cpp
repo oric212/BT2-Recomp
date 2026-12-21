@@ -2,9 +2,7 @@
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/in_between_frames.h"
 #endif
-#ifdef _WIN32
 #include "host/viewer_window.h"
-#endif
 #include "gs/textures/gs_texture_names.h"
 #include "probe_state.h"
 #include "game_starter.h"
@@ -53,9 +51,30 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <thread>
+#include <immintrin.h>
 #if defined(_WIN32) && defined(_DEBUG)
 #include <crtdbg.h>
 #endif
+
+namespace {
+// A busy wait's turn given to the other threads ready to run (Windows: Sleep(0)).
+void yieldThread() {
+#ifdef _WIN32
+    Sleep(0);
+#else
+    std::this_thread::yield();
+#endif
+}
+// One step of a spinning wait, keeping the core (Windows' YieldProcessor, x64's PAUSE).
+void spinPause() {
+#ifdef _WIN32
+    YieldProcessor();
+#else
+    _mm_pause();
+#endif
+}
+}
 
 // Entry probe: runs the generated BT2 entry on a prepared guest image with the startup evidence (every
 // input; tools/ps2recomp/run_startup_probe.py passes them), classifies the checked boundary where it
@@ -408,7 +427,7 @@ int main(int argc, char** argv) {
                 runtime.on_field_end = [&runtime, previous] {
                     if (previous) previous();
                     stall_watchdog::beat();
-                    if (test_stall && runtime.vblank_deliveries + 1 == test_stall) for (;;) Sleep(INFINITE);
+                    if (test_stall && runtime.vblank_deliveries + 1 == test_stall) for (;;) std::this_thread::sleep_for(std::chrono::hours(1));
                 };
                 stall_watchdog::start(std::chrono::seconds(limit));
             }
@@ -513,10 +532,14 @@ int main(int argc, char** argv) {
         }
         // BT2_CARD_FOLDER=<folder>: a memory card folder in slot 1 (the player's run takes it from the settings later).
         {
+#ifdef _WIN32
             // The folder may have a name outside the system's code page: read it as wide characters.
             wchar_t card[1024];
             const DWORD length = GetEnvironmentVariableW(L"BT2_CARD_FOLDER", card, DWORD(std::size(card)));
             if (length && length < std::size(card)) runtime.memory_card_folder = std::filesystem::path(card);
+#else
+            if (const char* card = std::getenv("BT2_CARD_FOLDER"); card && *card) runtime.memory_card_folder = std::filesystem::path(card);
+#endif
             // Named in the run's log: the card the game loads from and saves to (in a player's run, the launcher's).
             if (!runtime.memory_card_folder.empty())
                 std::cerr << "Memory card in slot 1: " << reinterpret_cast<const char*>(runtime.memory_card_folder.u8string().c_str()) << std::endl;
@@ -543,7 +566,6 @@ int main(int argc, char** argv) {
         }
         // BT2_EE_LOOP_LIMIT: loop iterations one thread may run within a field before the runaway guard stops it.
         if (const char* limit = std::getenv("BT2_EE_LOOP_LIMIT")) runtime.checkpoint_limit = static_cast<unsigned>(std::stoul(limit));
-#ifdef _WIN32
         // Viewer mode: present the displayed framebuffer at each flip; keep the last frame visible after
         // the run stops until the window is closed. Closing the window during a run ends the process.
         const char* scale = std::getenv("BT2_VIEWER_SCALE");
@@ -621,8 +643,6 @@ int main(int argc, char** argv) {
                 }
             }
         }
-#endif
-#ifdef _WIN32
         // BT2_KERNEL_READS=<path> (docs/plans/launcher/RELEASE_PLAN.md): each kernel word the run read from the snapshot,
         // "offset value" in hex, written at the end.
         static struct KernelReads {
@@ -631,7 +651,6 @@ int main(int argc, char** argv) {
         } kernel_reads;
         if (const char* path = std::getenv("BT2_KERNEL_READS")) {kernel_reads.path = path;runtime.kernel_word_reads = &kernel_reads.words;}
         startOnlineSession(runtime, player ? &viewer : nullptr, host_input.get(), player.get(), pacer.get()); // BT2_NET: connects; both ports then play the session's input (online_session.h).
-#endif
         // BT2_TEXTURE_NAMES=<path>: name each texture drawn as PCSX2's texture replacement does and write
         // the names with how often each was named, and what the names' copy of GS memory did not follow,
         // when the run ends (docs/plans/graphics/HD_TEXTURES_PLAN.md, step 1).
@@ -754,7 +773,7 @@ int main(int argc, char** argv) {
                     if (!viewer_mode || !viewer.gpuPresented() || (pacer && pacer->freeRun()) || in_between->replay_only || in_between->scan_replay) return;
                     if (sixty_fps::early) return; // Presented at their lists' fields' ends (or, not drawn so, from the thread).
                     const bool direct = sixty_fps::direct && sixty_fps::main_flip == in_between_flip;
-                    if (pacer) while (!in_between->ready() && in_between->busy() && std::chrono::steady_clock::now() < pacer->deadline()) Sleep(0);
+                    if (pacer) while (!in_between->ready() && in_between->busy() && std::chrono::steady_clock::now() < pacer->deadline()) yieldThread();
                     if (pacer && !direct) {if (at_deadline) pacer->wait(); else pacer->waitToShow();}
                     const bool ready = in_between->ready(), late = !ready && in_between->busy();
                     if (late) ++in_between->late;
@@ -1150,7 +1169,7 @@ int main(int argc, char** argv) {
                     // The game's thread waits for this field's deadline anyway: meanwhile, for the in-between picture.
                     if (in_between_flip + 1 == flip) {
                         const auto job = in_between->lastJob();
-                        while (!in_between->readyFor(job) && in_between->busy() && Clock::now() < pacer->deadline()) Sleep(0);
+                        while (!in_between->readyFor(job) && in_between->busy() && Clock::now() < pacer->deadline()) yieldThread();
                     }
                     shown_at = pacer->waitToShow(Clock::now());
                 } else if (ahead && in_between && sixty_fps::fight_waits > 0 && !pacer->freeRun()) {
@@ -1158,7 +1177,7 @@ int main(int argc, char** argv) {
                     sixty_fps::main_flipped = t0;
                     const auto partner = t0 + sixty_fps::partnerReadyAfterFlip() - pacer->period();
                     pacer->waitToShow(std::max(Clock::now(), partner));
-                    while (Clock::now() < partner) YieldProcessor(); // A millisecond or two at most.
+                    while (Clock::now() < partner) spinPause(); // A millisecond or two at most.
                 } else if (ahead) pacer->waitToShow(); else if (pacer) pacer->wait();
                 const auto t_shown = Clock::now();
                 // The flip's own picture with 60 fps ahead: a field after the in-between picture.
@@ -1369,7 +1388,6 @@ int main(int argc, char** argv) {
             if (screen) installScreenStarter(runtime, parseScreenStart(screen), std::getenv("BT2_START_SCREEN_PLAYERS") && std::string_view(std::getenv("BT2_START_SCREEN_PLAYERS")) == "1");
             if (episode) installEpisodeStarter(runtime, parseEpisodeStart(episode));
         }
-#ifdef _WIN32
         // BT2_QUICK_START=1 (the setting "Quick start"): to the main menu with the card's save loaded, the logos, films and
         // title passed by the game's own skips, unseen and in fast forward (probe/quick_start.h). Not with the starters,
         // an online session or the return to the title (BT2_QUICK_TITLE: the player asked for the title).
@@ -1380,7 +1398,6 @@ int main(int argc, char** argv) {
             quick_start_end.on = true;
             quick_start::install(runtime, {[](bool on) {if (pacer) pacer->starting_run = on;}, [viewer_mode](bool on) {if (viewer_mode) viewer.setCovered(on);}});
         }
-#endif
         // BT2_FIGHT_UNCAPPED (tool runs; the 60 fps study, docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md): the fight's
         // frame wait (0x28C790: until Timer 1 has counted 400 lines, which makes a fight frame two fields) finds the
         // count reached and returns at once, so the fight steps once per field. Shows whether the engine steps by

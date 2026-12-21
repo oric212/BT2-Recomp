@@ -7,6 +7,7 @@ class PackageTests(unittest.TestCase):
         build,crt=folder/'build',folder/'crt'
         for name in package.PROGRAMS:(build/name).parent.mkdir(parents=True,exist_ok=True);(build/name).write_bytes(b'x')
         (build/'assets/struggle-buttons/xbox').mkdir(parents=True);(build/'assets/logo.png').write_bytes(b'x');(build/'assets/struggle-buttons/xbox/a.dds').write_bytes(b'x')
+        for name in (*package.LINUX_PROGRAMS,'lib/libSDL3.so.0'):(build/name).parent.mkdir(exist_ok=True);(build/name).write_bytes(b'x')
         crt.mkdir()
         for name in package.CRT:(crt/name).write_bytes(b'x')
         return build,crt
@@ -20,6 +21,17 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn('assets/logo.png',targets) # The game's title logo is not the project's to ship.
             # Nothing of the console or the game: no work folder, captures, discs or debug files; no player files.
             self.assertFalse([t for t in targets if t.startswith(('user/','saves/','work/')) or t.endswith(('.iso','.pdb','.bin'))])
+    def test_linux_layout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            build,_=self.fake(Path(folder))
+            files=package.plan(build,None,True);targets=[target for _,target in files]
+            for name in ('bt2-game','bt2-launcher','bt2-entry-probe','lib/libSDL3.so.0','README.txt','LICENSE.txt'):self.assertIn(name,targets)
+            self.assertFalse([t for t in targets if t.endswith(('.exe','.dll')) or t=='assets/logo.png'])
+            self.assertFalse([target for source,target in files if isinstance(source,str) and ('\\' in source or '.exe' in source)])
+    def test_glibc_needed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program=Path(folder)/'program';program.write_bytes(b'\0GLIBC_2.2.5\0GLIBC_2.35\0GLIBC_2.4\0')
+            self.assertEqual(package.glibc_needed(program),(2,35))
     def test_game_and_console_content_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             build,crt=self.fake(Path(folder))

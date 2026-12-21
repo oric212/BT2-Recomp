@@ -7,6 +7,7 @@
 // the two clocks differ by a tiny amount, and running the fields a fraction of a percent faster or
 // slower follows the device without touching the sound.
 #pragma once
+#include <cstdlib>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -14,9 +15,14 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <cstdlib>
 #include <windows.h>
 #include <mmsystem.h>
+#else
+// Linux: the sleeping part of a wait is clock_nanosleep on the steady clock's own clock (CLOCK_MONOTONIC), whose
+// high-resolution timers wake within a fraction of a millisecond, as Windows' high-resolution waitable timer does.
+#include <immintrin.h>
+#include <time.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -33,14 +39,18 @@ public:
     bool starting_run=false; // Quick start (probe/quick_start.h): the same, from the start to the main menu.
     bool freeRun() const {return free_run || loading_run || starting_run;}
 
+#ifdef _WIN32
     FramePacer() {
         timeBeginPeriod(1);
         // A timer that wakes within a fraction of a millisecond where the system has one (Windows 10 1803 on).
         timer_=CreateWaitableTimerExW(nullptr,nullptr,0x00000002 /* high resolution */,TIMER_ALL_ACCESS);
     }
+    ~FramePacer() {if(timer_)CloseHandle(timer_);timeEndPeriod(1);}
+#else
+    FramePacer()=default;
+#endif
     FramePacer(const FramePacer&)=delete;
     FramePacer& operator=(const FramePacer&)=delete;
-    ~FramePacer() {if(timer_)CloseHandle(timer_);timeEndPeriod(1);}
 
     // The field just waited for something outside the game (an online battle's other player): the deadlines from the
     // next field on move later by `shift`, so the fields keep their pace instead of hurrying to make up the wait (which
@@ -115,18 +125,31 @@ private:
             // BT2_PACER_SPIN_US=<n>: another spin window.
             static const bool spins=!std::getenv("BT2_PACER_SLEEP") && std::thread::hardware_concurrency()>=8;
             static const auto spin_window=std::chrono::microseconds(std::getenv("BT2_PACER_SPIN_US")?std::stol(std::getenv("BT2_PACER_SPIN_US")):6000);
-            if(spins && left<=spin_window) {YieldProcessor();continue;}
+            if(spins && left<=spin_window) {spinOnce();continue;}
             const auto sleep=spins?left-spin_window:left-std::chrono::microseconds(200); // Up to the spin, or near the target.
+#ifdef _WIN32
             if(timer_ && sleep>std::chrono::microseconds(100)) {
                 LARGE_INTEGER due;due.QuadPart=-std::chrono::duration_cast<std::chrono::nanoseconds>(sleep).count()/100;
                 if(SetWaitableTimer(timer_,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer_,INFINITE);
             } else if(!timer_ && left>std::chrono::milliseconds(2))Sleep(1);
-            else YieldProcessor(); // The last fraction of a millisecond.
+#else
+            if(sleep>std::chrono::microseconds(100)) {
+                const auto until=std::chrono::duration_cast<std::chrono::nanoseconds>((now+sleep).time_since_epoch()).count();
+                const timespec at{time_t(until/1000000000),long(until%1000000000)};
+                clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&at,nullptr);
+            }
+#endif
+            else spinOnce(); // The last fraction of a millisecond.
         }
         waited_seconds+=std::chrono::duration<double>(Clock::now()-begin).count();
     }
-    HANDLE timer_=nullptr;Clock::time_point deadline_{},last_picture_{};bool started_=false,waited_=false;
+#ifdef _WIN32
+    static void spinOnce() {YieldProcessor();}
+    HANDLE timer_=nullptr;
+#else
+    static void spinOnce() {_mm_pause();} // What YieldProcessor is on x64.
+#endif
+    Clock::time_point deadline_{},last_picture_{};bool started_=false,waited_=false;
     Clock::duration period_{},late_{};
     std::array<Clock::duration,120> ready_{};std::size_t ready_next_=0,ready_count_=0; // When recent pictures were ready in their fields.
 };
-#endif

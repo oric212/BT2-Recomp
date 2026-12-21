@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/ps2recomp"))
 from inspect_blocker import stop_address
 import overlay_programs
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 
 def main():
@@ -48,7 +50,7 @@ def main():
     for child in ("projects", "settings", "cache", "temp"):
         (folder / child).mkdir(parents=True, exist_ok=True)
     exports.mkdir(parents=True, exist_ok=True)
-    java = args.java_home / "bin" / "java.exe"
+    java = args.java_home / "bin" / f"java{EXE}"
     utility = args.ghidra_home / "Ghidra" / "Framework" / "Utility" / "lib" / "Utility.jar"
     program_options = ["-process", executable.name, "-noanalysis"] if (folder / "projects" / f"{project}.gpr").exists() else ["-import", str(executable)]
     discovery = []

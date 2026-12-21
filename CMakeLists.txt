@@ -1,11 +1,46 @@
 cmake_minimum_required(VERSION 3.20)
 project(BT2Recomp VERSION 0.1.0 LANGUAGES CXX)
 
-if(NOT WIN32 OR NOT MSVC)
-    message(FATAL_ERROR "BT2 Recomp requires Windows and MSVC (Visual Studio 2022).")
+# Windows with MSVC (Visual Studio 2022), or Linux with GCC or Clang (docs/plans/linux/LINUX_PORT_PLAN.md).
+if(WIN32)
+    if(NOT MSVC)
+        message(FATAL_ERROR "BT2 Recomp on Windows requires MSVC (Visual Studio 2022).")
+    endif()
+elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "BT2 Recomp requires Windows with MSVC or Linux with GCC or Clang.")
 endif()
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "BT2 Recomp requires x64. Configure with -A x64 in a fresh build directory.")
+endif()
+
+# The compilers' settings. MSVC: warnings, standard conformance, UTF-8 sources. GCC and Clang take the same
+# meaning of the code as MSVC gives it, which the game's results depend on:
+# - x86-64-v2 (SSE4.2): the SSE4.1 intrinsics the runtime and the generated code use (MSVC allows them without
+#   a switch); every processor of the system requirements has it;
+# - no fused multiply-adds formed from separate operations (MSVC forms none), no type-based alias assumptions
+#   (generated code reads guest memory through casts) and wrapping signed arithmetic (the EE's adds wrap).
+if(MSVC)
+    set(BT2_COMPILE_OPTIONS /W4 /permissive- /utf-8)
+    set(BT2_DEBUG_OPTIMIZE /O2 /Ob2)  # Debug builds of the hot and generated code (below).
+    set(BT2_RELEASE_LINES /Z7)        # Release line information of the hot code, for sample profiles.
+else()
+    set(BT2_COMPILE_OPTIONS -Wall -Wextra -Wno-misleading-indentation -Wno-missing-field-initializers -march=x86-64-v2 -ffp-contract=off -fno-strict-aliasing -fwrapv)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        list(APPEND BT2_COMPILE_OPTIONS -Wno-class-memaccess) # GCC's own: copying runtime registers with memcpy is meant.
+    endif()
+    set(BT2_DEBUG_OPTIMIZE -O2)
+    set(BT2_RELEASE_LINES -g)
+    # Release as MSVC's /O2: -O3's extra inlining and unrolling only lengthen the generated code's build.
+    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+endif()
+
+# A Linux release (docs/guides/BUILDING.md, built in tools/build/linux-release's container): the C++ library linked into the
+# programs, and SDL3 found in lib/ next to them, so the programs run on any Linux with that glibc or a newer one.
+option(BT2_PORTABLE_LINUX "Linux release: libstdc++ linked in, bundled libraries in lib/ next to the programs" OFF)
+if(BT2_PORTABLE_LINUX AND NOT WIN32)
+    add_link_options(-static-libstdc++ -static-libgcc)
+    set(CMAKE_BUILD_WITH_INSTALL_RPATH ON) # Only lib/, not the build machine's SDL3 folder too.
+    set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
 endif()
 
 # Shared settings for every handwritten target. Handwritten code includes its headers by path from
@@ -13,8 +48,38 @@ endif()
 # native_runtime.h by name through the per-target include directories below.
 function(bt2_target_defaults target)
     target_compile_features(${target} PRIVATE cxx_std_20)
-    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(${target} PRIVATE ${BT2_COMPILE_OPTIONS})
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
+endfunction()
+
+# The host's system libraries: on Windows the ones a target names; on Linux the libraries that stand in for
+# them (runtime/host/linux/): SDL3 for the window, input, sound and clipboard, FreeType and fontconfig for the
+# menus' text.
+if(NOT WIN32)
+    find_package(SDL3 REQUIRED CONFIG)
+    find_package(Freetype REQUIRED)
+    find_package(Fontconfig REQUIRED)
+    find_package(Threads REQUIRED)
+    add_library(bt2-linux-host INTERFACE)
+    target_link_libraries(bt2-linux-host INTERFACE SDL3::SDL3 Freetype::Freetype Fontconfig::Fontconfig Threads::Threads)
+endif()
+function(bt2_host_libraries target visibility)
+    if(WIN32)
+        target_link_libraries(${target} ${visibility} ${ARGN})
+    else()
+        target_link_libraries(${target} ${visibility} bt2-linux-host)
+    endif()
+endfunction()
+
+# A test whose main keeps many large runtime objects as locals: its stack size in bytes. Windows sets the
+# main thread's stack at link time; on Linux the test's main runs on a thread of that size
+# (runtime/tests/large_stack.h).
+function(bt2_large_stack target bytes)
+    if(MSVC)
+        target_link_options(${target} PRIVATE /STACK:${bytes})
+    else()
+        target_compile_definitions(${target} PRIVATE BT2_TEST_STACK_BYTES=${bytes})
+    endif()
 endfunction()
 
 add_executable(bt2-port runtime/main.cpp)
@@ -23,7 +88,7 @@ set_target_properties(bt2-port PROPERTIES
     CXX_STANDARD_REQUIRED YES
     CXX_EXTENSIONS NO
 )
-target_compile_options(bt2-port PRIVATE /W4 /permissive- /utf-8)
+target_compile_options(bt2-port PRIVATE ${BT2_COMPILE_OPTIONS})
 
 # EE runtime: the EeRuntime and GS implementation, built once as the bt2-ee-runtime library and linked by
 # every probe and test target that includes ee_runtime.h.
@@ -105,6 +170,14 @@ else()
     list(APPEND BT2_EE_HOT_SOURCES runtime/vu/vu1_native_none.cpp)
 endif()
 
+# Sources that change the processor's rounding mode for single operations (the EE FPU's and VU1's rounding
+# toward zero): GCC and Clang keep their floating-point operations where they are written. MSVC's
+# equivalent is the source's own fenv_access pragma.
+if(NOT MSVC)
+    set_source_files_properties(runtime/ee/ps2_fpu.cpp runtime/vu/vu1.cpp runtime/tests/fpu_tests.cpp
+        PROPERTIES COMPILE_OPTIONS "-frounding-math")
+endif()
+
 option(BT2_BUILD_GENERATED_PROBE "Build the isolated local generated-code probe" OFF)
 if(BT2_BUILD_GENERATED_PROBE)
     set(BT2_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2" CACHE PATH "Ignored generated BT2 sources")
@@ -121,9 +194,12 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_library(bt2-ee-runtime-hot OBJECT ${BT2_EE_HOT_SOURCES})
     bt2_ee_target(bt2-ee-runtime-hot)
     # Release keeps line information for the hot part, so a sample profile can be read by source line.
-    target_compile_options(bt2-ee-runtime-hot PRIVATE $<$<CONFIG:Debug>:/O2 /Ob2> $<$<CONFIG:Release>:/Z7>)
+    target_compile_options(bt2-ee-runtime-hot PRIVATE $<$<CONFIG:Debug>:${BT2_DEBUG_OPTIMIZE}> $<$<CONFIG:Release>:${BT2_RELEASE_LINES}>)
     add_library(bt2-ee-runtime STATIC ${BT2_EE_RUNTIME_SOURCES} $<TARGET_OBJECTS:bt2-ee-runtime-hot>)
     bt2_ee_target(bt2-ee-runtime)
+    if(NOT WIN32)
+        target_link_libraries(bt2-ee-runtime PUBLIC Threads::Threads)
+    endif()
     add_executable(bt2-generated-probe runtime/probe/generated_probe.cpp "${BT2_PROBE_SOURCE}")
     bt2_ee_target(bt2-generated-probe)
     target_compile_definitions(bt2-generated-probe PRIVATE PS2X_STRICT_RETURN_DIAGNOSTICS=1)
@@ -134,7 +210,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-bootstrap-tests runtime/tests/bootstrap_tests.cpp runtime/probe/game_starter.cpp)
     bt2_ee_target(bt2-bootstrap-tests)
     # Its main keeps many EeRuntime objects (each several megabytes) as locals.
-    target_link_options(bt2-bootstrap-tests PRIVATE /STACK:268435456)
+    bt2_large_stack(bt2-bootstrap-tests 268435456)
     add_test(NAME bootstrap-runtime COMMAND bt2-bootstrap-tests)
     add_executable(bt2-ee-stack-tests runtime/tests/retained_ee_stack_tests.cpp runtime/ee/retained_ee_stack.cpp)
     bt2_ee_target(bt2-ee-stack-tests)
@@ -144,7 +220,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME gs-command-consumption COMMAND bt2-gs-command-tests)
     add_executable(bt2-gs-render-thread-tests runtime/tests/gs_render_thread_tests.cpp runtime/gs/gpu/gs_render_thread.cpp)
     bt2_target_defaults(bt2-gs-render-thread-tests)
-    target_link_libraries(bt2-gs-render-thread-tests PRIVATE winmm) # The diagnostic sampler (host/sample_profiler.h).
+    bt2_host_libraries(bt2-gs-render-thread-tests PRIVATE winmm) # The diagnostic sampler (host/sample_profiler.h).
     add_test(NAME gs-render-thread COMMAND bt2-gs-render-thread-tests)
     add_executable(bt2-texture-names-tests runtime/tests/texture_names_tests.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
     bt2_ee_target(bt2-texture-names-tests)
@@ -161,7 +237,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME host-input COMMAND bt2-host-input-tests)
     add_executable(bt2-frame-pacer-tests runtime/tests/frame_pacer_tests.cpp)
     bt2_target_defaults(bt2-frame-pacer-tests)
-    target_link_libraries(bt2-frame-pacer-tests PRIVATE winmm)
+    bt2_host_libraries(bt2-frame-pacer-tests PRIVATE winmm)
     add_test(NAME frame-pacer COMMAND bt2-frame-pacer-tests)
     add_executable(bt2-usual-moment-tests runtime/tests/usual_moment_tests.cpp)
     bt2_target_defaults(bt2-usual-moment-tests)
@@ -186,13 +262,17 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME crash-handler COMMAND bt2-crash-handler-tests)
     add_executable(bt2-support-report-tests runtime/tests/support_report_tests.cpp)
     bt2_target_defaults(bt2-support-report-tests)
+    bt2_host_libraries(bt2-support-report-tests PRIVATE)
     add_test(NAME support-report COMMAND bt2-support-report-tests)
     add_executable(bt2-menu-tests runtime/tests/menu_tests.cpp)
     bt2_target_defaults(bt2-menu-tests)
     # The launcher's tests build its screens (host input, the logo) and read the logo from the sources.
-    target_link_libraries(bt2-menu-tests PRIVATE winmm xinput hid setupapi windowscodecs)
+    bt2_host_libraries(bt2-menu-tests PRIVATE winmm xinput hid setupapi windowscodecs)
     target_compile_definitions(bt2-menu-tests PRIVATE "BT2_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     add_test(NAME menu COMMAND bt2-menu-tests)
+    if(NOT WIN32) # SDL draws nothing on a desktop here, so the test also runs without one (a build container).
+        set_tests_properties(menu PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy")
+    endif()
     add_executable(bt2-card-folder-tests runtime/tests/card_folder_tests.cpp)
     bt2_target_defaults(bt2-card-folder-tests)
     add_test(NAME card-folder COMMAND bt2-card-folder-tests)
@@ -201,7 +281,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     foreach(bt2_player_program bt2-game bt2-launcher)
         add_executable(${bt2_player_program} WIN32 runtime/game/game_main.cpp)
         bt2_target_defaults(${bt2_player_program})
-        target_link_libraries(${bt2_player_program} PRIVATE winmm xinput hid setupapi windowscodecs)
+        bt2_host_libraries(${bt2_player_program} PRIVATE winmm xinput hid setupapi windowscodecs)
         # The launcher's logo goes into the assets folder next to the program, so it is always there.
         add_custom_command(TARGET ${bt2_player_program} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${bt2_player_program}>/assets"
@@ -211,8 +291,10 @@ if(BT2_BUILD_GENERATED_PROBE)
     endforeach()
     target_compile_definitions(bt2-launcher PRIVATE BT2_LAUNCHER_ALWAYS=1)
     # Their icons (assets/icons/, tools/build/make_icons.py).
-    target_sources(bt2-game PRIVATE runtime/game/bt2_game.rc)
-    target_sources(bt2-launcher PRIVATE runtime/game/bt2_launcher.rc)
+    if(WIN32)
+        target_sources(bt2-game PRIVATE runtime/game/bt2_game.rc)
+        target_sources(bt2-launcher PRIVATE runtime/game/bt2_launcher.rc)
+    endif()
     add_executable(bt2-vif1-blend-tests runtime/tests/vif1_blend_tests.cpp runtime/vu/vif1_blend.cpp runtime/vu/gs_packet_blend.cpp)
     bt2_target_defaults(bt2-vif1-blend-tests)
     add_test(NAME vif1-blend COMMAND bt2-vif1-blend-tests)
@@ -250,7 +332,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-vu1-tests runtime/tests/vu1_tests.cpp runtime/vu/vu1.cpp runtime/vu/vu1_handwritten_registry.cpp runtime/vu/vu1_skinned_vertex_programs.cpp runtime/vu/vu1_triangle_strip_program.cpp runtime/vu/vu1_triangle_clipper.cpp runtime/vu/vif1.cpp runtime/vu/vu1_native_none.cpp)
     bt2_target_defaults(bt2-vu1-tests)
     # Its main keeps many Vu1 objects (each over 100 KB with the decoded-pair table) as locals.
-    target_link_options(bt2-vu1-tests PRIVATE /STACK:67108864)
+    bt2_large_stack(bt2-vu1-tests 67108864)
     add_test(NAME vu1 COMMAND bt2-vu1-tests)
     # GPU GS through paraLLEl-GS (docs/plans/graphics/GPU_RENDERING_PLAN.md); fetch it with
     # tools/graphics/gpu/fetch_parallel_gs.py. Off until it matches the CPU model.
@@ -266,8 +348,8 @@ if(BT2_BUILD_GENERATED_PROBE)
         add_library(bt2-gpu-gs STATIC runtime/gs/gpu/gpu_gs_backend.cpp runtime/gs/gpu/gpu_gs_mirror.cpp runtime/gs/gpu/gs_render_thread.cpp runtime/gs/gpu/hd_texture_pack.cpp runtime/gs/gpu/gpu_window_presenter.cpp runtime/gs/gpu/gpu_memory_reserve.cpp runtime/gs/gpu/gpu_busy_work.cpp runtime/gs/gpu/pipeline_warmup.cpp runtime/gs/gpu/native/native_passes.cpp runtime/gs/gpu/native/alpha_fill.cpp runtime/gs/gpu/native/ink_edges.cpp runtime/gs/gpu/native/ink_band.cpp runtime/gs/gpu/native/glow.cpp runtime/gs/gpu/native/fighters.cpp runtime/gs/gpu/native/dof_weight.cpp runtime/gs/gpu/native/screen_layers.cpp runtime/gs/gpu/native/filtered_layers.cpp runtime/gs/gpu/native/underwater.cpp)
         bt2_target_defaults(bt2-gpu-gs)
         target_link_libraries(bt2-gpu-gs PRIVATE parallel-gs)
-        target_link_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h).
-        target_link_libraries(bt2-gpu-gs PRIVATE dwmapi) # The display's refreshes (gs/gpu/gpu_window_presenter.cpp).
+        bt2_host_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h).
+        bt2_host_libraries(bt2-gpu-gs PRIVATE dwmapi) # The display's refreshes (gs/gpu/gpu_window_presenter.cpp).
         add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
         target_include_directories(bt2-gpu-gs-tests PRIVATE "${BT2_XXHASH_DIR}")
         bt2_ee_target(bt2-gpu-gs-tests)
@@ -325,7 +407,6 @@ if(BT2_BUILD_GENERATED_PROBE)
         runtime/probe/selected_bindings.cpp runtime/probe/overlay_bindings.cpp
         runtime/probe/checkpoint_checks.cpp runtime/probe/probe_reports.cpp runtime/probe/game_starter.cpp runtime/probe/quick_start.cpp runtime/probe/call_replay.cpp runtime/probe/call_sums.cpp runtime/probe/call_ram.cpp runtime/probe/ipu_trace.cpp runtime/probe/sofdec_diff.cpp runtime/probe/native_check.cpp runtime/probe/call_set.cpp runtime/probe/rpc_log.cpp
         runtime/probe/online_session.cpp runtime/probe/run_ahead_measure.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
-        runtime/game/bt2_game.rc # The game window's icon.
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00100008_0x100008.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00338520_0x338520.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_0033A238_0x33a238.cpp"
@@ -390,6 +471,9 @@ if(BT2_BUILD_GENERATED_PROBE)
         "${BT2_GENERATED_DIR}/FUN_0033A7B8_0x33a7b8.cpp"
         "${BT2_GENERATED_DIR}/FUN_0033A7C8_0x33a7c8.cpp"
         "${BT2_GENERATED_DIR}/FUN_0033A800_0x33a800.cpp")
+    if(WIN32)
+        target_sources(bt2-entry-probe PRIVATE runtime/game/bt2_game.rc) # The game window's icon.
+    endif()
     # The player's programs start this runtime and share its settings file: building them builds it,
     # so the two are never from different sources.
     foreach(bt2_player_program bt2-game bt2-launcher)
@@ -441,9 +525,12 @@ if(BT2_BUILD_GENERATED_PROBE)
         target_include_directories(bt2-entry-probe PRIVATE "${BT2_STARTUP_KERNEL_DIR}")
         target_compile_definitions(bt2-entry-probe PRIVATE BT2_STARTUP_KERNEL_PAYLOAD=1)
     endif()
-    target_link_libraries(bt2-entry-probe PRIVATE bt2-ee-runtime winmm xinput hid setupapi)
+    target_link_libraries(bt2-entry-probe PRIVATE bt2-ee-runtime)
+    bt2_host_libraries(bt2-entry-probe PRIVATE winmm xinput hid setupapi)
     # Function addresses and line information for tools/perf/profile_report.py; the optimizations /DEBUG would turn off stay on.
-    target_link_options(bt2-entry-probe PRIVATE /MAP $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
+    if(MSVC)
+        target_link_options(bt2-entry-probe PRIVATE /MAP $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
+    endif()
     bt2_ee_target(bt2-entry-probe)
     if(BT2_GPU_GS)
         target_link_libraries(bt2-entry-probe PRIVATE bt2-gpu-gs)
@@ -453,7 +540,9 @@ if(BT2_BUILD_GENERATED_PROBE)
     target_compile_definitions(bt2-entry-probe PRIVATE PS2X_STRICT_RETURN_DIAGNOSTICS=1)
     # Build speed only: a full link of the 10,000 generated objects takes about a minute, so Release links
     # incrementally as Debug does (which rules out the linker's unreferenced-code and folding passes).
-    target_link_options(bt2-entry-probe PRIVATE $<$<CONFIG:Release>:/INCREMENTAL /OPT:NOREF /OPT:NOICF>)
+    if(MSVC)
+        target_link_options(bt2-entry-probe PRIVATE $<$<CONFIG:Release>:/INCREMENTAL /OPT:NOREF /OPT:NOICF>)
+    endif()
     # Build speed only: precompile the stable standard headers that every generated unit reaches through
     # ps2_runtime.h, and that the runtime itself uses. Project and generated headers (ps2_runtime.h, generated
     # declarations) change often and stay out of the PCH; unity builds are not used.
@@ -506,7 +595,7 @@ if(TARGET bt2-entry-probe)
     set_property(TARGET bt2-entry-probe PROPERTY SOURCES ${bt2_handwritten})
     add_library(bt2-entry-generated OBJECT ${bt2_generated})
     target_compile_features(bt2-entry-generated PRIVATE cxx_std_20)
-    target_compile_options(bt2-entry-generated PRIVATE /W4 /permissive- /utf-8 /MP $<$<CONFIG:Debug>:/O2 /Ob2>)
+    target_compile_options(bt2-entry-generated PRIVATE ${BT2_COMPILE_OPTIONS} $<$<CXX_COMPILER_ID:MSVC>:/MP> $<$<CONFIG:Debug>:${BT2_DEBUG_OPTIMIZE}>)
     target_include_directories(bt2-entry-generated PRIVATE $<TARGET_PROPERTY:bt2-entry-probe,INCLUDE_DIRECTORIES>)
     target_compile_definitions(bt2-entry-generated PRIVATE $<TARGET_PROPERTY:bt2-entry-probe,COMPILE_DEFINITIONS>)
     target_precompile_headers(bt2-entry-generated PRIVATE <array> <bit> <cstdint> <cstring> <stdexcept> <immintrin.h>)

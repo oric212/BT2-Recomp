@@ -19,7 +19,7 @@ class GenerationProvenanceTests(unittest.TestCase):
             raise ValueError("Unexpected test cleanup location")
         self.addCleanup(self.temp.cleanup)
         files = {"rom/SLUS_214.41": b"authored fixture", "config/ps2recomp.lock.json": b"lock",
-                 "build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp.exe": b"tool fixture",
+                 f"build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp{run_pipeline.EXE}": b"tool fixture",
                  "work/bt2-generation/candidates.csv": b"map fixture",
                  "game/generated/bt2/fixture.cpp": b"// authored source\n"}
         for name, contents in files.items():
@@ -30,7 +30,7 @@ class GenerationProvenanceTests(unittest.TestCase):
         manifest = {"executable_sha256": digest("rom/SLUS_214.41"),
                     "map_sha256": digest("work/bt2-generation/candidates.csv"),
                     "lock_sha256": digest("config/ps2recomp.lock.json"),
-                    "recompiler_sha256": digest("build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp.exe"),
+                    "recompiler_sha256": digest(f"build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp{run_pipeline.EXE}"),
                     "files": {"fixture.cpp": digest("game/generated/bt2/fixture.cpp")}}
         (self.root / "work/bt2-generation/generation.manifest.json").write_text(json.dumps(manifest))
         self.root_patch = patch.object(run_pipeline, "ROOT", self.root)

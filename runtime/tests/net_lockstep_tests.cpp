@@ -18,6 +18,17 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #pragma comment(lib,"ws2_32.lib")
+using SocketLength=int;
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+using SOCKET=int;
+constexpr SOCKET INVALID_SOCKET=-1;
+inline int closesocket(SOCKET s) {return ::close(s);}
+using SocketLength=socklen_t;
 #endif
 
 namespace {
@@ -261,18 +272,23 @@ int main() {
         auto failed=answer(0x0020,true,ip,1);failed[1]=0x11;check(!stun::mapped(failed,id));
         auto cut=answer(0x0020,true,ip,1);cut.resize(26);check(!stun::mapped(cut,id));
     }
-#ifdef _WIN32
     {   // Hole punching over UDP on this PC: the host's punch packets go to the address given, and a joiner's transport
         // drops them (and STUN messages) instead of handing them to the lockstep; the host's own packets still come.
+#ifdef _WIN32
         WSADATA data;check(!WSAStartup(MAKEWORD(2,2),&data));
+#endif
         const SOCKET raw=::socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
         sockaddr_in at{};at.sin_family=AF_INET;at.sin_port=htons(47415);inet_pton(AF_INET,"127.0.0.1",&at.sin_addr);
         check(raw!=INVALID_SOCKET && !::bind(raw,reinterpret_cast<sockaddr*>(&at),sizeof at));
+#ifdef _WIN32
         DWORD wait_ms=500;setsockopt(raw,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&wait_ms),sizeof wait_ms);
+#else
+        const timeval wait{0,500000};setsockopt(raw,SOL_SOCKET,SO_RCVTIMEO,&wait,sizeof wait);
+#endif
         auto host_end=hostUdp(47416);
         host_end->punch({{"127.0.0.1",47415}});
         check(!host_end->receive(std::chrono::milliseconds(250))); // Nobody greets; the punches go out meanwhile.
-        char got[64];sockaddr_in from{};int from_size=sizeof from;
+        char got[64];sockaddr_in from{};SocketLength from_size=sizeof from;
         const int size=::recvfrom(raw,got,sizeof got,0,reinterpret_cast<sockaddr*>(&from),&from_size);
         check(size==4 && std::string(got,4)=="BT2P" && ntohs(from.sin_port)==47416);
         // The raw socket as a host: a joiner's transport sends to it, then gets a punch, a STUN answer and a game packet back.
@@ -287,7 +303,10 @@ int main() {
             ::sendto(raw,reinterpret_cast<const char*>(packet.data()),int(packet.size()),0,reinterpret_cast<const sockaddr*>(&from),from_size);
         const auto first=joiner_end->receive(std::chrono::milliseconds(500));
         check(first && first->size()==5 && (*first)[4]==3 && joiner_end->publicAddresses().empty());
-        closesocket(raw);WSACleanup();
+        closesocket(raw);
+#ifdef _WIN32
+        WSACleanup();
+#endif
     }
     {   // IPv6 on this PC (the same socket carries IPv4): a joiner given the host's addresses greets each of them, and
         // the one that answers is used; here the IPv4 address is wrong and the IPv6 one (::1) right.
@@ -332,7 +351,6 @@ int main() {
         for(const auto& a:found)std::cout<<"STUN: this PC is reachable at port "<<a.port<<(a.address.find(':')!=std::string::npos?" of its IPv6 address\n":" of its IPv4 address\n");
         check(connection_code::readAll(*connection_code::make(found)).size()==found.size());
     }
-#endif
     {   // Codes for several addresses (an IPv4 and an IPv6 one): read back whole; one IPv4 address alone keeps the short
         // code; a changed character is refused; IPv6 text with and without "::".
         const std::vector<connection_code::Address> both{{"203.0.113.254",61002},{"2a0d:6fc2:66d0:dd00:1:2:3:4",47418}};

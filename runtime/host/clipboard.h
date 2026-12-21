@@ -10,6 +10,9 @@
 #include <string_view>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "host/linux/sdl_host.h"
+#include "host/utf8.h"
 #endif
 
 namespace clipboard {
@@ -103,6 +106,14 @@ inline std::string text(HWND owner) {
         }
     }
     CloseClipboard();
+    return out;
+}
+#else
+// Linux: SDL's clipboard (the desktop's, X11's or Wayland's), which keeps the text while the program runs.
+inline bool copy(SDL_Window*,std::string_view text) {return SDL_SetClipboardText(std::string(text).c_str());}
+inline std::string text(SDL_Window*) {
+    std::string out;
+    if(char* clip=SDL_GetClipboardText()) {out=plainText(wideFromUtf8(clip));SDL_free(clip);}
     return out;
 }
 #endif

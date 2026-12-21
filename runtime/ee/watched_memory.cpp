@@ -1,6 +1,8 @@
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#endif
 #include "ee/watched_memory.h"
 #include <cstdlib>
 #include <stdexcept>
@@ -10,9 +12,13 @@ namespace watched_memory {
 
 bool enabled() {
     static const bool on=[] {const char* v=std::getenv("BT2_RUN_AHEAD_MEASURE");return v && std::string_view(v)!="0";}();
+#ifndef _WIN32
+    if(on)throw std::runtime_error("BT2_RUN_AHEAD_MEASURE needs Windows' write watch; it is not available on Linux");
+#endif
     return on;
 }
 
+#ifdef _WIN32
 namespace {
 bool watched(std::size_t bytes) {return enabled() && bytes>=(1u<<20);}
 }
@@ -43,5 +49,11 @@ std::size_t takeWritten(const void* base,std::size_t bytes,std::vector<std::size
     }
     return count;
 }
+
+#else // enabled() is false or has thrown.
+void* allocate(std::size_t bytes) {return ::operator new(bytes);}
+void release(void* pointer,std::size_t) {::operator delete(pointer);}
+std::size_t takeWritten(const void*,std::size_t,std::vector<std::size_t>*) {throw std::logic_error("takeWritten: not available on Linux");}
+#endif
 
 }

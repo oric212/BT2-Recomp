@@ -7,6 +7,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+#include "tests/large_stack.h"
 
 namespace {
 void check(bool value,const char* what) {if(!value){std::cerr<<"VU1 check failed: "<<what<<'\n';std::exit(1);}}
@@ -369,7 +370,7 @@ void nativePrograms() {
     }
 }
 
-int main() {
+int testMain() {
     memoryAndIntegers();
     arithmetic();
     pipelines();
@@ -381,3 +382,4 @@ int main() {
     std::cout<<"VU1 tests passed\n";
     return 0;
 }
+int main() {return runOnLargeStack(testMain);}

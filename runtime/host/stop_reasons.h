@@ -21,6 +21,11 @@ inline std::string explain(std::uint32_t code,std::string_view log) {
     const auto has=[&](std::string_view part){return log.find(part)!=std::string_view::npos;};
     char hex[16];std::snprintf(hex,sizeof hex,"0x%08X",code);
     // What the run's messages name, first: they are the most precise.
+#ifndef _WIN32
+    if(has("GPU GS: Vulkan loader unavailable") || has("GPU GS: no usable Vulkan device"))
+        return "No graphics card with Vulkan 1.2 was found, which the game draws with. Install your distribution's Vulkan driver for "
+               "your card (Mesa's for AMD and Intel, NVIDIA's own for NVIDIA) and the Vulkan loader, then start the game again.";
+#endif
     if(has("GPU GS: Vulkan loader unavailable"))
         return "Vulkan, which the game draws with, is not installed on this PC. Install the newest driver for your graphics card "
                "from AMD, NVIDIA or Intel (Windows Update's driver often has no Vulkan), then start the game again.";
@@ -44,18 +49,32 @@ inline std::string explain(std::uint32_t code,std::string_view log) {
         return "The game stopped on an internal error (the messages below name it). To report it, open the launcher's Settings, "
                "Game, Make a report, and attach the report it makes.";
     case device_lost_exit_code:
-        return "The graphics card stopped responding and Windows restarted its driver. This can happen when the card is "
+        return "The graphics card stopped responding and its driver was restarted. This can happen when the card is "
                "overloaded or its driver has a fault; your memory card holds everything saved before it. Start the game again. "
                "If it happens again, lower Super-sampling (Settings, Picture) or turn HD textures off, and update the graphics driver.";
     case stalled_exit_code:
-        return "The game stopped making progress and was ended instead of hanging. The state of each of its threads was saved "
-               "in the user folder. To report it, open the launcher's Settings, Game, Make a report, and attach the report it makes.";
+        return "The game stopped making progress and was ended instead of hanging. "
+#ifdef _WIN32
+               "The state of each of its threads was saved in the user folder. "
+#endif
+               "To report it, open the launcher's Settings, Game, Make a report, and attach the report it makes.";
     case 0xC0000135u:case 0xC000007Bu:case 0xC0000142u:
         return "A file the game needs is missing or damaged (code "+std::string(hex)+"). Unpack the whole release again into an "
                "empty folder: the three programs and the DLL files next to them belong together.";
     case 0xC0E90002u:
         return "Windows blocked the game: Smart App Control or an antivirus refused its programs, which are not signed. "
                "Allow the game's folder in your antivirus; Smart App Control cannot allow single programs (it can only be turned off).";
+#ifndef _WIN32
+    case 128+4:case 128+7:case 128+8:case 128+11: // Ended by SIGILL, SIGBUS, SIGFPE or SIGSEGV (game_main.cpp).
+        return "The game crashed (signal "+std::to_string(code-128)+"). Its messages say where. To report it, open the launcher's "
+               "Settings, Game, Make a report, and attach the report it makes.";
+    case 128+9:
+        return "The system ended the game (signal 9), most often because the PC ran out of memory. Close other programs, or lower "
+               "Super-sampling (Settings, Picture) or turn HD textures off.";
+    case 127:
+        return "A library the game needs is missing (the messages below name it). Unpack the whole release again into an empty "
+               "folder and keep its lib folder next to the programs.";
+#endif
     default:break;
     }
     if(code>=0xC0000000u)

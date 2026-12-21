@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import subprocess
 from run_pipeline import ROOT, verify_generated
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 
 def extract_kernel(data):
@@ -32,7 +34,7 @@ def main():
                 "snapshot_sha256": hashlib.sha256(snapshot).hexdigest(),
                 "limitations": "User-provided capture, not authenticated; diagnostic handler execution only."}
     (folder / "kernel-snapshot.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    subprocess.run([str(ROOT / "build/probe/Debug/bt2-kernel-handler-tests.exe"), str(path)], cwd=ROOT, check=True)
+    subprocess.run([str(ROOT / f"build/probe/Debug/bt2-kernel-handler-tests{EXE}"), str(path)], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

@@ -85,4 +85,6 @@ inline void start(std::chrono::milliseconds limit) {
     }).detach();
 }
 }
+#else
+#include "host/linux/stall_watchdog.h"
 #endif

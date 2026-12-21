@@ -8,6 +8,8 @@ import hashlib
 import struct
 import sys
 from pathlib import Path
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -77,7 +79,7 @@ def verify_generated(name):
     if (manifest['executable_sha256'] != hashlib.sha256(elf).hexdigest() or manifest.get('program') != name
             or manifest['map_sha256'] != hashlib.sha256((files['generation'] / 'candidates.csv').read_bytes()).hexdigest()
             or manifest['lock_sha256'] != hashlib.sha256((ROOT / 'config/ps2recomp.lock.json').read_bytes()).hexdigest()
-            or manifest['recompiler_sha256'] != hashlib.sha256((ROOT / 'build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp.exe').read_bytes()).hexdigest()):
+            or manifest['recompiler_sha256'] != hashlib.sha256((ROOT / f'build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp{EXE}').read_bytes()).hexdigest()):
         raise ValueError(f'{name} overlay generation provenance differs; rerun generation.')
     actual = {path.name for path in files['output'].iterdir() if path.is_file() and path.suffix in ('.cpp', '.h')}
     if actual != set(manifest['files']):

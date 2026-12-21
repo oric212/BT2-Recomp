@@ -1,7 +1,6 @@
 // The in-game menu (docs/plans/launcher/LAUNCHER_PLAN.md, Overlay): shown over the dimmed game
 // picture while the game stands still. Changes take effect and are saved at once.
 #pragma once
-#ifdef _WIN32
 #include "host/menu_host.h"
 #include "host/stall_watchdog.h"
 
@@ -59,4 +58,3 @@ inline OverlayResult runOverlay(Settings& settings,const std::string& settings_p
     if(!open)return OverlayResult::Quit;
     return result;
 }
-#endif

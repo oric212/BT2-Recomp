@@ -3,6 +3,7 @@
 #include <string>
 #include <cstdlib>
 #include <iostream>
+#include <thread>
 #include <vector>
 
 // The pacer shows a picture ahead of its field's deadline, at the moment pictures are usually ready, and
@@ -35,7 +36,7 @@ int main() {
     // Pictures ready late in their fields: the moment moves with them, so they stay evenly spaced.
     for(unsigned field=0;field<130;++field) {
         pacer.fieldStarted();
-        Sleep(10);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
         pacer.waitToShow();
         pacer.wait();
     }

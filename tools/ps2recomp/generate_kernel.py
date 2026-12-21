@@ -8,6 +8,8 @@ import subprocess
 import uuid
 from generate_game import ROOT, LOCAL_CANDIDATE_SHA256
 from run_pipeline import verify_generated
+import os
+EXE = '.exe' if os.name == 'nt' else ''  # Programs' file names: .exe on Windows only.
 
 SOURCE, TARGET, SIZE = 0x0036B328, 0x80076000, 0x740
 
@@ -114,7 +116,7 @@ def main():
     if hashlib.sha256(data).hexdigest() != LOCAL_CANDIDATE_SHA256:
         raise ValueError('Retail source provenance changed')
     offset, payload = extract_payload(data, source, size)
-    tool = ROOT / 'build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp.exe'
+    tool = ROOT / f'build/ps2recomp-tools/ps2xRecomp/Debug/ps2_recomp{EXE}'
     folder = ROOT / ('work/kernel-generation' + suffix)
     folder.mkdir(exist_ok=True)
     discovery = folder / ('discovery-' + uuid.uuid4().hex)

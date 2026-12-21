@@ -1,3 +1,4 @@
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -71,3 +72,11 @@ void fightWait(EeRuntime& runtime) {
 }
 
 }
+#else // Measured with Windows' write watch only (ee/watched_memory.cpp refuses BT2_RUN_AHEAD_MEASURE elsewhere).
+#include "probe/run_ahead_measure.h"
+#include "ee/watched_memory.h"
+namespace run_ahead_measure {
+bool on() {return watched_memory::enabled();}
+void fightWait(EeRuntime&) {}
+}
+#endif
