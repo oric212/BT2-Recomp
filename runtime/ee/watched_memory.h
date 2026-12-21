@@ -1,6 +1,6 @@
 // Guest memory in an allocation Windows watches for writes (docs/plans/ee/RUN_AHEAD_PLAN.md, step 1): which 4 KiB
 // pages the game wrote since the last look, at no cost to its writes (the processor's dirty bits, read by
-// GetWriteWatch). Only with BT2_RUN_AHEAD_MEASURE; otherwise the memory is allocated as before.
+// GetWriteWatch). Only with BT2_RUN_AHEAD_MEASURE or BT2_RERUN_CHECK; otherwise the memory is allocated as before.
 #pragma once
 #include <cstddef>
 #include <new>

@@ -56,7 +56,8 @@ by subject:
 - `ee_thread_scheduler.cpp`: thread system calls, worker threads on their own retained stacks, and the main thread's
   sleep and wake. `ee_execution_owner.h` says which thread is running.
 - `retained_ee_stack.*`: one cooperative guest stack that can pause and resume a worker thread.
-- `watched_memory.*`: guest memory in an allocation Windows watches for writes (run-ahead; `BT2_RUN_AHEAD_MEASURE`).
+- `watched_memory.*`: guest memory in an allocation Windows watches for writes (run-ahead; `BT2_RUN_AHEAD_MEASURE`, `BT2_RERUN_CHECK`).
+- `frame_save.*`: a save of the game's state at a fight frame's wait and its restore (run-ahead).
 - `logical_timer1.*`, `logical_timer2.*`: Timers 1 and 2 in game time, advanced once per field, not by the PC's
   clock.
 
@@ -245,6 +246,7 @@ Features used by the player's game:
 
 - `quick_start.*`: "Quick start", which reaches the main menu by the game's own skips (`BT2_QUICK_START`).
 - `run_ahead_measure.*`: what a run-ahead save at each fight frame would hold (`BT2_RUN_AHEAD_MEASURE`).
+- `rerun_check.*`: each fight frame run twice from a save, the two results compared (`BT2_RERUN_CHECK`).
 - `online_session.*`: sets up an online battle (`BT2_NET`) and plays both controller ports from it.
 
 Tools for test runs only:

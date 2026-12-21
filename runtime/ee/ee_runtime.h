@@ -986,7 +986,7 @@ private:
     void runInterpretedInstruction(std::uint8_t* rdram, R5900Context* context, std::uint32_t pc, std::uint32_t word, bool& vu_flags_reported);
     bool interpretControl(std::uint8_t* rdram, R5900Context* context, std::uint32_t pc, std::uint32_t word,
                           std::uint32_t start, std::uint32_t end, bool& vu_flags_reported);
-    std::vector<std::uint8_t,WatchedAllocator<std::uint8_t>> memory_; // Watched for writes with BT2_RUN_AHEAD_MEASURE (ee/watched_memory.h).
+    std::vector<std::uint8_t,WatchedAllocator<std::uint8_t>> memory_; // Watched for writes with BT2_RUN_AHEAD_MEASURE or BT2_RERUN_CHECK (ee/watched_memory.h).
     std::vector<std::uint8_t> startup_kernel_payload_;
     std::vector<std::uint8_t> scratchpad_ = std::vector<std::uint8_t>(scratchpad_size);
     std::unordered_map<std::uint32_t, std::uint32_t> kernel_patch_words_;
@@ -1003,6 +1003,7 @@ private:
     bool timer2_mode_supplied_ = false, intc_mask_supplied_ = false, timer2_readback_supplied_ = false;
     std::uint32_t timer2_readback_expected_ = 0;
     friend struct EeExecutionOwner;
+    friend class FrameSave; // ee/frame_save.h: a save of the game's state copies the private records too.
     // Destroy before the invocation/memory members: cancellation needs both alive.
     std::shared_ptr<EeExecutionOwner> sound_execution_;
     std::vector<std::shared_ptr<EeExecutionOwner>> worker_executions_;

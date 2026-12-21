@@ -115,6 +115,7 @@ set(BT2_EE_RUNTIME_SOURCES
     runtime/services/cri_service.cpp
     runtime/ee/retained_ee_stack.cpp
     runtime/ee/watched_memory.cpp
+    runtime/ee/frame_save.cpp
     runtime/ee/dma_chain.cpp
     runtime/ee/ps2_runtime_services.cpp
     runtime/ee/ps2_runtime_syscalls.cpp
@@ -232,6 +233,11 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-native-services-tests runtime/tests/native_services_tests.cpp)
     bt2_target_defaults(bt2-native-services-tests)
     add_test(NAME native-services COMMAND bt2-native-services-tests)
+    if(WIN32) # Guest memory watched for writes: Windows only (runtime/ee/watched_memory.cpp).
+        add_executable(bt2-frame-save-tests runtime/tests/frame_save_tests.cpp)
+        bt2_ee_target(bt2-frame-save-tests)
+        add_test(NAME frame-save COMMAND bt2-frame-save-tests)
+    endif()
     add_executable(bt2-host-input-tests runtime/tests/host_input_tests.cpp)
     bt2_target_defaults(bt2-host-input-tests)
     add_test(NAME host-input COMMAND bt2-host-input-tests)
@@ -406,7 +412,7 @@ if(BT2_BUILD_GENERATED_PROBE)
         runtime/probe/probe_inputs.cpp runtime/probe/startup_bindings.cpp
         runtime/probe/selected_bindings.cpp runtime/probe/overlay_bindings.cpp
         runtime/probe/checkpoint_checks.cpp runtime/probe/probe_reports.cpp runtime/probe/game_starter.cpp runtime/probe/quick_start.cpp runtime/probe/call_replay.cpp runtime/probe/call_sums.cpp runtime/probe/call_ram.cpp runtime/probe/ipu_trace.cpp runtime/probe/sofdec_diff.cpp runtime/probe/native_check.cpp runtime/probe/call_set.cpp runtime/probe/rpc_log.cpp
-        runtime/probe/online_session.cpp runtime/probe/run_ahead_measure.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
+        runtime/probe/online_session.cpp runtime/probe/run_ahead_measure.cpp runtime/probe/rerun_check.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00100008_0x100008.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00338520_0x338520.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_0033A238_0x33a238.cpp"
@@ -557,7 +563,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME disc-sector-bounds COMMAND bt2-disc-sector-tests)
 endif()
 
-foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-voice-lines-tests bt2-hud-widescreen-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
+foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-frame-save-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-voice-lines-tests bt2-hud-widescreen-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
     if(TARGET ${bt2_ee_runtime_target})
         target_link_libraries(${bt2_ee_runtime_target} PRIVATE bt2-ee-runtime)
     endif()

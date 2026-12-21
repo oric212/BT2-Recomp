@@ -47,7 +47,7 @@ now. It fits on the user's PC if the save is small; at 60 fps the in-between thr
 1. **Measure** (no behaviour change; done, Results): the pages a fight frame writes (`GetWriteWatch` on a watched copy of guest
    memory), the main thread's call chain at each fight flip (the same every frame?), where each worker is parked, and
    the native services' state each holds. Decide from the numbers whether the save fits a frame.
-2. **Save and restore guest memory and the runtime's records** at the boundary, and a **rerun check**
+2. **Save and restore guest memory and the runtime's records** at the boundary (done 2026-12-22, Results), and a **rerun check**
    (`BT2_RERUN_CHECK=<flip>`): save, run a frame, restore, run it again with the same input; the two runs' state
    hashes (`on_field_end`), GS output and service requests must be byte-equal. Workers parked through the frame first.
 3. **Fibers of our own** with saved registers, their live stacks in the save; the rerun check across frames in which
@@ -84,6 +84,27 @@ pictures go out when drawn. So the remaining lag is the game's own frames, and r
 steps 2 to 6 are several passes of work (every native service's save and restore, the renderer's GS memory on the
 GPU, the rerun checks) and were not started in this pass: its usage allowance went to the Namek flicker and the
 measurement. Next pass: step 2.
+
+**Step 2 done (2026-12-22).** `ee/frame_save.*` saves the game's state at the fight's wait and puts it back:
+guest memory by pages (a shadow copy kept up to date with the pages written since the last look; a restore copies back
+those written since the save), the scratchpad, VU0, VU1's memories and registers, the main thread's registers, the
+parked workers' registers and return stacks, and the runtime's records the game can see (threads, semaphores,
+interrupt handlers, timers, DMA, VIF1 and GS registers, the SIF, the native services' small records: CRI channels and
+players, files, the IOP heap and memory, the controllers). The rerun check (`BT2_RERUN_CHECK=<flip>[:<count>]`,
+`probe/rerun_check.*`) runs each fight frame twice from the save and compares guest memory by page, the registers, the
+GS input and the service requests (hashed in order).
+
+| What (CPU fight, headless, 2,000 fight frames from flip 480) | Measured |
+| --- | --- |
+| Frames rerun byte-equal | 1,998 of 2,000. The two others (flips 505 and 506, the fight's opening) are exactly the frames that read GS memory back (2 readbacks each): the second run read what the first had drawn (170 pages at 0x17F1000). That is the renderer's GS memory, step 5. |
+| A save | 0.44 to 0.6 ms (about 210 pages); the first save copies all 32 MiB (6 ms). |
+| A restore | 0.5 to 0.7 ms. |
+
+So step 3 holds as a check: the workers (the sound thread, the CRI helpers) run inside fight frames and their native
+stacks are alike at save and restore; their registers and return stacks in the save are enough, no fibers of our own.
+Step 4: with music and sound requests in those frames, the service replies came out equal without saving the sound
+sampler; for run-ahead the sampler must still not play the ahead frame's sounds (a save of its voices, or its requests
+held back in ahead frames). Next: step 5 (the renderer's GS memory), then step 6.
 
 ## Not in scope
 

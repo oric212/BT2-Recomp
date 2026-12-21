@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 2026-12-21. The state for the next pass. Finished work and its numbers: [December history](2026-12.md); the overall
+Updated 2026-12-22. The state for the next pass. Finished work and its numbers: [December history](2026-12.md); the overall
 state: [PROG.md](../PROG.md); the order of work: [implementation plan](../project/IMPLEMENTATION_PLAN.md#next).
 
 ## State
@@ -31,7 +31,8 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
    attack): in every v1.0 replay at the same place. The rest: in-between pictures finished late on the GPU or asked for late. Ruled out:
    the graphics card's clock and load, core sharing, thread priority, glow. No single cause
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
-3. **Input lag:** run-ahead, step 2 ([plan](../plans/ee/RUN_AHEAD_PLAN.md)).
+3. **Input lag:** run-ahead; steps 1 and 2 done (the save, the rerun check: 1,998 of 2,000 fight frames equal), steps 4 to 6
+   in progress ([plan](../plans/ee/RUN_AHEAD_PLAN.md)).
 4. **GPU load:** the in-between renderer reusing the main one's uploads and palettes
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Next for a whole frame's GPU cost").
 

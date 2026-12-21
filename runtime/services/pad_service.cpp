@@ -1,4 +1,5 @@
 #include "ee/ee_runtime.h"
+#include "services/native_pad_state.h"
 #include "services/pad_block.h"
 #include <array>
 #include <cstdlib>
@@ -17,17 +18,7 @@
 // Results: 1 for the connected port 0, -23 for the empty port 1.
 // With BT2_PAD2_SCRIPT or live input for port 2 (the player's setting "Player 2 controller", or BT2_PAD2_LIVE in
 // tool runs), port 1 (the game's port 2) answers as connected too, and its slot's buffers get that controller's blocks.
-// Each VBlank, once slot 0 is open and DBCMAN's detection has run (27 fields), the pad state is
-// written to the slot's two buffers alternately: a 128-byte block in the DualShock 2 report layout.
-
-struct NativePadState {
-    DualShock2 pad;
-    std::array<std::uint32_t,2> buffers{};std::uint32_t table=0;bool open=false;
-    unsigned fields_open=0,transfers=0;
-    // A second DualShock 2 in port 2 (slot 1), scripted (BT2_PAD2_SCRIPT) or live (on_pad2_input).
-    bool second=false;DualShock2 pad2;
-    std::array<std::uint32_t,2> buffers2{};bool open2=false;unsigned transfers2=0;
-};
+// The service's state: services/native_pad_state.h.
 
 namespace {
 constexpr std::uint32_t dbc_main=0x80001300,dbc_port1=0x8000131E,dbc_port0=0x8000131F;

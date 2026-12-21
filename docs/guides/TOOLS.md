@@ -631,6 +631,11 @@ Variants and checks:
   writes and, at each fight frame's wait, notes the pages written since the last, the main thread's native call
   chain and where the other guest threads are parked; the run ends with "Run-ahead measure:". Headless runs give the
   game's thread's time without the pacer's spinning wait.
+- **`BT2_RERUN_CHECK=<flip>[:<count>]`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), step 2; headless tool runs,
+  Windows) saves the game's state at the first fight frame's wait at or after the flip (`ee/frame_save.h`), runs the frame,
+  puts the save back and runs it again; one line per frame ("equal", or "DIFFERENT" with the main registers, GS input,
+  service requests and pages of guest memory, scratchpad and VU memory that differ, and the frame's GS readbacks), `count`
+  frames in a row, and "Rerun check: n of m frames checked, k equal" at the end.
 - **`BT2_SAME_OUTPUT_LOG=<path>`** (60 fps fights) writes one line per pair of fight frames: the flip, the newer
   frame's GS transfers and how many equal one of the older frame's (matched by content), its bytes and the unchanged
   bytes, its IMAGE bytes and the unchanged ones, and the box around the changed transfers' vertices as a share of the
