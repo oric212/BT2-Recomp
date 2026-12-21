@@ -5,7 +5,7 @@
 // the newest flight record (host/flight_recorder.h: the fields' times and the controllers' words, nothing of the game).
 // Never in it: saves, the disc or anything read from it, the crash dumps themselves (they can hold pieces of the game's
 // memory: send one only when asked). The user's name, home folder and PC name are replaced by <user>, <home>, <pc>.
-// Written to the user folder as report-<date>-<time>.txt (launcher: Settings, Help).
+// Written to the user folder as report-<date>-<time>.txt (launcher: Settings, Game).
 #pragma once
 #ifdef _WIN32
 #ifndef NOMINMAX

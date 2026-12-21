@@ -7,8 +7,8 @@ C++, on a small layer that answers for the PS2. Not an emulator. How and why: th
 **In one line:** the whole game plays and matches the original where it was compared. The work now is how it feels:
 even 60 fps fights, then quicker buttons.
 
-- **Release:** [v0.6](https://github.com/oric212/BT2-Recomp/releases/tag/v0.6), 2026-12-14. Later work is on `master`.
-- **Gate:** passed 2026-12-21 17:45 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
+- **Release:** [v1.0](https://github.com/oric212/BT2-Recomp/releases/tag/v1.0), 2026-12-21 ([notes](guides/release/RELEASE_NOTES_v1.0.md)).
+- **Gate:** passed 2026-12-21 17:54 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
   recorded hash `aeff76be1011da3b`.
 
 ## What works
@@ -44,7 +44,7 @@ The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#ne
 
 ## Recent changes
 
-Since v0.6:
+In v1.0, since v0.6:
 
 | Date | Change |
 | --- | --- |

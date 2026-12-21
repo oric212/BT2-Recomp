@@ -67,7 +67,7 @@ the game plays.
 
 - HD textures: put a PCSX2 texture pack for this game in its own folder
   inside "data\textures". Then switch on HD textures in Settings >
-  Graphics.
+  Picture.
 - A sharper picture (super-sampling), widescreen, and 60 fps battles.
 - Quick start: skips the logos, the opening film and the title screen, and
   goes straight to the main menu with your save loaded.
@@ -76,13 +76,14 @@ the game plays.
 
 Known problems
 --------------
-This is an early version. Versus battles, the menus and saving have been
-tested the most. The rest has been played less.
+Versus battles, the menus and saving have been tested the most. The rest has
+been played less.
 
 - Story mode has only been partly tested. Please tell us if something goes
   wrong in it.
-- With 60 fps battles on, the destroyed Namek stage can flicker when the
-  camera swings fast.
+- With 60 fps battles on, a small stutter can still happen now and then. On
+  the destroyed Namek, thin slivers of lava can show at the edge of the screen
+  when the camera moves fast.
 - With widescreen on, some glows (a guard break, for example) are drawn
   larger than on the PS2.
 - In online battles, the "press O to recover" message sometimes does not
@@ -92,7 +93,7 @@ tested the most. The rest has been played less.
 If something goes wrong
 -----------------------
 When the game stops by itself, it tells you why and what to try. To report a
-problem, open the launcher and choose Settings, Help, Make a report. It writes
+problem, open the launcher and choose Settings, Game, Make a report. It writes
 a text file in the "user" folder and shows it. Please attach that file. It
 describes your PC, your settings and the last run, and leaves out your name
 and your online address. If the game crashed, the "user" folder also holds a

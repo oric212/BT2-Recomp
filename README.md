@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v0.6/BT2-Recomp-v0.6.zip"><img src="https://img.shields.io/badge/Download-v0.6%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v0.6 for Windows" height="56"></a>
+  <a href="https://github.com/oric212/BT2-Recomp/releases/download/v1.0/BT2-Recomp-v1.0.zip"><img src="https://img.shields.io/badge/Download-v1.0%20for%20Windows-2b7bd6?style=for-the-badge&logo=windows&logoColor=white" alt="Download BT2 Recomp v1.0 for Windows" height="56"></a>
   &nbsp;
   <a href="https://github.com/oric212/BT2-Recomp/releases"><img src="https://img.shields.io/github/downloads/oric212/BT2-Recomp/total?style=for-the-badge&label=downloads&color=444" alt="Total downloads" height="56"></a>
 </p>

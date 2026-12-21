@@ -56,8 +56,8 @@ If it won't connect
 -------------------
 - Check that the host pasted the friend's newest reply code.
 - If you see "different build" or "gameplay settings differ": you both
-  need the same version of BT2 Recomp, and the same "Beam struggles by
-  buttons" setting (in Settings > Controls). Other settings, such as HD
+  need the same version of BT2 Recomp, and the same "Struggle buttons"
+  setting (in Settings > Controls). Other settings, such as HD
   textures, widescreen or 60 fps, may be different.
 - Still not connecting? Swap roles, so that the friend hosts. Some mobile
   and work networks can't be reached this way.

@@ -206,7 +206,7 @@ services answer the game's requests directly ([native services plan](../plans/io
   messages and a small crash dump to the user folder (the newest five are kept).
 - `stop_reasons.h`: the plain explanations the player's programs show when a run stops (a crash, a missing driver,
   Smart App Control, a wrong disc), and the exit code of an internal error.
-- `support_report.h`: "Make a report" in the launcher (Settings, Help): one text file about the PC, the settings and
+- `support_report.h`: "Make a report" in the launcher (Settings, Game): one text file about the PC, the settings and
   the last run, with the user's name and the online address left out.
 
 **The player's side.**

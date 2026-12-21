@@ -48,7 +48,7 @@ enhancements that never change how the game plays.
 | PCSX2 comparison | closed 2026-11-16 ([plan](../plans/validation/PCSX2_COMPARISON_PLAN.md)); the exhaustive battle sweep later |
 | 60 fps fights without stutters | in progress: the benchmark recorded 2026-12-15, causes being fixed |
 
-Release v0.6 was published 2026-12-14. History: [October](../progress/2026-10.md), [November](../progress/2026-11.md),
+Release v1.0 was published 2026-12-21. History: [October](../progress/2026-10.md), [November](../progress/2026-11.md),
 [December](../progress/2026-12.md).
 
 ## Next

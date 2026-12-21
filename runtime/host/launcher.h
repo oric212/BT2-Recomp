@@ -83,7 +83,7 @@ private:
     }
 
     // The first screen: Play, Online battle, Settings, Quit (the user, 2026-11-12: the launcher felt bloated; their choice
-    // of three). The disc and the card in use are said in Play's note; choosing them is under Settings, Game files.
+    // of three). The disc and the card in use are said in Play's note; choosing them is under Settings, Game.
     MenuScreen mainScreen() {
         MenuScreen main;main.title="BT2 Recomp";
         MenuEntry play=menuAction("Play",[this] {

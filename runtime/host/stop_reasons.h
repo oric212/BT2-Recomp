@@ -32,24 +32,24 @@ inline std::string explain(std::uint32_t code,std::string_view log) {
                "Update the graphics driver; graphics cards older than about 2016 cannot run the game.";
     if(has("This disc image is not Dragon Ball Z: Budokai Tenkaichi 2"))
         return "The disc image chosen is not the USA release of Budokai Tenkaichi 2 (SLUS-21441), or it is damaged. "
-               "Choose another image under Settings, Game files.";
+               "Choose another image under Settings, Game.";
     if(has("The disc image could not be read"))
         return "The disc image could not be read. Check that it is still in the data folder and not open in another program.";
     switch(code) {
     case 0xC0000005u:case 0xC00000FDu:case 0xC0000409u:case 0xC000001Du:case 0xC0000094u:
         return "The game crashed ("+std::string(code==0xC00000FDu?"stack overflow":code==0xC0000005u?"access violation":"error")+", code "+hex+"). "
-               "A crash dump was saved in the user folder. To report it, open the launcher's Settings, Help, Make a report, "
+               "A crash dump was saved in the user folder. To report it, open the launcher's Settings, Game, Make a report, "
                "and attach the report it makes.";
     case aborted_exit_code:
         return "The game stopped on an internal error (the messages below name it). To report it, open the launcher's Settings, "
-               "Help, Make a report, and attach the report it makes.";
+               "Game, Make a report, and attach the report it makes.";
     case device_lost_exit_code:
         return "The graphics card stopped responding and Windows restarted its driver. This can happen when the card is "
                "overloaded or its driver has a fault; your memory card holds everything saved before it. Start the game again. "
-               "If it happens again, lower Super-sampling (Settings, Graphics) or turn HD textures off, and update the graphics driver.";
+               "If it happens again, lower Super-sampling (Settings, Picture) or turn HD textures off, and update the graphics driver.";
     case stalled_exit_code:
         return "The game stopped making progress and was ended instead of hanging. The state of each of its threads was saved "
-               "in the user folder. To report it, open the launcher's Settings, Help, Make a report, and attach the report it makes.";
+               "in the user folder. To report it, open the launcher's Settings, Game, Make a report, and attach the report it makes.";
     case 0xC0000135u:case 0xC000007Bu:case 0xC0000142u:
         return "A file the game needs is missing or damaged (code "+std::string(hex)+"). Unpack the whole release again into an "
                "empty folder: the three programs and the DLL files next to them belong together.";
@@ -59,7 +59,7 @@ inline std::string explain(std::uint32_t code,std::string_view log) {
     default:break;
     }
     if(code>=0xC0000000u)
-        return "The game ended with Windows error code "+std::string(hex)+". To report it, open the launcher's Settings, Help, "
+        return "The game ended with Windows error code "+std::string(hex)+". To report it, open the launcher's Settings, Game, "
                "Make a report, and attach the report it makes.";
     return {};
 }

@@ -23,7 +23,7 @@ int main() {
     check(has(explain(0xC00000FDu,""),"stack overflow"));
     check(has(explain(aborted_exit_code,""),"internal error"));
     check(has(explain(device_lost_exit_code,"Stopped: the graphics device was lost"),"graphics card stopped responding"));
-    check(has(explain(device_lost_exit_code,""),"lower Super-sampling (Settings, Graphics)"));
+    check(has(explain(device_lost_exit_code,""),"lower Super-sampling (Settings, Picture)"));
     check(has(explain(stalled_exit_code,"Stall watchdog: no field for 20 s"),"stopped making progress"));
     check(has(explain(0xC0000135u,""),"missing or damaged (code 0xC0000135)"));
     check(has(explain(0xC0E90002u,""),"Smart App Control"));

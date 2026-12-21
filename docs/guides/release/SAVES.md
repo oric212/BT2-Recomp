@@ -19,7 +19,7 @@ called BASLUS-21441DBZT2.
         BASLUS-21441DBZT2\     <- your Budokai Tenkaichi 2 save
 
 The game saves to the card in slot 1. You choose that card in the launcher,
-in Settings > Game files > Memory card. That list also has "New empty card",
+in Settings > Game > Memory card. That list also has "New empty card",
 if you want to start a new game without losing your old save.
 
 
@@ -34,7 +34,7 @@ Move to a new version or another PC
 -----------------------------------
 1. Close the game.
 2. Copy the "saves" folder from the old BT2 Recomp folder into the new one.
-3. Open the new version's launcher. In Settings > Game files > Memory card,
+3. Open the new version's launcher. In Settings > Game > Memory card,
    check that the card you want is chosen.
 
 You can bring your settings along too: copy the "user" folder as well.
@@ -79,7 +79,7 @@ slot 1 is usually called Mcd001.ps2.
    Use your own folders instead of the ones in the example. Keep the quote
    marks: they are needed when a folder name has spaces in it.
 
-3. In the launcher, go to Settings > Game files > Memory card and choose
+3. In the launcher, go to Settings > Game > Memory card and choose
    "From PCSX2".
 
 If your PCSX2 memory card is a folder instead of a .ps2 file, turn it into
