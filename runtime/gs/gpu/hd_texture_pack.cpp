@@ -1,5 +1,6 @@
 #include "gs/gpu/hd_texture_pack.h"
 #include "gs/textures/loaded_textures.h"
+#include "gs/textures/opaque_alpha.h"
 #include "host/thread_priority.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "device.hpp"
@@ -332,6 +333,7 @@ void HdTexturePack::read() {
         const auto began=std::chrono::steady_clock::now();
         try {
             done.dds=readDds(readFile(*job.file));
+            if(done.dds && done.dds->format==VK_FORMAT_BC3_UNORM_BLOCK)for(auto& level:done.dds->levels)opaque_alpha::fix(level);
             if(job.colours && done.dds)done.colours=variantColours(*done.dds);
         } catch(...) {done.dds.reset();}
         const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count();

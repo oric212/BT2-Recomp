@@ -32,6 +32,7 @@ The seven fights at 60 fps: no regular gap over 18.2 ms, no late game frame ([ve
 - Low input lag in 60 and 30 fps fights: quicker, and as smooth as v1.0? They found the first version less smooth.
 - Super attacks at 60 fps: flash, glow, debris, camera cuts, stutters. `user/last-run.log` counts the uneven gaps: read it first when they
   report any.
+- HD trees and foliage on every stage (`trees/`): solid, not too thick.
 - Fighters' shadows (`shadow-sharp/`, `shadow-hud-text/`): dashes, edges, two crossing; the ki gauge, the text's border.
 - The destroyed Namek at 60 fps (`namek-fountains/`), Kaio-ken (`kaioken/`), smoke (`smoke/`), text and the HUD at the edges (`text-edges/`).
 - Goku's win lines against other opponents; the HUD in HD on Namek; HD Burter's lines, Frieza's dome, Turles' face.

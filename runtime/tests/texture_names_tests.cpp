@@ -2,6 +2,7 @@
 // the palette as read at CSA, the format word, and the names of textures drawn after image transfers.
 #include "gs/textures/gs_texture_names.h"
 #include "gs/textures/loaded_textures.h"
+#include "gs/textures/opaque_alpha.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/textures/palette_painter.h"
 #define XXH_INLINE_ALL
@@ -563,6 +564,26 @@ int main() {
         require(loaded.scan(ram).empty());
         ram[at+80]^=1;require(loaded.scan(ram).empty());
         ram[at+80]^=1;require(loaded.scan(ram).size()==1);
+    }
+    {
+        // Nearly opaque alphas of a BC3 block (opaque_alpha.h), for every pair of ends: an opaque one stays opaque, none moves far, and
+        // none is left but on an edge without an opaque alpha near.
+        for(unsigned a=0;a<256;++a)for(unsigned b=0;b<256;++b) {
+            std::uint8_t block[16]{std::uint8_t(a),std::uint8_t(b)};
+            std::uint64_t indices=0;for(unsigned t=0;t<16;++t)indices|=std::uint64_t(t%8)<<(3*t);
+            for(unsigned i=0;i<6;++i)block[2+i]=std::uint8_t(indices>>(8*i));
+            const auto before=opaque_alpha::palette(a,b);
+            opaque_alpha::fixBlock(block);
+            const auto after=opaque_alpha::palette(block[0],block[1]);
+            indices=0;for(unsigned i=0;i<6;++i)indices|=std::uint64_t(block[2+i])<<(8*i);
+            for(unsigned t=0;t<16;++t) {
+                const unsigned was=before[t%8],now=after[(indices>>(3*t))&7];
+                require((now>was?now-was:was-now)<=opaque_alpha::reach+4);
+                if(was>=opaque_alpha::opaque)require(now>=opaque_alpha::opaque);
+                if(std::max(a,b)-std::min(a,b)<=opaque_alpha::reach && std::max(a,b)<=opaque_alpha::opaque+opaque_alpha::reach && was>=opaque_alpha::nearly && was<255)
+                    require(now>=opaque_alpha::opaque); // A solid area.
+            }
+        }
     }
     std::cout<<"Texture name checks passed."<<std::endl;
 }

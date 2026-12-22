@@ -324,6 +324,14 @@ were HD. Other stages were right.
 - **Checked.** The same fight at the same flip before and after: bars, gauges and digits in the pack's art, in the in-between pictures too. A unit
   test (a clear over both pages, then the same upload) fails without the fix.
 
+## Solved: hollow trees on the horizon (the user, 2026-12-22)
+
+On Namek at night (stage 13) the farthest trees were outlines with the sky inside; without the pack they were solid. The game draws them where alpha is at
+least 127 (opaque is 128), and the pack's files, all BC3, hold much of their solid area at 126. Alphas of 124 to 127 are now made 128 as a file
+is read (`gs/textures/opaque_alpha.h`; an edge texel without an opaque alpha near is left). It costs nothing while drawing. Daytime Namek's trees were hollow too,
+and foliage on other stages is fuller; elsewhere the pictures keep all but edges (0 to 1.4% of the pixels on nine stages). Test:
+`texture_names_tests`, every pair of block ends.
+
 ## Solved: characters under water not in HD (the user, 2026-11-12)
 
 **Solved (the user, 2026-12-08):** characters under water are drawn in HD; the notes below are kept as the record.

@@ -146,7 +146,7 @@ headers made by `tools/graphics/gpu/build_native_shaders.py`.
 its own copy of GS memory and the colour table, fed by the command sink. `palette_painter.*` draws into that copy the
 sprites the game builds its fighters' palettes with, so a drawn palette is known when it is loaded. `texture_colours.*` sums up a texture's
 colours, to choose a pack's lit variant. `loaded_textures.*` finds the textures in what the game has loaded, so their HD files are read before
-they are drawn.
+they are drawn. `opaque_alpha.h` makes a pack's nearly opaque texels opaque.
 
 ## services: the native IOP services
 

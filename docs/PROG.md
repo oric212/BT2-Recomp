@@ -38,6 +38,7 @@ Since v1.0, not released:
 | --- | --- |
 | 2026-12-22 | "Low input lag" shows every fight picture a game frame sooner: about 30 ms less from press to screen, at 30 and 60 fps. |
 | 2026-12-22 | More even fights: at 60 fps no regular gap over 18.2 ms in ten minutes; at 30 fps 4 uneven gaps where v1.0 had 55. |
+| 2026-12-22 | HD textures: background trees are solid (hollow outlines on Namek), foliage is fuller. |
 | 2026-12-22 | HD textures are loaded while the game loads a fight, so it neither waits for them nor shows the original first. |
 
 In v1.0, since v0.6:
