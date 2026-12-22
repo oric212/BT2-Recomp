@@ -885,7 +885,7 @@ int main(int argc, char** argv) {
                     // is done second presents the main renderer's, a field after the in-between picture.
                     struct Pair {
                         std::mutex lock;unsigned slot = 0, flip = 0;bool pending = false, main_done = false, main_ok = false, in_between_done = false, in_between_shown = false, repeated = false;
-                        std::chrono::steady_clock::time_point at{}, planned{};
+                        std::chrono::steady_clock::time_point at{}, planned{}, main_at{};
                         // The second one, under the lock: a field after the in-between picture's time. A field after the
                         // in-between picture as flipped, it came 0.1 to 0.6 ms late (the presenter's wake-up), and the
                         // next in-between picture, at its own time, that much less than a field after it (2026-12-10).
@@ -906,17 +906,21 @@ int main(int argc, char** argv) {
                             const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
                             const auto after_in_between = keep_grid ? std::max(planned + field, at + field / 2) : at + field;
                             const auto shown_at = in_between_shown ? after_in_between : repeated ? at + field : at;
+                            main_at = shown_at;
                             gpu_mirror.presentHeldAt(slot, shown_at);
                             noteShown(flip, shown_at);
                         }
                     };
                     static std::array<Pair, early_pair_slots> pairs;
-                    // The frame before's picture once more, when it is the last one handed over.
+                    // The frame before's picture once more, when it is the last one handed over. Not when the game sent this frame's
+                    // list a field late (some camera cuts): a field has then gone by already, and the frame's own picture goes out at
+                    // this moment. Repeated, the new picture came 50 ms after the one before (2026-12-22).
                     static const auto repeatBefore = [](const Pair& pair, std::chrono::steady_clock::time_point at) {
                         static const bool repeat = !std::getenv("BT2_CUT_REPEAT") || std::string_view(std::getenv("BT2_CUT_REPEAT")) != "0";
                         auto& before = pairs[(pair.slot + early_pair_slots - 1) % early_pair_slots];
                         std::lock_guard hold(before.lock);
-                        return repeat && before.flip + 1 == pair.flip && before.main_ok && before.in_between_done && gpu_mirror.presentHeldAt(before.slot, at, 'C');
+                        const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
+                        return repeat && before.flip + 1 == pair.flip && before.main_ok && before.in_between_done && at - before.main_at < field * 3 / 2 && gpu_mirror.presentHeldAt(before.slot, at, 'C');
                     };
                     static unsigned next_slot = 0;
                     const unsigned slot = next_slot;
@@ -1161,12 +1165,33 @@ int main(int argc, char** argv) {
                     latencyLog() << "pad," << field << ',' << std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
                                  << ',' << input.pressed << '\n';
                 };
+            // The scanout's resolution follows the window: with 16 samples, four times the game's once the
+            // picture is shown taller than twice it (BT2_SCANOUT_QUAD=1 also without a window, for pictures). Set at
+            // every flip, for both renderers alike (the in-between pictures are scanned out on their own thread).
+            static const auto follow_window = [viewer_mode] {
+                static const bool quad_always = std::getenv("BT2_SCANOUT_QUAD") && std::string_view(std::getenv("BT2_SCANOUT_QUAD")) == "1";
+                if (!(viewer_mode && viewer.gpuPresented()) && !quad_always) return;
+                const bool quad = quad_always || viewer.fittedHeight() > 2 * 448;
+                gpu_mirror.setQuadResolution(quad);
+                if (in_between) in_between->renderer().setQuadResolution(quad);
+            };
+            static const auto end_if_closed = [] {
+                if (viewer.closed()) {std::cerr << "Viewer closed; ending the run." << std::endl; std::exit(0);}
+            };
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
                 // Run-ahead: in its fights pictures are shown when their lists are drawn, at the flips none (probe/run_ahead.h).
                 if (run_ahead::requested()) {
                     run_ahead::flipped(runtime.gs_privileged);
-                    if (run_ahead::hidingFlips()) {gpu_mirror.flip();return;}
+                    if (run_ahead::hidingFlips()) {
+                        gpu_mirror.flip();
+                        // What every flip does for the window, though this one shows no picture: without it a window closed in a
+                        // fight stopped answering and the game never ended (2026-12-22).
+                        gpu_mirror.noteFight(in_between != nullptr, false);
+                        follow_window();
+                        end_if_closed();
+                        return;
+                    }
                 }
                 // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
                 // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
@@ -1222,15 +1247,7 @@ int main(int argc, char** argv) {
                 } start_in_between{runtime, flip};
                 // The picture of the frame started at the last flip (BT2_SIXTY_FPS_SNAPSHOT counts that flip).
                 if (in_between && in_between_ready) if (const auto shot = sixtySnapshots().find(in_between_flip); shot != sixtySnapshots().end()) writePpm(shot->second, in_between->renderer().readback());
-                // The scanout's resolution follows the window: with 16 samples, four times the game's once the
-                // picture is shown taller than twice it (BT2_SCANOUT_QUAD=1 also without a window, for pictures). Set at
-                // every flip, for both renderers alike (the in-between pictures are scanned out on their own thread).
-                static const bool quad_always = std::getenv("BT2_SCANOUT_QUAD") && std::string_view(std::getenv("BT2_SCANOUT_QUAD")) == "1";
-                if ((viewer_mode && viewer.gpuPresented()) || quad_always) {
-                    const bool quad = quad_always || viewer.fittedHeight() > 2 * 448;
-                    gpu_mirror.setQuadResolution(quad);
-                    if (in_between) in_between->renderer().setQuadResolution(quad);
-                }
+                follow_window();
                 const auto snapshot = snapshots.find(flip);
                 // In fast forward a picture is read back and shown only once per field period of the clock.
                 const bool show = viewer_mode && (!pacer || pacer->pictureDue());
@@ -1379,7 +1396,7 @@ int main(int argc, char** argv) {
                     }
                 }
                 if (ahead && !low_lag_flip) pacer->wait(); // The field's deadline, before the game goes on (it reads its input after it).
-                if (viewer.closed()) {std::cerr << "Viewer closed; ending the run." << std::endl; std::exit(0);}
+                end_if_closed();
             };
         }
 #else

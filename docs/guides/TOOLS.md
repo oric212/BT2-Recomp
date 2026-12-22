@@ -389,6 +389,7 @@ fight's uneven gaps. `BT2_EARLY_TIMES_LOG=<file>` writes a CSV line per in-betwe
 | `BT2_GAME_CORE=off` | Does not keep a processor core for the game's thread. |
 | `BT2_PACER_SPIN_US=<n>`, `BT2_PACER_SLEEP=1` | How long the pacer stays awake before a deadline (default 6 ms), or not at all. |
 | `BT2_GPU_MEMORY_RESERVE=0` | Makes no GPU memory ahead for fights. |
+| `BT2_GPU_MEMORY_LIMIT=<MB>` | The renderer plans as if the card had this much video memory (tests); nothing stops it from using more. |
 | `BT2_SYNC_READBACKS=1` | Answers the game's GS readbacks at once ([plan](../plans/graphics/GS_READBACK_PLAN.md)). |
 
 ### Fast forward and loading

@@ -16,7 +16,6 @@ constexpr Seed seeds[]{
     {64*mb,Vulkan::AllocationMode::LinearDeviceHighPriority,0x1,18,true},
     {64*mb,Vulkan::AllocationMode::OptimalRenderTarget,0x1,21,true},
     {68*mb,Vulkan::AllocationMode::OptimalRenderTarget,0x1,2,false},
-    {64*mb,Vulkan::AllocationMode::OptimalResource,0x1,12,false}, // Textures (HD), not super-sampled.
     {64*mb,Vulkan::AllocationMode::LinearHostMappable,0x1,6,true},
     {64*mb,Vulkan::AllocationMode::LinearHostMappable,0xe,7,false},
     {64*mb,Vulkan::AllocationMode::LinearDevice,0x7,2,false},
@@ -32,6 +31,11 @@ GpuMemoryReserve::GpuMemoryReserve(Vulkan::Device& device,unsigned super_samplin
         changed_.notify_all();
     });
     thread_=std::thread([this]{run();});
+}
+
+void GpuMemoryReserve::expectTextures(std::uint64_t budget_bytes) {
+    // 12 blocks at most in the same fights; not super-sampled.
+    device_.seed_memory_reserve(64*mb,Vulkan::AllocationMode::OptimalResource,0x1,std::uint32_t(std::min<std::uint64_t>(12,budget_bytes/(64*mb))));
 }
 
 GpuMemoryReserve::~GpuMemoryReserve() {

@@ -21,9 +21,12 @@ Built and through the gate ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md)); so
 
 Numbers against every version: [versions compared](../reference/VERSION_COMPARISON.md).
 
-**Next:** the game within 4 GB of video memory at low settings (the user).
+- A window closed in a fight ends the game (it froze with Low input lag on, commit c04efd0); the texture list is saved at every normal exit.
+- 4 GB of video memory: 2.6 GB at 1x, 3.0 at 4x with HD textures and 60 fps, on a card said to have 3.3 GB free (`BT2_GPU_MEMORY_LIMIT`).
 
-**Missing:** the seven fights again with the HD texture change; the player's program in play; Linux.
+**Next** (the user): HD textures found in what the game loads before a fight, instead of a list from earlier sessions; regular 60 fps gaps near 17 ms.
+
+**Missing:** the seven fights on the final code; the player's program in play; Linux; a real 4 GB card.
 
 ## Waiting for the user
 

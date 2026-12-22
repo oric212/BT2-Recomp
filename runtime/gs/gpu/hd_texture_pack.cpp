@@ -3,6 +3,7 @@
 #include "gs/gpu/hd_texture_image.h"
 #include "device.hpp"
 #include "thread_id.hpp"
+#include <atomic>
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -11,6 +12,10 @@
 #include <stdexcept>
 
 // `done`: loaded, or refused (`none`).
+// The pack whose list is written when the program exits without destroying it: closing the window calls std::exit, which leaves
+// the renderer as it is.
+static std::atomic<HdTexturePack*> written_at_exit{nullptr};
+
 struct HdTexturePack::Entry {Image image;std::filesystem::path path;std::uint64_t bytes=0,used=0;bool none=false,done=false,drawn=false;};
 
 namespace {
@@ -106,6 +111,7 @@ HdTexturePack::~HdTexturePack() {
     changed_.notify_all();
     for(auto& reader:readers_)reader.join();
     loader_.join();
+    HdTexturePack* self=this;written_at_exit.compare_exchange_strong(self,nullptr);
     writeUsed();
     for(auto& [name,entry]:cache_)delete entry;
     if(choice_log_)std::fclose(choice_log_);
@@ -114,6 +120,8 @@ HdTexturePack::~HdTexturePack() {
 void HdTexturePack::rememberUsed(const std::filesystem::path& list,std::uint64_t ahead_bytes) {
     std::lock_guard<std::mutex> hold(lock_);
     used_list_=list;ahead_bytes_=ahead_bytes;
+    if(!written_at_exit.exchange(this))
+        std::atexit([]{if(auto* pack=written_at_exit.exchange(nullptr)) {std::lock_guard<std::mutex> held(pack->lock_);pack->writeUsed();}});
     std::ifstream in(list);
     std::string name;
     while(used_names_.size()<used_names_limit && std::getline(in,name)) {

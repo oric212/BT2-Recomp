@@ -87,11 +87,14 @@ numbers](../../reference/VERSION_COMPARISON.md)). What brought it there:
 
 **Left (step 10),** in this order:
 
-1. The long gaps of the seven-fight run: 37.1 ms at fight 1's first frame (flip 1,917), 33.3 at a camera cut (flip 8,442), 29.1 at flip 21,458. The gaps of
-   34 to 36 ms after flips 10,633 and 10,634, in both v1.0 runs, are gone.
-2. One in-between picture 4 to 6 ms late near flip 2,350 of fight 1: ten HD textures drawn for the first time. Files of earlier sessions are now loaded at the
-   start ([run-ahead plan](../ee/RUN_AHEAD_PLAN.md), "The last uneven moments"); check it at 60 fps.
-3. The others by cause, from the early-times log.
+1. Regular frames near 17 ms, camera cuts aside (the user). The seven fights with the fixes below, one run: 17 uneven gaps in fights 1 to 5 (43 before), the
+   longest 22.2 ms; each is one in-between picture the graphics card finished 3 to 6 ms late, at other moments in other runs. A delay of 17 ms (flip
+   4,311, 37.1 ms) came in one run of seven.
+2. HD textures drawn for the first time (flip 2,350, 20 to 23 ms): gone with the files of earlier sessions loaded at the start. A first fight, or a new
+   fighter, still meets them: find them in what the game loads before the fight ([HD textures](HD_TEXTURES_PLAN.md)).
+
+**Camera cuts:** when the game sends a cut's list a field late, the new picture goes out when it is drawn, 33.5 ms after the one before; with the old picture
+repeated first it took 50 (fight 3, flip 10,634). The rest is the game's own time, left as it is (the user).
 
 **Slow pictures have no single cause.** In the slowest 2% the blend, VU1 and both GS threads take 1.3 to 1.5 times as long together, with about 15%
 more GS data, in the heaviest passages, and mostly not in the same frames from run to run.

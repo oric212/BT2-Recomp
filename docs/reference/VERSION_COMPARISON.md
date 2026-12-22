@@ -37,7 +37,8 @@ same moments: 4.2 minutes, about 15,050 pictures.
 - The seconds at 30 fps are left out of v0.6's other rows.
 - **All seven fights, Next only** (10.1 minutes): 57 uneven of 36,342 (5.6 a minute), 4 dropped, 3 late game frames of 35,988. v0.6 and v1.0 were never
   recorded on fights 4 to 7.
-- Next's longest gap is at the first fight's first picture. v1.0's two longest, after a super attack in fight 3, are gone.
+- Next's longest gap is one picture in the middle of fight 1 that the graphics card finished 17 ms late; five other runs of that moment, two of them
+  v1.0's, do not have it. The second (33.3 ms) is at a camera cut in fight 3, where v1.0 had its longest.
 
 **30 fps fights** (the first recorded fight, 3,291 pictures):
 

@@ -1,0 +1,28 @@
+diff --git a/Granite/vulkan/memory_allocator.cpp b/Granite/vulkan/memory_allocator.cpp
+--- a/Granite/vulkan/memory_allocator.cpp
++++ b/Granite/vulkan/memory_allocator.cpp
+@@ -23,6 +23,7 @@
+ #include "memory_allocator.hpp"
+ #include "timeline_trace_file.hpp"
+ #include "device.hpp"
++#include <stdlib.h>
+ #include <algorithm>
+ 
+ #ifndef _WIN32
+@@ -790,6 +791,16 @@
+ 			heap.device_usage = heaps[i].size;
+ 		}
+ 	}
++
++	// BT2_GPU_MEMORY_LIMIT=<MB>: the device-local heaps as on a card with that much room (tests).
++	static const VkDeviceSize limit = [] {
++		const char *mb = getenv("BT2_GPU_MEMORY_LIMIT");
++		return mb ? VkDeviceSize(strtoull(mb, nullptr, 10)) << 20 : 0;
++	}();
++	if (limit)
++		for (uint32_t i = 0; i < num_heaps; i++)
++			if (mem_props.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
++				heap_budgets[i].budget_size = (std::min)(heap_budgets[i].budget_size, limit);
+ }
+ 
+ void DeviceAllocator::get_memory_budget(HeapBudget *heap_budgets)

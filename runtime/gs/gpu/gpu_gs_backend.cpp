@@ -613,6 +613,7 @@ void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uin
         budget_bytes=std::clamp<std::uint64_t>(room/2,256ull<<20,8ull<<30);
     }
     state_->pack=std::make_shared<HdTexturePack>(*state_->device,folder,budget_bytes,playstation_buttons,overrides);
+    if(state_->reserve)state_->reserve->expectTextures(budget_bytes);
     // The files earlier sessions drew, loaded from the start: a quarter of the budget, at most 1 GB.
     if(const char* used=std::getenv("BT2_HD_USED"))state_->pack->rememberUsed(used,std::min<std::uint64_t>(budget_bytes/4,1ull<<30));
     replaceTextures(names);

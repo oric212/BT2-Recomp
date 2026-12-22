@@ -14,6 +14,7 @@
 // BT2_GPU_MEMORY_RESERVE=0 turns it off.
 #pragma once
 #include <condition_variable>
+#include <cstdint>
 #include <mutex>
 #include <thread>
 
@@ -23,6 +24,9 @@ class GpuMemoryReserve {
 public:
     GpuMemoryReserve(Vulkan::Device& device,unsigned super_sampling);
     ~GpuMemoryReserve();
+    // With an HD texture pack: its textures' blocks too, no more than `budget_bytes`. Without one they were 768 MB made for
+    // nothing (at 1x and 60 fps 2.75 GB in use, 2026-12-22).
+    void expectTextures(std::uint64_t budget_bytes);
     // At each flip (the game's thread): whether the frame was a fight frame, and whether the game waited for a load.
     void flip(bool fight,bool loading);
     static constexpr unsigned end_flips=150; // Flips without a fight frame or a load that end a fight (5 s).
