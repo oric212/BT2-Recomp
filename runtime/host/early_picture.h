@@ -1,4 +1,4 @@
-// "Low input lag" (docs/plans/ee/RESPONSIVENESS_PLAN.md, step 6): each picture shown as soon as the game has drawn
+// "Low input lag" (docs/plans/ee/RESPONSIVENESS_PLAN.md, step 3): each picture shown as soon as the game has drawn
 // it instead of at the flip that displays it.
 //
 // The game flips a picture and at once draws the next into the other buffer; that picture is complete by the end of

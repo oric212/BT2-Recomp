@@ -8,11 +8,13 @@
 // it is taken.
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <thread>
@@ -36,6 +38,12 @@ public:
     // buffer of it); what is pushed meanwhile waits, and drains wait too. Requests from several threads are
     // taken one at a time.
     void whilePaused(const std::function<void()>& at_pause,const std::function<void()>& paused);
+    // What is pushed after this waits until the returned hold is opened (openHold, any thread), `until` passes or
+    // someone drains; pauses are answered meanwhile. For work that should reach the graphics card after another thread's
+    // (the in-between picture before the frame's own, in_between_frames.h).
+    struct Hold {bool open=false;};
+    std::shared_ptr<Hold> hold(std::chrono::steady_clock::time_point until);
+    void openHold(Hold& hold);
     bool onThread() const {return std::this_thread::get_id()==id_.load();} // Called from a task or the consumer.
     // The thread's working time since the last call, in seconds.
     double takeBusySeconds();
@@ -48,6 +56,8 @@ private:
     struct Chunk {std::vector<std::uint8_t> bytes;std::vector<std::function<void()>> tasks;};
     void hand(); // The chunk being filled goes to the thread.
     void run();
+    void waitForHold(Hold& hold,std::chrono::steady_clock::time_point until); // On the thread.
+    unsigned drains_waiting_=0; // Under lock_: a hold ends for them.
     void pauseHere(std::unique_lock<std::mutex>& guard); // On the thread, for whilePaused.
     Consumer consumer_;
     Chunk filling_; // The game's thread's.

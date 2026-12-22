@@ -113,6 +113,22 @@ void hdTexturePackLoading(GpuGsBackend& gpu) {
     halves.finish();
     require(!pack.closest(0x77,0x1a53,halves).key && pack.variants_too_far==1,"none near enough");
     require(!pack.closest(0x78,0x1a53,colours(240,10,0)).key,"a texture without variants");
+    // Files drawn in an earlier session are there at their first draw, a name the pack lacks stays in the list, and the
+    // session's own files come first in it.
+    const auto list=folder/"used.txt";
+    std::ofstream(list)<<"99-00001a54"<<char(10)<<"not a name"<<char(10)<<"77-2-00001a53"<<char(10);
+    std::vector<std::string> names_written;
+    {
+        GpuGsBackend other;other.initShared(gpu);GsTextureNames other_names;
+        other.enableHdTextures(folder,64<<20,other_names);
+        auto& next=*other.hdTexturePack();
+        next.rememberUsed(list,64<<20);next.waitLoaded();
+        const auto before=next.find({0x77,2,0x1a53,true});
+        require(before.image && next.used_before==1 && next.late==0,"a file of an earlier session, loaded ahead");
+        next.find(good);next.waitLoaded();require(next.find(good).image,"a file new in this session");
+    }
+    {std::ifstream in(list);std::string name;while(std::getline(in,name))names_written.push_back(name);}
+    require(names_written==std::vector<std::string>{"1a-2b-00001a53","77-2-00001a53","99-00001a54"},"the list written anew");
     std::error_code error;std::filesystem::remove_all(folder,error);
 }
 

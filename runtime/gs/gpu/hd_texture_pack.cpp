@@ -11,7 +11,7 @@
 #include <stdexcept>
 
 // `done`: loaded, or refused (`none`).
-struct HdTexturePack::Entry {Image image;std::filesystem::path path;std::uint64_t bytes=0,used=0;bool none=false,done=false;};
+struct HdTexturePack::Entry {Image image;std::filesystem::path path;std::uint64_t bytes=0,used=0;bool none=false,done=false,drawn=false;};
 
 namespace {
 std::uint32_t u32(const std::vector<std::uint8_t>& d,std::size_t at) {std::uint32_t v;std::memcpy(&v,d.data()+at,4);return v;}
@@ -106,8 +106,49 @@ HdTexturePack::~HdTexturePack() {
     changed_.notify_all();
     for(auto& reader:readers_)reader.join();
     loader_.join();
+    writeUsed();
     for(auto& [name,entry]:cache_)delete entry;
     if(choice_log_)std::fclose(choice_log_);
+}
+
+void HdTexturePack::rememberUsed(const std::filesystem::path& list,std::uint64_t ahead_bytes) {
+    std::lock_guard<std::mutex> hold(lock_);
+    used_list_=list;ahead_bytes_=ahead_bytes;
+    std::ifstream in(list);
+    std::string name;
+    while(used_names_.size()<used_names_limit && std::getline(in,name)) {
+        const auto k=key(name);
+        if(!k)continue;
+        used_names_.push_back(*k);
+        if(const auto file=index_.find(*k);file!=index_.end())before_.push_back({&file->second,false,true});
+    }
+    changed_.notify_all();
+}
+
+void HdTexturePack::writeUsed() {
+    if(used_list_.empty())return;
+    std::vector<std::pair<std::uint64_t,Key>> drawn;
+    for(const auto& [name,file]:index_)
+        if(const auto it=cache_.find(&file);it!=cache_.end() && it->second->drawn)drawn.push_back({it->second->used,name});
+    if(drawn.empty())return;
+    std::sort(drawn.begin(),drawn.end(),[](const auto& a,const auto& b){return a.first>b.first;});
+    std::vector<Key> names;std::unordered_map<Key,bool,KeyHash> written;
+    for(const auto& [used,name]:drawn)if(written.emplace(name,true).second)names.push_back(name);
+    for(const auto& name:used_names_)if(written.emplace(name,true).second)names.push_back(name);
+    if(names.size()>used_names_limit)names.resize(used_names_limit);
+    // Written beside and then renamed, so a program ended meanwhile leaves the old list.
+    auto beside=used_list_;beside+=".new";
+    {
+        std::ofstream out(beside);
+        for(const auto& n:names) {
+            char text[64];
+            if(n.has_palette)std::snprintf(text,sizeof text,"%llx-%llx-%08x",(unsigned long long)n.texture,(unsigned long long)n.palette,n.format);
+            else std::snprintf(text,sizeof text,"%llx-%08x",(unsigned long long)n.texture,n.format);
+            out<<text<<char(10);
+        }
+        if(!out)return;
+    }
+    std::error_code error;std::filesystem::rename(beside,used_list_,error);
 }
 
 HdTexturePack::Entry* HdTexturePack::entry(const std::filesystem::path* file) {
@@ -142,7 +183,7 @@ HdTexturePack::Found HdTexturePack::find(const Key& name) {
     auto* e=it->second;
     if(e->none) {++missing;return {};}
     if(!e->image.handle) {++waiting;if(first)++late;return {nullptr,true};} // Drawn as the original until loaded.
-    e->used=++tick_;++found;
+    e->used=++tick_;e->drawn=true;++found;
     return {&e->image,false};
 }
 
@@ -208,7 +249,7 @@ HdTexturePack::Choice HdTexturePack::closest(std::uint64_t texture,std::uint32_t
 
 void HdTexturePack::waitLoaded() {
     std::unique_lock<std::mutex> hold(lock_);
-    changed_.wait(hold,[this]{return wanted_.empty() && variants_wanted_.empty() && !reading_ && read_.empty() && !busy_;});
+    changed_.wait(hold,[this]{return wanted_.empty() && variants_wanted_.empty() && before_.empty() && !reading_ && read_.empty() && !busy_;});
 }
 
 void HdTexturePack::makeImage(const Dds& dds,Entry& entry) {
@@ -251,11 +292,14 @@ void HdTexturePack::read() {
     std::unique_lock<std::mutex> hold(lock_);
     for(;;) {
         // While the loader has enough read files waiting, reading more would only hold memory.
-        changed_.wait(hold,[this]{return stop_ || (read_.size()<read_ahead_limit && (!wanted_.empty() || !variants_wanted_.empty()));});
+        changed_.wait(hold,[this]{return stop_ || (read_.size()<read_ahead_limit && (!wanted_.empty() || !variants_wanted_.empty() || !before_.empty()));});
         if(stop_)return;
-        auto& queue=wanted_.empty()?variants_wanted_:wanted_;
+        auto& queue=!wanted_.empty()?wanted_:!variants_wanted_.empty()?variants_wanted_:before_;
         const auto job=queue.front();queue.pop_front();
-        if(!job.colours) {
+        if(job.before) {
+            if(resident_bytes>=ahead_bytes_) {before_.clear();changed_.notify_all();continue;}
+            if(cache_.contains(job.file)) {changed_.notify_all();continue;} // Asked for meanwhile.
+        } else if(!job.colours) {
             const auto it=cache_.find(job.file);
             if(it==cache_.end() || it->second->done)continue; // Dropped for the budget, or made from a variant's read.
         }
@@ -284,7 +328,7 @@ void HdTexturePack::run() {
         changed_.wait(hold,[this]{return stop_ || !read_.empty();});
         if(stop_)return;
         // A file a renderer asked for before a variant's.
-        auto next=std::find_if(read_.begin(),read_.end(),[](const Read& r){return !r.job.colours;});
+        auto next=std::find_if(read_.begin(),read_.end(),[](const Read& r){return !r.job.colours && !r.job.before;});
         if(next==read_.end())next=read_.begin();
         Read done=std::move(*next);read_.erase(next);
         busy_=true;hold.unlock();
@@ -300,7 +344,12 @@ void HdTexturePack::run() {
             e.image=std::move(made.image);e.bytes=made.bytes;e.used=++tick_;++loaded;
             resident_bytes+=e.bytes;peak_bytes=std::max(peak_bytes,resident_bytes);
         };
-        if(done.job.colours) {
+        if(done.job.before) {
+            if(made.image.handle && !cache_.contains(done.job.file)) {
+                auto* entry=new Entry;entry->path=made.path;entry->done=true;keep(*entry);++used_before;
+                cache_.emplace(done.job.file,entry);
+            }
+        } else if(done.job.colours) {
             auto& c=colours_[done.job.file];c.done=true;c.levels=std::move(done.colours);
             if(made.image.handle && !cache_.contains(done.job.file)) {
                 auto* entry=new Entry;entry->path=made.path;entry->done=true;keep(*entry);++read_ahead;

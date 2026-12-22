@@ -18,7 +18,7 @@ struct Settings {
     unsigned window_scale=2;        // Window size as a multiple of the game's picture; the launcher offers what fits the screen.
     bool show_frame_rate=false;
     bool variable_refresh=false;    // Pictures presented without waiting for the display's refresh, for VRR displays (gs/gpu/gpu_window_presenter.cpp), from the next start.
-    bool low_input_lag=true;        // Each picture shown as soon as the game has drawn it, a frame before its flip (host/early_picture.h), from the next start.
+    bool low_input_lag=true;        // The one input lag setting: each picture shown as soon as the game has drawn it (host/early_picture.h), in fights drawn as soon as it is built (probe/run_ahead.h), from the next start.
     unsigned master_volume=100,music_volume=100,voice_volume=100,effects_volume=100; // Percent.
     bool hd_textures=false;         // The texture pack in data/textures (host/game_folders.h), from the next start.
     unsigned super_sampling=1;      // Samples per pixel (1, 2, 4, 8, 16); 4 and more draw at twice the resolution. From the next start.

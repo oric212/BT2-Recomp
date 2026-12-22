@@ -43,5 +43,17 @@ int main() {
     }
     UsualMoment half(std::chrono::microseconds(500));
     check(half.note(ms(4))==ms(4)+std::chrono::microseconds(500),"a margin of its own");
+    {   // A gentle rise (fights' pictures): a heavier scene moves the moment over many pictures, not in one uneven gap.
+        UsualMoment gentle(ms(7),UsualMoment::Rise::Gentle);
+        gentle.note(ms(5));
+        check(gentle.note(ms(9))==ms(12) && gentle.note(ms(9))==ms(16),"the first pictures set it at once");
+        for(int i=0;i<200;++i)gentle.note(ms(5));
+        check(gentle.now()==ms(12),"settled");
+        gentle.note(ms(9));
+        auto before=gentle.now();
+        check(gentle.note(ms(9))==before+us(500),"4 ms to go: an eighth of them");
+        for(int i=0;i<60;++i) {const auto now=gentle.note(ms(9));check(now>=before && now-before<=us(1000),"never more than a step");before=now;}
+        check(gentle.now()==ms(16),"and it arrives");
+    }
     std::cout<<"usual moment tests passed\n";
 }

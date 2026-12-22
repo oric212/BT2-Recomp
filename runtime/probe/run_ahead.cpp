@@ -68,7 +68,11 @@ void fieldEnded() {
 }
 
 bool requested() {
-    static const bool on=[] {const char* v=std::getenv("BT2_RUN_AHEAD");return v && std::string_view(v)=="1";}();
+    static const bool on=[] {
+        if(const char* v=std::getenv("BT2_RUN_AHEAD"))return std::string_view(v)=="1";
+        const char* setting=std::getenv("BT2_LOW_INPUT_LAG");
+        return setting && std::string_view(setting)=="1" && !std::getenv("BT2_RERUN_CHECK");
+    }();
     return on;
 }
 

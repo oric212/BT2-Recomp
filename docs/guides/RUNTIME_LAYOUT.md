@@ -127,7 +127,8 @@ and draws nothing. Its GS memory layout functions are the reference for the text
 
 - `gpu_gs_backend.*`: the paraLLEl-GS backend.
 - `gpu_gs_mirror.*`: hands each renderer its GS data on a GS thread of its own.
-- `gs_render_thread.*`: the GS threads' ordered queue of GS data and tasks.
+- `gs_render_thread.*`: the GS threads' ordered queue of GS data and tasks, which can be held for a while.
+- `gpu_when_log.*`: when each picture's stages ran on the graphics card (`BT2_GPU_WHEN_LOG`).
 - `hd_texture_pack.*` and `hd_texture_image.*`: HD texture packs, and the GPU images of loaded replacements.
 - `gpu_window_presenter.*`: shows pictures in the window through a swapchain, behind `host/window_presenter.h`.
 - `pipeline_warmup.*` and `pipeline_list.inc`: the compute pipelines BT2 draws with, compiled before the first frame
@@ -247,7 +248,7 @@ Features used by the player's game:
 - `quick_start.*`: "Quick start", which reaches the main menu by the game's own skips (`BT2_QUICK_START`).
 - `run_ahead_measure.*`: what a run-ahead save at each fight frame would hold (`BT2_RUN_AHEAD_MEASURE`).
 - `rerun_check.*`: each fight frame run twice from a save, the two results compared (`BT2_RERUN_CHECK`).
-- `run_ahead.*`: run-ahead in fights: each picture drawn as soon as its display list is built (`BT2_RUN_AHEAD`).
+- `run_ahead.*`: run-ahead in fights: each picture drawn as soon as its display list is built (part of Low input lag).
 - `online_session.*`: sets up an online battle (`BT2_NET`) and plays both controller ports from it.
 
 Tools for test runs only:

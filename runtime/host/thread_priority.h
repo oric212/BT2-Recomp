@@ -9,7 +9,7 @@
 // HD pack, 75 s): without it the game's busiest fields ran up to 2.5 times longer while the second renderer
 // drew (Windows put the threads on the same core, or moved the game's): 303 to 456 fight fields late
 // with predicted frames and 33 to 87 without; with it 11 and 7, the busiest fields' 97th percentile
-// 12.6 ms instead of 31 (docs/plans/ee/RESPONSIVENESS_PLAN.md, step 7). With fewer than 6 cores it does nothing:
+// 12.6 ms instead of 31 (docs/plans/ee/RESPONSIVENESS_PLAN.md, step 4). With fewer than 6 cores it does nothing:
 // the other threads need them. BT2_GAME_CORE=off leaves the threads where Windows puts them.
 #pragma once
 #ifdef _WIN32

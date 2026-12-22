@@ -10,7 +10,8 @@
 // would have read. Nothing runs twice and no state is saved; the game computes what it does without run-ahead.
 //
 // 60 fps: the in-between renderer's recording closes at each fight wait (started) and the pair goes out at the list
-// (present). Not in fast forward or fast loading, or online. BT2_RUN_AHEAD=1.
+// (present). Not in fast forward or fast loading, or online. Part of the setting "Low input lag"
+// (BT2_LOW_INPUT_LAG=1); BT2_RUN_AHEAD=0 or 1 turns it off or on by itself (comparisons, runs without a window).
 #pragma once
 #include <array>
 #include <cstdint>
@@ -27,7 +28,7 @@ struct Hooks {
     std::function<bool(const Registers&)> present;       // Shows the picture of the list just drawn, displayed with these registers.
 };
 
-bool requested();                                        // BT2_RUN_AHEAD=1.
+bool requested();                                        // The setting, or BT2_RUN_AHEAD.
 void install(EeRuntime& runtime,Hooks hooks);
 void fightWait(EeRuntime& runtime);                      // At the fight's wait, on the game's thread.
 bool hidingFlips();                                      // Flips show nothing: pictures go out when their lists are drawn.

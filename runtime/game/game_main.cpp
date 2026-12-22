@@ -197,6 +197,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     // The picture settings the renderer takes at its start: HD textures (when a pack is there) and super-sampling.
     const fs::path pack=settings.hd_textures?folders.texturePack():fs::path{};
     setPathSwitch("BT2_HD_TEXTURES",pack);
+    setPathSwitch("BT2_HD_USED",pack.empty()?fs::path{}:settings_path.parent_path()/"hd-textures-used.txt"); // gs/gpu/hd_texture_pack.h
     setSwitch("BT2_HD_BUTTONS",settings.playstation_buttons?nullptr:"xbox");
     setSwitch("BT2_SUPER_SAMPLING",std::to_string(settings.super_sampling).c_str());
     setSwitch("BT2_GAME_PATCHES",settings.widescreen?"widescreen":nullptr); // ee/game_patches.h
@@ -209,7 +210,7 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     // Quick start (probe/quick_start.h): not for an online battle; the return to the title (BT2_QUICK_TITLE) keeps the title.
     setSwitch("BT2_QUICK_START",settings.quick_start && online.empty()?"1":nullptr);
     setSwitch("BT2_VARIABLE_REFRESH",settings.variable_refresh?"1":nullptr); // gs/gpu/gpu_window_presenter.cpp
-    setSwitch("BT2_LOW_INPUT_LAG",settings.low_input_lag?"1":nullptr); // host/early_picture.h
+    setSwitch("BT2_LOW_INPUT_LAG",settings.low_input_lag?"1":nullptr); // host/early_picture.h, probe/run_ahead.h
     setSwitch("BT2_STRUGGLE_BUTTONS",settings.struggle_buttons?"1":nullptr); // ee/struggle_buttons.h
     // Its prompt: the port's own art over the turning stick, in the chosen button style.
     const fs::path prompt=folders.assets/"struggle-buttons"/(settings.playstation_buttons?"playstation":"xbox");

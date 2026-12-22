@@ -74,8 +74,30 @@ void GsRenderThread::hand() {
 void GsRenderThread::drain() {
     if(!filling_.bytes.empty())hand();
     std::unique_lock guard(lock_);
+    ++drains_waiting_;changed_.notify_all();
     changed_.wait(guard,[this]{return (ready_.empty() && !busy_) || failure_;});
+    --drains_waiting_;
     if(failure_)std::rethrow_exception(failure_);
+}
+
+std::shared_ptr<GsRenderThread::Hold> GsRenderThread::hold(std::chrono::steady_clock::time_point until) {
+    auto held=std::make_shared<Hold>();
+    pushTask([this,held,until]{waitForHold(*held,until);});
+    return held;
+}
+
+void GsRenderThread::openHold(Hold& hold) {
+    {std::lock_guard guard(lock_);hold.open=true;}
+    changed_.notify_all();
+}
+
+void GsRenderThread::waitForHold(Hold& hold,std::chrono::steady_clock::time_point until) {
+    std::unique_lock guard(lock_);
+    for(;;) {
+        const bool woken=changed_.wait_until(guard,until,[&]{return hold.open || at_pause_ || drains_waiting_ || stop_;});
+        if(at_pause_)pauseHere(guard);
+        else if(!woken || hold.open || drains_waiting_ || stop_)return;
+    }
 }
 
 void GsRenderThread::whilePaused(const std::function<void()>& at_pause,const std::function<void()>& paused) {

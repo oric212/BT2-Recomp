@@ -1,5 +1,5 @@
 // A fight frame's display list read a game frame before the game sends it (docs/plans/ee/RESPONSIVENESS_PLAN.md,
-// step 7): the rule for when it can be, and where it lies.
+// step 4): the rule for when it can be, and where it lies.
 //
 // Measured 2026-11-11 (the CPU fight, a story fight, the gate's fight): a fight frame sends one VIF1 chain right after
 // the flip before it, starting alternately at two addresses. At the end of the field of a kick the next frame's list is

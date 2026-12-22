@@ -67,7 +67,7 @@ public:
     // both were fight frames whose lists pair, scanning it out with `privileged` (display registers that
     // show the newer frame's buffer); otherwise it replays the newer frame.
     void start(bool fight,const Vif1& vif1,const std::array<std::uint64_t,15>& privileged,unsigned crt_mode,unsigned field,unsigned next_slot);
-    // Early pictures (60 fps fights with Low input lag; docs/plans/ee/RESPONSIVENESS_PLAN.md, step 7 at 60 fps): at the end
+    // Early pictures (60 fps fights with Low input lag; docs/plans/ee/RESPONSIVENESS_PLAN.md, step 4): at the end
     // of the field in which the frame being recorded sent its list, its picture is complete (the game shows it two
     // flips later), and so is the in-between picture streamed as the list came. The thread finishes that picture now,
     // scanned out with `display` (the registers that will show the newer frame), and presents it in the main
@@ -79,6 +79,16 @@ public:
     using Clock=std::chrono::steady_clock;
     bool finishEarly(const std::array<std::uint64_t,15>& display,unsigned crt_mode,unsigned field,Clock::time_point field_end,Clock::duration limit,
                      std::function<void(bool shown,Clock::time_point at,Clock::time_point planned)> then);
+    // The next frame's in-between picture first on the graphics card: from its list on, the main renderer's input waits
+    // until that picture's copy to the window is with the card, or no picture can come of it, or the main picture needs
+    // its time (a field after the in-between picture's moment after `field_end`, less what the main renderer recently
+    // took from its start). Drawn side by side, the finished in-between picture waited behind the main one on the
+    // graphics queue, though that one is due a field later; when the card was slow for a moment it came up to 17 ms late
+    // (2026-12-22, docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md). Only a frame drawn as it comes is held for. On the
+    // game's thread, before the frame's list.
+    void drawBeforeMain(Clock::time_point field_end) {before_main_=field_end;}
+    // To call when the main renderer's picture of the frame handed over last is with the graphics card (its GS thread).
+    std::function<void()> mainDrawn() {return [held=main_hold_]{held->drawn();};}
     unsigned early_shown=0,early_late=0,early_unpaired=0; // On the thread: early in-between pictures presented, too late, not paired.
     // Waits for the frame (rethrowing its failure); returns whether an in-between picture is
     // ready. Called before the main renderer's flip, before showing or reading the second renderer's
@@ -154,11 +164,30 @@ private:
             for(const auto end:ends) {each(std::span<const std::uint8_t>(output.data()+from,end-from));from=end;}
         }
     };
+    // A frame's answer to finishEarly's caller, given once: "not shown" as soon as its lists turn out not to pair (a camera
+    // cut, seen in the list's first millisecond) and not after the whole list has run, when its moment had often passed.
+    struct EarlyAnswer {
+        std::mutex lock;bool unpaired=false;std::function<void(bool,Clock::time_point,Clock::time_point)> then;Clock::time_point at{};
+        void asked(std::function<void(bool,Clock::time_point,Clock::time_point)> to,Clock::time_point usual) {
+            {std::lock_guard<std::mutex> hold(lock);then=std::move(to);at=usual;if(!unpaired)return;}
+            give(false,usual,usual);
+        }
+        void notPaired() {
+            Clock::time_point usual;
+            {std::lock_guard<std::mutex> hold(lock);unpaired=true;usual=at;if(!then)return;}
+            give(false,usual,usual);
+        }
+        void give(bool shown,Clock::time_point when,Clock::time_point planned) {
+            decltype(then) to;
+            {std::lock_guard<std::mutex> hold(lock);std::swap(to,then);}
+            if(to)to(shown,when,planned);
+        }
+    };
     // Frames are reused, so their buffers keep their size from frame to frame: `used` events are this
     // frame's. A deque: the thread reads the events handed to it while the game's thread adds more.
     // `handed`: the events already handed to the thread (drawn as they came); `slot`: the keepState slot
     // holding the main renderer's state as the frame started.
-    struct Frame {std::deque<Event> events;std::size_t used=0,handed=0;std::unique_ptr<Vif1> start;bool fight=false,streamed=false,early=false;unsigned slot=0;Event& next(bool vif1);};
+    struct Frame {std::deque<Event> events;std::size_t used=0,handed=0;std::unique_ptr<Vif1> start;bool fight=false,streamed=false,early=false;unsigned slot=0;std::shared_ptr<EarlyAnswer> answer;Event& next(bool vif1);};
     Frame recording_,previous_; // recording_ is the game's thread's; previous_ (the older frame) the thread's.
     std::vector<Frame> free_; // Frames the thread is done with, to record into again (under lock_).
     bool previous_fight_=false; // The game's thread's copy of the last finished frame's `fight`.
@@ -174,7 +203,7 @@ private:
     bool draw(Frame finished,const Job& job);
     // The frame being drawn as it comes (the thread's): the VIF1/VU1 copy it runs on, the older frame's VIF1
     // events in order and how many were used, whether the lists paired so far, the time spent.
-    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;double pairing=0;std::size_t aligned=0,edits=0,sent=0;std::chrono::steady_clock::time_point began{};}; // bones: the pieces' bones left at the newer pose; sent: GS bytes to the renderer.
+    struct Stream {std::optional<Vif1> vif1;std::vector<const Event*> older;std::size_t next=0;bool paired=true;Unpaired why=Unpaired::None;Vif1Refusals bones;double seconds=0;Split split;double pairing=0;std::size_t aligned=0,edits=0,sent=0;std::chrono::steady_clock::time_point began{};std::shared_ptr<EarlyAnswer> answer;}; // bones: the pieces' bones left at the newer pose; sent: GS bytes to the renderer.
     Stream stream_;
     // Whether the newer frame's transfers all paired with the older frame's, but for spare ones past the other's last
     // (vif1SpareTransfer: run as they are, or left out).
@@ -184,12 +213,27 @@ private:
     // picture's processor work varies by a few ms from frame to frame with the same data, and a faster pipeline only
     // moves the moment earlier. In two replays each of seven fights, pictures late by over 1 ms: 49 and 38 of 18,000
     // with 3 ms, 9 and 8 with 5, 6 and 15 with 7; 5 ms shows pictures 2.3 ms later than 3 (docs/plans/graphics/
-    // HIGH_FRAME_RATE_PLAN.md, "The margin at 5 ms").
+    // HIGH_FRAME_RATE_PLAN.md, "The margin").
+    // Since 2026-12-22 the card draws this picture first (drawBeforeMain), 2 ms sooner, and 7 ms: that time spent on the
+    // pictures the processor finishes late, the only late ones left.
     // BT2_EARLY_MARGIN_US=<microseconds> sets it (for comparisons).
-    UsualMoment early_moment_{std::chrono::microseconds(std::getenv("BT2_EARLY_MARGIN_US")?std::atoi(std::getenv("BT2_EARLY_MARGIN_US")):5000)};
+    UsualMoment early_moment_{std::chrono::microseconds(std::getenv("BT2_EARLY_MARGIN_US")?std::atoi(std::getenv("BT2_EARLY_MARGIN_US")):7000),UsualMoment::Rise::Gentle};
+    // drawBeforeMain: the frame asked for (the game's thread), its hold on the main renderer's thread and when it was opened.
+    std::optional<Clock::time_point> before_main_;
+    // Shared with the calls other threads make later (the presenter's, the main GS thread's), which may outlive this.
+    struct MainHold {
+        GpuGsMirror& main;std::mutex lock{};std::shared_ptr<GsRenderThread::Hold> hold{};
+        Clock::time_point opened{};bool measured=true;UsualMoment takes{std::chrono::milliseconds(3)};
+        void begin(Clock::time_point due); // Holds the main renderer; its picture is due then.
+        void open();                       // Any thread; harmless when nothing is held.
+        void drawn();
+    };
+    // finishEarly's `then`, called with "not shown" as soon as the frame's lists turn out not to pair (a camera cut, seen in
+    // the list's first millisecond) and not after the whole list has run: by then its moment had often passed.
+    std::shared_ptr<MainHold> main_hold_;std::atomic<Clock::duration::rep> early_moment_now_{early_moment_.now().count()};
     Vif1Overlay blended_; // The VIF1 list being run, blended: its changed blocks copied (the thread's; its storage reused).
     void hand(); // The game's thread: the recorded events not yet handed go to the thread.
-    void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot); // The thread: blends and runs them.
+    void drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot,const std::shared_ptr<EarlyAnswer>& answer); // The thread: blends and runs them.
     GpuGsMirror& primary_;
     GsCommandSink sink_;
     GsTextureNames names_;

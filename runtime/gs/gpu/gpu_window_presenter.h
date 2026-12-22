@@ -52,7 +52,8 @@ public:
     // presented. False before any picture was shown (no layout yet).
     bool showPicture(Vulkan::ImageHandle picture,std::chrono::steady_clock::duration after,char kind);
     // The same, presented at `at` (or when its copy is done, if later; with the time a copy usually takes).
-    bool showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,char kind);
+    // `handed`: called on the presenter's thread once the copy is with the graphics card, before its time is waited for.
+    bool showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,char kind,std::function<void()> handed={});
     bool showAgain(const DisplayFrame& status) override;
     Presents presents() const override {std::lock_guard guard(presents_lock_);return presents_;}
     static constexpr unsigned thread_index=2; // The thread's command pools (gpu_gs_backend.h).
@@ -66,6 +67,7 @@ private:
         std::chrono::steady_clock::time_point present_at{}; // Presented no earlier (presentAt).
         std::optional<std::chrono::steady_clock::duration> after_last; // Presented this long after the last (showPicture).
         char kind='F'; // showPicture.
+        std::function<void()> handed; // showPictureAt.
     };
     // Adds `request` to the pictures handed over (under the lock): one past the limit replaces the newest, logged.
     void queue(Request request);

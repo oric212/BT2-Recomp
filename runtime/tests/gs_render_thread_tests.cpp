@@ -122,6 +122,32 @@ int main() {
         thread.push(data,false);thread.drain();
         check(taken==20001,"and goes on");
     }
+    // A hold: what is pushed after it waits until it is opened, its time passes or a drain; pauses are answered meanwhile.
+    {
+        using Clock=std::chrono::steady_clock;
+        std::atomic<unsigned> taken{0};
+        GsRenderThread thread([&](std::span<const std::uint8_t>,bool) {++taken;});
+        std::vector<std::uint8_t> data(16);
+        const auto soon=[&](unsigned expected) {for(unsigned n=0;n<5000 && taken<expected;++n)std::this_thread::sleep_for(std::chrono::milliseconds(1));return taken==expected;};
+        const auto far=[]{return Clock::now()+std::chrono::seconds(60);};
+        auto held=thread.hold(far());
+        thread.push(data,false);thread.pushTask([]{});
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        check(taken==0,"nothing is taken while held");
+        bool paused=false;
+        thread.whilePaused([]{},[&]{paused=true;});
+        check(paused && taken==0,"a pause is answered while held, and the hold goes on");
+        thread.openHold(*held);
+        check(soon(1),"opened, taking goes on");
+        thread.hold(Clock::now()+std::chrono::milliseconds(10));
+        thread.push(data,false);thread.pushTask([]{});
+        check(soon(2),"a hold ends at its time");
+        thread.hold(far());thread.push(data,false);thread.drain();
+        check(taken==3,"a drain ends a hold");
+        held=thread.hold(far());thread.openHold(*held);
+        thread.push(data,false);thread.pushTask([]{});
+        check(soon(4),"a hold opened before the thread came to it holds nothing");
+    }
     // The destructor takes what is still queued.
     {
         unsigned taken=0;

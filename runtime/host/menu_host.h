@@ -273,7 +273,7 @@ inline MenuScreen displayTab(MenuHost& host,Settings& s,std::function<void()> ch
     battle.adjust=[&s,changed](int) {s.sixty_fps=!s.sixty_fps;changed();};
     battle.note="60: a picture drawn between each two of the fight's 30. Next start.";
     screen.entries.push_back(battle);
-    screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Pictures shown as soon as they are drawn. Next start."));
+    screen.entries.push_back(toggle("Low input lag",s.low_input_lag,changed,"Buttons reach the screen sooner. Next start."));
     screen.entries.push_back(toggle("Variable refresh",s.variable_refresh,changed,"For FreeSync or G-Sync displays only. Next start."));
     screen.entries.push_back(toggle("FPS counter",s.show_frame_rate,changed,"Pictures per second in the corner."));
     return screen;

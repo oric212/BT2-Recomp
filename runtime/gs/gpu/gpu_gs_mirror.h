@@ -46,7 +46,11 @@ public:
     void showHeld(const GpuGsMirror* source,int slot) {gpu_.showHeld(source?&source->gpu_:nullptr,slot);}
     // From `source`'s thread, without pausing this renderer: GpuGsBackend::presentPictureOf.
     bool presentPictureOf(const GpuGsMirror& source,std::chrono::steady_clock::duration after,char kind='B') {return gpu_.presentPictureOf(source.gpu_,after,kind);}
-    bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at,char kind) {return gpu_.presentPictureAt(source.gpu_,at,kind);}
+    // `handed`: called once the picture's copy to the window is with the graphics card (GpuWindowPresenter::showPictureAt).
+    bool presentPictureAt(const GpuGsMirror& source,std::chrono::steady_clock::time_point at,char kind,std::function<void()> handed={}) {return gpu_.presentPictureAt(source.gpu_,at,kind,std::move(handed));}
+    // This renderer's input from here on waits for openHold (GsRenderThread::hold); null without a thread.
+    std::shared_ptr<GsRenderThread::Hold> hold(std::chrono::steady_clock::time_point until) {return thread_?thread_->hold(until):nullptr;}
+    void openHold(GsRenderThread::Hold& hold) {if(thread_)thread_->openHold(hold);}
     // Runs `task` on the GS thread after the data pushed so far (here at once without one): work on this renderer that
     // the pushing thread should not wait for.
     void queue(std::function<void()> task) {if(thread_)thread_->pushTask(std::move(task));else task();}

@@ -11,6 +11,7 @@
 #include <time.h>
 #endif
 #include "gs/gpu/gpu_window_presenter.h"
+#include "gs/gpu/gpu_when_log.h"
 #include "host/display_frame.h"
 #include "host/drop_log.h"
 #include "host/flight_recorder.h"
@@ -401,12 +402,12 @@ bool GpuWindowPresenter::showPicture(Vulkan::ImageHandle picture,std::chrono::st
     return true;
 }
 
-bool GpuWindowPresenter::showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,char kind) {
+bool GpuWindowPresenter::showPictureAt(Vulkan::ImageHandle picture,std::chrono::steady_clock::time_point at,char kind,std::function<void()> handed) {
     {
         std::lock_guard guard(lock_);
         if(!layout_ || failure_)return false;
         Request request=*layout_;
-        request.picture=std::move(picture);request.after_last.reset();request.present_at=at;request.kind=kind;
+        request.picture=std::move(picture);request.after_last.reset();request.present_at=at;request.kind=kind;request.handed=std::move(handed);
         request.due=std::max(std::chrono::steady_clock::now(),at);
         request.queued_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         queue(std::move(request));
@@ -473,6 +474,7 @@ void GpuWindowPresenter::run() {
             // statistics), the frames' own pictures, presented when the GPU is idle, on time (2026-12-10).
             const bool prepared=state_->wsi->uses_dxgi() && prepareEarly();
             if(prepared && !state_->wsi->end_frame())throw std::runtime_error("GPU presenter: presenting failed");
+            if(request.handed) {request.handed();request.handed={};}
             // A picture scheduled ahead is ready now (copied, its frame ended) and waits for its time, so only its
             // present comes then (a newer picture handed over meanwhile queues behind it). Its time: a field after
             // the last picture, or a steady time after it was handed over that covers its GPU work (header). The GPU
@@ -621,6 +623,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     auto& target=device.get_swapchain_view().get_image();
     const int width=int(target.get_width()),height=int(target.get_height());
     if(!frame && source)dump_->capture(device,*cmd,*source);
+    gpu_when_log::mark(device,*cmd,request.kind=='E'?"second copy begins":"main copy begins");
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         VK_PIPELINE_STAGE_2_NONE,0,VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkClearValue black{};
@@ -690,6 +693,7 @@ bool GpuWindowPresenter::present(const Request& request,Vulkan::Fence& done) {
     cmd->image_barrier(target,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_2_NONE,0);
     cmd->swapchain_touch_in_stages(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT);
+    gpu_when_log::mark(device,*cmd,request.kind=='E'?"second copied":"main copied");
     device.submit(cmd,&done);
     if(saved_after) {
         done->wait();

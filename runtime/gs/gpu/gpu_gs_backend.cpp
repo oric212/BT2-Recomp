@@ -4,6 +4,7 @@
 #include "gs/gpu/gpu_window_presenter.h"
 #include "gs/gpu/gpu_busy_work.h"
 #include "gs/gpu/gpu_memory_reserve.h"
+#include "gs/gpu/gpu_when_log.h"
 #include "gs/gpu/native/native_passes.h"
 #include "gs/textures/gs_texture_names.h"
 #include "host/display_frame.h"
@@ -308,6 +309,7 @@ Vulkan::Semaphore copyBuffers(Vulkan::Device& device,Vulkan::CommandBuffer::Type
     // `timed_as` (BT2_GPU_TIMESTAMPS): the copies' GPU time, an interval of that name in the device's log (timestampSummary).
     Vulkan::QueryPoolHandle started;
     if(timed_as)started=cmd->write_timestamp(VK_PIPELINE_STAGE_2_COPY_BIT);
+    gpu_when_log::mark(device,*cmd,wait && queue==Vulkan::CommandBuffer::Type::AsyncCompute?"take":"keep");
     bool first=true;
     for(const auto& [to,from]:copies) {
         // The first pair is GS memory: `first_size` of it (keptVramSize); the others whole.
@@ -530,7 +532,14 @@ std::pair<unsigned,unsigned> GpuGsBackend::vsync(unsigned field) {
     info.dst_access=VK_ACCESS_2_TRANSFER_READ_BIT;
     info.force_progressive=true;info.anti_blur=true;info.high_resolution_scanout=state_->high_resolution;
     info.quad_resolution_scanout=state_->quad_resolution;
+    const bool second=state_->queue==Vulkan::CommandBuffer::Type::AsyncCompute;
+    if(gpu_when_log::on()) {
+        state_->gs.flush();
+        gpu_when_log::mark(*state_->device,state_->queue,second?"second drawn":"main drawn");
+        gpu_when_log::mark(*state_->device,Vulkan::CommandBuffer::Type::Generic,second?"second scanout begins":"main scanout begins");
+    }
     const auto result=state_->gs.vsync(info);
+    gpu_when_log::mark(*state_->device,Vulkan::CommandBuffer::Type::Generic,second?"second scanned out":"main scanned out");
     state_->picture=result.image;
     if(!result.image)return {0,0};
     return {result.image->get_width(),result.image->get_height()};
@@ -581,8 +590,8 @@ bool GpuGsBackend::presentPictureOf(const GpuGsBackend& source,std::chrono::stea
     return state_->presenter && source.state_->picture && state_->presenter->showPicture(source.state_->picture,after,kind);
 }
 
-bool GpuGsBackend::presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at,char kind) {
-    return state_->presenter && source.state_->picture && state_->presenter->showPictureAt(source.state_->picture,at,kind);
+bool GpuGsBackend::presentPictureAt(const GpuGsBackend& source,std::chrono::steady_clock::time_point at,char kind,std::function<void()> handed) {
+    return state_->presenter && source.state_->picture && state_->presenter->showPictureAt(source.state_->picture,at,kind,std::move(handed));
 }
 
 bool GpuGsBackend::presentHeldAt(unsigned slot,std::chrono::steady_clock::time_point at,char kind) {
@@ -604,6 +613,8 @@ void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uin
         budget_bytes=std::clamp<std::uint64_t>(room/2,256ull<<20,8ull<<30);
     }
     state_->pack=std::make_shared<HdTexturePack>(*state_->device,folder,budget_bytes,playstation_buttons,overrides);
+    // The files earlier sessions drew, loaded from the start: a quarter of the budget, at most 1 GB.
+    if(const char* used=std::getenv("BT2_HD_USED"))state_->pack->rememberUsed(used,std::min<std::uint64_t>(budget_bytes/4,1ull<<30));
     replaceTextures(names);
     if(std::getenv("BT2_PALETTE_CHECK"))names.palette_truth=[this]{return readVram();}; // Diagnostics: the painted palettes checked.
 }
@@ -725,5 +736,5 @@ std::string GpuGsBackend::hdTextureSummary() const {
     return "HD textures: "+std::to_string(p.names())+" in the pack ("+std::to_string(p.duplicates)+" duplicate names), "
         +std::to_string(p.found)+" draws replaced, "+std::to_string(p.missing)+" without a replacement; "+std::to_string(p.variants_chosen)+" drawn palettes by a lit variant, "
         +std::to_string(p.variants_too_far)+" with none near enough, "+std::to_string(p.palettes_unknown)+" draws of a palette drawn and overwritten left original, "+std::to_string(p.read_ahead)+" variants read ahead; "+std::to_string(p.loaded)+" loaded, "
-        +std::to_string(p.late)+" not ready at their first draw, "+std::to_string(p.evicted)+" dropped for the budget, "+std::to_string(p.refused)+" files refused; peak "+std::to_string(p.peak_bytes>>20)+" MB of a budget of "+std::to_string(p.budget()>>20)+" MB; reading "+std::to_string(int(p.read_seconds*1000))+" ms (all readers), making images "+std::to_string(int(p.image_seconds*1000))+" ms";
+        +std::to_string(p.used_before)+" from earlier sessions, "+std::to_string(p.late)+" not ready at their first draw, "+std::to_string(p.evicted)+" dropped for the budget, "+std::to_string(p.refused)+" files refused; peak "+std::to_string(p.peak_bytes>>20)+" MB of a budget of "+std::to_string(p.budget()>>20)+" MB; reading "+std::to_string(int(p.read_seconds*1000))+" ms (all readers), making images "+std::to_string(int(p.image_seconds*1000))+" ms";
 }

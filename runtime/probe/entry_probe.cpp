@@ -884,15 +884,17 @@ int main(int argc, char** argv) {
                     // list's packets (a scanout here waited about 4 ms for them), the in-between one on its thread; whichever
                     // is done second presents the main renderer's, a field after the in-between picture.
                     struct Pair {
-                        std::mutex lock;unsigned slot = 0, flip = 0;bool pending = false, main_done = false, main_ok = false, in_between_done = false, in_between_shown = false;
+                        std::mutex lock;unsigned slot = 0, flip = 0;bool pending = false, main_done = false, main_ok = false, in_between_done = false, in_between_shown = false, repeated = false;
                         std::chrono::steady_clock::time_point at{}, planned{};
                         // The second one, under the lock: a field after the in-between picture's time. A field after the
                         // in-between picture as flipped, it came 0.1 to 0.6 ms late (the presenter's wake-up), and the
                         // next in-between picture, at its own time, that much less than a field after it (2026-12-10).
-                        // Without its in-between picture (a camera cut, lists that do not pair, one late) the frame's own picture
-                        // goes out at the in-between picture's moment and again a field later, as the BT3 port does at cuts: the
+                        // Without its in-between picture (a camera cut, lists that do not pair, one late) the picture before goes
+                        // out again at the in-between picture's moment (repeatBefore) and the frame's own at its usual one: the
                         // pictures keep a field apart, so a display that follows their rate (FreeSync, G-Sync) and a frame
-                        // counter see no field without a picture (BT2_CUT_REPEAT=0: once, as before).
+                        // counter see no field without a picture. Until 2026-12-22 the frame's own picture went out at both
+                        // moments, but a cut's is often not drawn by the first: gaps of 25 to 29 ms and then 5 to 9
+                        // (BT2_CUT_REPEAT=0: the frame's own once, at the first).
                         // After a late in-between picture the frame's own keeps its moment, a field after the planned
                         // one (not after the late one), but at least half a field after it: a late picture then moves
                         // only itself, where it moved the frame's picture too and the next in-between picture came that
@@ -900,23 +902,29 @@ int main(int argc, char** argv) {
                         // BT2_LATE_KEEPS_GRID=0: as before).
                         void presentMain() {
                             if (!main_ok) return;
-                            static const bool repeat = !std::getenv("BT2_CUT_REPEAT") || std::string_view(std::getenv("BT2_CUT_REPEAT")) != "0";
                             static const bool keep_grid = !std::getenv("BT2_LATE_KEEPS_GRID") || std::string_view(std::getenv("BT2_LATE_KEEPS_GRID")) != "0";
                             const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
                             const auto after_in_between = keep_grid ? std::max(planned + field, at + field / 2) : at + field;
-                            gpu_mirror.presentHeldAt(slot, in_between_shown ? after_in_between : at);
-                            noteShown(flip, in_between_shown ? after_in_between : at);
-                            if (!in_between_shown && repeat) gpu_mirror.presentHeldAt(slot, at + field, 'C');
+                            const auto shown_at = in_between_shown ? after_in_between : repeated ? at + field : at;
+                            gpu_mirror.presentHeldAt(slot, shown_at);
+                            noteShown(flip, shown_at);
                         }
                     };
                     static std::array<Pair, early_pair_slots> pairs;
+                    // The frame before's picture once more, when it is the last one handed over.
+                    static const auto repeatBefore = [](const Pair& pair, std::chrono::steady_clock::time_point at) {
+                        static const bool repeat = !std::getenv("BT2_CUT_REPEAT") || std::string_view(std::getenv("BT2_CUT_REPEAT")) != "0";
+                        auto& before = pairs[(pair.slot + early_pair_slots - 1) % early_pair_slots];
+                        std::lock_guard hold(before.lock);
+                        return repeat && before.flip + 1 == pair.flip && before.main_ok && before.in_between_done && gpu_mirror.presentHeldAt(before.slot, at, 'C');
+                    };
                     static unsigned next_slot = 0;
                     const unsigned slot = next_slot;
                     auto& pair = pairs[slot];
                     {
                         std::lock_guard hold(pair.lock);
                         if (pair.pending && !(pair.main_done && pair.in_between_done)) return false; // Still busy from four frames ago.
-                        pair.pending = true;pair.main_done = pair.main_ok = pair.in_between_done = pair.in_between_shown = false;pair.slot = slot;pair.flip = field;
+                        pair.pending = true;pair.main_done = pair.main_ok = pair.in_between_done = pair.in_between_shown = pair.repeated = false;pair.slot = slot;pair.flip = field;
                     }
                     const unsigned crt = runtime.gs_crt_request[1];
                     try {
@@ -926,6 +934,7 @@ int main(int argc, char** argv) {
                                                          if (shown) sixty_fps::early_shown = true;
                                                          std::lock_guard hold(pair.lock);
                                                          pair.in_between_done = true;pair.in_between_shown = shown;pair.at = at;pair.planned = planned;
+                                                         if (!shown) pair.repeated = repeatBefore(pair, at);
                                                          if (pair.main_done) pair.presentMain();
                                                      })) {
                             std::lock_guard hold(pair.lock);pair.pending = false;
@@ -933,11 +942,12 @@ int main(int argc, char** argv) {
                         }
                     } catch (const std::exception& e) {stop_in_between(e);return false;}
                     next_slot = (next_slot + 1) % early_pair_slots;
-                    gpu_mirror.queue([&pair, display, crt, field] {
+                    gpu_mirror.queue([&pair, display, crt, field, drawn = in_between->mainDrawn()] {
                         // The frame's work goes to the GPU before its scanout (as below, for the light depth of field).
                         gpu_mirror.submit();
                         const auto [width, height] = gpu_mirror.vsync(display, crt, field);
                         if (width) gpu_mirror.holdPicture(pair.slot);
+                        drawn();
                         std::lock_guard hold(pair.lock);
                         pair.main_done = true;pair.main_ok = width != 0;
                         if (pair.in_between_done) pair.presentMain();
@@ -1070,7 +1080,7 @@ int main(int argc, char** argv) {
                     at = end + 1;
                 }
             }
-            // BT2_RUN_AHEAD=1: a fight's pictures are drawn as soon as their lists are built (probe/run_ahead.h).
+            // Low input lag in fights: their pictures are drawn as soon as their lists are built (probe/run_ahead.h).
             if (run_ahead::requested()) {
                 if (rerun_check::on()) throw std::runtime_error("BT2_RUN_AHEAD and BT2_RERUN_CHECK are each a run of their own");
                 // The last shown picture's display registers and flip: its in-between job's, closed at the next fight wait.
@@ -1080,7 +1090,7 @@ int main(int argc, char** argv) {
                     // 60 fps: the recording up to the fight's wait closes over the GS memory kept at the wait before; the next
                     // is recorded from the one kept now, in the slot after the last flip's (60 fps keeps a slot at each flip,
                     // three in turn): not the one the in-between thread may still take.
-                    [&runtime] {
+                    [&runtime, viewer_mode] {
                         if (!in_between) return;
                         const unsigned slot = (runtime.gs_display_flips + 1) % GpuGsBackend::kept_slots;
                         gpu_mirror.keepOwnStateLater(slot);
@@ -1095,6 +1105,9 @@ int main(int argc, char** argv) {
                             in_between_flip = flip;in_between_started = false;
                             sixty_fps::direct = false; // Pictures go out when their lists are drawn (present).
                             in_between_fight = true;ahead_shown = false;
+                            // BT2_IN_BETWEEN_FIRST=0: both renderers side by side, as before (for comparisons).
+                            static const bool first = !std::getenv("BT2_IN_BETWEEN_FIRST") || std::string_view(std::getenv("BT2_IN_BETWEEN_FIRST")) != "0";
+                            if (first && !exact && viewer_mode && pacer && viewer.gpuPresented() && !viewer.covered()) in_between->drawBeforeMain(pacer->deadline() - pacer->period());
                         } catch (const std::exception& e) {stop_in_between(e);}
                     },
                     [&runtime, viewer_mode](const run_ahead::Registers& registers) {
@@ -1118,7 +1131,9 @@ int main(int argc, char** argv) {
                         const unsigned slot = turn++ % GpuGsBackend::held_slots; // 60 fps and Low input lag's slots are unused meanwhile.
                         const unsigned crt = runtime.gs_crt_request[1];
                         gpu_mirror.queue([registers, crt, flip, slot, field_start, period, t0] {
-                            static UsualMoment ready; // Up to two fields: the list comes late in its field.
+                            // Up to two fields: the list comes late in its field. 6 ms over the usual: the card is then done
+                            // with nearly every picture by its time (1 ms left up to 28 of 3,291 more than 2 ms off, 2026-12-22).
+                            static UsualMoment ready{std::chrono::milliseconds(6), UsualMoment::Rise::Gentle};
                             gpu_mirror.submit();
                             const auto [width, height] = gpu_mirror.vsync(registers, crt, flip);
                             if (!width) return;

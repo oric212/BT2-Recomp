@@ -1,4 +1,4 @@
-// Game functions replaced by host code where it pays off (docs/plans/ee/RESPONSIVENESS_PLAN.md step 5): the
+// Game functions replaced by host code where it pays off (docs/plans/ee/RESPONSIVENESS_PLAN.md, "Loading"): the
 // same memory, registers and logical time as the generated code, faster. Each replacement is installed only
 // when the guest code it stands for hashes as expected (no game bytes are kept here), and runs the
 // generated function whenever its fast path does not apply.

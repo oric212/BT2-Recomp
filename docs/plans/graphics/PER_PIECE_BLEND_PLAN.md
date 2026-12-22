@@ -1,6 +1,6 @@
 # In-between pictures decided piece by piece
 
-Written 2026-12-08 at the user's request ("plan it"), after the [60 fps plan](HIGH_FRAME_RATE_PLAN.md)'s step 4h.
+Written 2026-12-08 at the user's request ("plan it"), after a tear seen in the [60 fps](HIGH_FRAME_RATE_PLAN.md) pictures.
 **Steps 1 to 5 done 2026-12-08** ([results](#results-2026-12-08)); the stretched frame the user saw was found and fixed the
 same day (a fighter held whole when a bone turns too far).
 

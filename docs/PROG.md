@@ -8,8 +8,7 @@ C++, on a small layer that answers for the PS2. Not an emulator. How and why: th
 even 60 fps fights, then quicker buttons.
 
 - **Release:** [v1.0](https://github.com/oric212/BT2-Recomp/releases/tag/v1.0), 2026-12-21 ([notes](guides/release/RELEASE_NOTES_v1.0.md)), for Windows and Linux.
-- **Gate:** passed 2026-12-21 19:11 on the current build: 31 of 31 comparisons with the original, the scripted fight on its
-  recorded hash `aeff76be1011da3b`.
+- **Working on:** ["Next"](project/IMPLEMENTATION_PLAN.md#next); open work and the last gate: the [handoff](progress/ACTIVE_PASS.md).
 
 ## What works
 
@@ -31,21 +30,15 @@ PCs, not compared. Details: [validation record](progress/VALIDATION.md).
 
 All 11,139 functions of the main program and the 494 of `DBZP.BIN` are compiled to native code.
 
-## Now
-
-1. **Late pictures in 60 fps fights.** Much rarer, not gone: numbers below. They come no more often with glow on screen than
-   without. Left: in-between pictures whose work finishes late, and one or two gaps of 26 to 36 ms in some fights.
-2. **Input lag.** 69 ms from press to screen at 60 fps and 77 ms at 30 fps (measured 2026-12-09; PCSX2: 108 ms). 60 fps
-   pictures are shown about 4 ms later since, for fewer late ones. Run-ahead works in fights at 30 and 60 fps (2026-12-22,
-   opt-in: `BT2_RUN_AHEAD=1`): each picture is drawn as soon as its list is built. A scripted press reaches the window in 48.5 ms on
-   average at 60 fps (v1.0, calculated: 78.8) and 32.5 ms at 30 fps (61.6); every press gains. Late fight fields in the user's
-   recorded fight: 0 or 1 of 6,687 (v1.0: 3 or 4 at 60 fps, none at 30). Not played by the user yet ([plan](plans/ee/RUN_AHEAD_PLAN.md)).
-3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each. Planned.
-4. **GPU load,** for weaker cards: the in-between renderer still repeats the main one's uploads and palettes.
-
-The full order is in the [implementation plan](project/IMPLEMENTATION_PLAN.md#next).
-
 ## Recent changes
+
+Since v1.0, not released:
+
+| Date | Change |
+| --- | --- |
+| 2026-12-22 | "Low input lag" shows every fight picture a game frame sooner: about 30 ms less from press to screen, at 30 and 60 fps. |
+| 2026-12-22 | More even fights: the picture due first is drawn first; at 30 fps 4 uneven gaps where v1.0 had 55. |
+| 2026-12-22 | HD textures used before are loaded as the game starts, so a fight neither waits for them nor shows the original first. |
 
 In v1.0, since v0.6:
 
@@ -70,7 +63,9 @@ Everything, with its measurements: [December](progress/2026-12.md), [November](p
 
 ## Known problems
 
-- **Late pictures now and then in 60 fps fights** (Now, item 1).
+- **Late pictures now and then in 60 fps fights:** 7 to 14 uneven gaps a minute in v1.0, about 5 in the code after it.
+- **Screens without variable refresh:** on a 144 Hz screen the 60 pictures a second are held 2 or 3 refreshes each.
+- **Weaker graphics cards:** 60 fps fights draw every frame's uploads and palettes twice.
 - **The destroyed Namek at 60 fps:** thin slivers of lava at the screen's edge may remain in fast camera moves.
 - **Fighters look blurry from far away:** the game draws them small; more than 16x would help.
 - **Widescreen:** a guard break's glow is a third too large.
@@ -82,22 +77,14 @@ Everything, with its measurements: [December](progress/2026-12.md), [November](p
 Core i9-10900K, Radeon RX 9070 XT, Release build, every enhancement on (16x, HD textures, widescreen, 60 fps, light depth
 of field, edge smoothing, Low input lag). More: [performance findings](reference/PERFORMANCE_FINDINGS.md).
 
-**60 fps fights, v0.6 against v1.0, 2026-12-21:** the first 3 of the user's 7 recorded fights, replayed in a window at the same settings,
-two runs a version, alternating. The gaps are over the same 3.9 minutes in all four runs. A field is 16.7 ms.
+**Dropped frames, late frames and input lag, by version:** [versions compared](reference/VERSION_COMPARISON.md).
 
-| | v0.6 | v1.0 |
-| --- | --- | --- |
-| Gaps between pictures within 1 ms of a field | 98.99%, 98.81% | 99.54%, 99.41% |
-| Gaps more than 2 ms off a field, a minute | 20.6, 23.2 | 6.7, 12.6 |
-| Gaps longer than 1.5 fields | 6, 3 | 0, 2 |
-| The longest gap | 65.8, 57.6 ms | 24.6, 25.4 ms |
-| Fight at 30 pictures a second after fight 3's super attack | 6.2 s, 6.2 s | none (two gaps of 34 to 36 ms there) |
-| Game fields late by over 1 ms, of about 17,500 | 18, 25 | 1, 19 |
-| Pictures longer than a field on the graphics card (the slowest) | 4, 2 (25.5 ms) | 0, 0 (10.5 ms) |
-| Main renderer's GPU time a fight picture, mean / p99 (flips 2,100 to 5,000) | 10.15 / 12.78 ms | 6.24 / 8.35 ms |
-| An in-between picture on its thread | 10.6, 10.8 ms | 10.4, 10.3 ms |
-
-Runs of one version differ by up to 6 uneven gaps a minute. Not compared: input lag, other PCs.
+| Everything on, fight 1 to flip 2,900, 60 fps | In use |
+| --- | --- |
+| Video memory | 5.4 GB (1.0 with the original picture at 30 fps) |
+| Memory | 1.5 GB (0.6) |
+| Processor | 1.5 cores (1.1) |
+| Main renderer's GPU time a fight picture, v0.6 / v1.0, mean | 10.15 / 6.24 ms |
 
 ## How the port stands in for the PS2
 
@@ -120,4 +107,4 @@ every service answer up to the title demo are identical, or the difference is ex
 
 ---
 
-[Handoff](progress/ACTIVE_PASS.md) · [Validation record](progress/VALIDATION.md) · [Reference architecture](reference/REFERENCE_ARCHITECTURE.md) · [Runtime layout](guides/RUNTIME_LAYOUT.md) · [Tools](guides/TOOLS.md)
+[Handoff](progress/ACTIVE_PASS.md) · [Validation record](progress/VALIDATION.md) · [Reference architecture](reference/REFERENCE_ARCHITECTURE.md) · [Runtime layout](guides/RUNTIME_LAYOUT.md) · [Recipes](guides/RECIPES.md) · [Tools](guides/TOOLS.md)

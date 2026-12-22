@@ -15,7 +15,7 @@
 #include <thread>
 
 InBetweenFrames::InBetweenFrames(GpuGsMirror& primary,const Vif1& vif1,unsigned super_sampling,bool hd_textures,bool replay_only)
-    :replay_only(replay_only),primary_(primary),
+    :replay_only(replay_only),main_hold_(std::make_shared<MainHold>(primary)),primary_(primary),
      thread_([](std::span<const std::uint8_t>,bool){throw std::logic_error("60 fps battles: the thread takes tasks only");},
              []{GpuGsBackend::registerRenderThread(1);giveWayToTheGameIfSharing();SampleProfiler::sampleThisThreadIfNamed("in-between");}) {
     mirror_.attachShared(sink_,primary,super_sampling);
@@ -240,8 +240,40 @@ std::span<const std::uint32_t> InBetweenFrames::takeVif1Transfer(std::vector<std
     // The event's words are not written again until its frame is recycled (events lie in a deque: they stay put).
     auto& e=recording_.next(true);
     e.words.swap(words);
-    if(previous_fight_)hand();
+    if(previous_fight_) {
+        if(before_main_ && !recording_.streamed)
+            main_hold_->begin(*before_main_+Clock::duration(early_moment_now_.load())+std::chrono::microseconds(16683)); // A field after the in-between picture.
+        before_main_.reset();
+        hand();
+    }
     return e.words;
+}
+
+void InBetweenFrames::MainHold::begin(Clock::time_point due) {
+    std::lock_guard<std::mutex> guard(lock);
+    // What it recently took from its start to its scanout's submission, and half a field for the card.
+    const auto usual=takes.count()?takes.now():std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(12));
+    const auto until=due-usual-std::chrono::milliseconds(8);
+    if(until<=Clock::now())return;
+    hold=main.hold(until);opened=until;measured=false;
+}
+
+void InBetweenFrames::MainHold::open() {
+    std::shared_ptr<GsRenderThread::Hold> held;
+    {
+        std::lock_guard<std::mutex> guard(lock);
+        if(!hold)return;
+        held=std::move(hold);hold.reset();
+        opened=std::min(opened,Clock::now());
+    }
+    main.openHold(*held);
+}
+
+void InBetweenFrames::MainHold::drawn() {
+    std::lock_guard<std::mutex> guard(lock);
+    if(measured)return;
+    measured=true;
+    takes.note(std::max(Clock::now()-opened,Clock::duration::zero()));
 }
 
 void InBetweenFrames::gsInput(std::span<const std::uint8_t> data,bool from_vif1) {
@@ -257,12 +289,15 @@ void InBetweenFrames::hand() {
     for(std::size_t n=f.handed;n<f.used;++n)events.push_back(&f.events[n]);
     if(events.empty())return;
     const bool first=!f.streamed;
+    if(first)f.answer=std::make_shared<EarlyAnswer>();
     f.streamed=true;f.handed=f.used;
     // Its failure is the frame's (wait rethrows it); nothing is drawn after one.
-    thread_.pushTask([this,events=std::move(events),first,start=f.start.get(),slot=f.slot] {
-        {std::lock_guard<std::mutex> hold(lock_);if(failure_)return;}
-        try {drawEvents(events,first,start,slot);}
-        catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
+    thread_.pushTask([this,events=std::move(events),first,start=f.start.get(),slot=f.slot,answer=f.answer] {
+        bool failed;
+        {std::lock_guard<std::mutex> hold(lock_);failed=failure_!=nullptr;}
+        if(!failed)try {drawEvents(events,first,start,slot,answer);}
+        catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();failed=true;}
+        if(failed)main_hold_->open();
     });
 }
 
@@ -271,8 +306,10 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
     if(!recording_.streamed || recording_.early)return false;
     hand(); // What came after the list in this field.
     recording_.early=true;
-    thread_.pushTask([this,display,crt_mode,field,field_end,limit,then=std::move(then)] {
-        {std::lock_guard<std::mutex> hold(lock_);if(failure_)return;}
+    const auto answer=recording_.answer;
+    answer->asked(std::move(then),field_end+Clock::duration(early_moment_now_.load()));
+    thread_.pushTask([this,display,crt_mode,field,field_end,limit,answer] {
+        {std::unique_lock<std::mutex> hold(lock_);if(failure_) {hold.unlock();main_hold_->open();return;}}
         try {
             early_drawn_=true;
             const auto task_begin=Clock::now();
@@ -306,13 +343,16 @@ bool InBetweenFrames::finishEarly(const std::array<std::uint64_t,15>& display,un
                 else {
                     planned=field_end+early_moment_.note(after);
                     at=std::max(planned,field_end+after);
-                    shown_now=primary_.presentPictureAt(mirror_,at,'E');
+                    early_moment_now_=early_moment_.now().count();
+                    shown_now=primary_.presentPictureAt(mirror_,at,'E',[held=main_hold_]{held->open();});
                     if(shown_now)++early_shown;
                 }
             }
-            if(!shown_now)at=planned=field_end+early_moment_.now();
-            then(shown_now,at,planned);
-        } catch(...) {std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
+            if(!shown_now) {main_hold_->open();at=planned=field_end+early_moment_.now();}
+            answer->give(shown_now,at,planned);
+        } catch(...) {
+            main_hold_->open();
+            std::lock_guard<std::mutex> hold(lock_);if(!failure_)failure_=std::current_exception();}
     });
     return true;
 }
@@ -335,13 +375,13 @@ void InBetweenFrames::send(std::span<const std::uint8_t> data) {
 // VIF1/VU1 as the frame started and drawn over the main renderer's GS state as it started. The VIF1 transfers
 // pair in order and each pair must pair code for code; no in-between picture across a camera cut
 // (vu/vif1_blend.h). Once a pair fails the rest runs as it is (that picture is not shown).
-void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot) {
+void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool first,const Vif1* start,unsigned slot,const std::shared_ptr<EarlyAnswer>& answer) {
     using Clock=std::chrono::steady_clock;
     const auto since=[](Clock::time_point from){return std::chrono::duration<double>(Clock::now()-from).count();};
     const auto begin=Clock::now();
     const double begin_processor=threadProcessorSeconds();
     if(first) {
-        stream_=Stream{};stream_.began=begin;early_drawn_=false;
+        stream_=Stream{};stream_.answer=answer;stream_.began=begin;early_drawn_=false;
         stream_flip_=last_field_+1;stream_transfers_=0;
         for(std::size_t n=0;n<previous_.used;++n)if(previous_.events[n].vif1)stream_.older.push_back(&previous_.events[n]);
         stream_.vif1.emplace(*start);stream_.vif1->vu.hash_kicks=false; // The game's output alone is hashed.
@@ -386,6 +426,10 @@ void InBetweenFrames::drawEvents(const std::vector<const Event*>& events,bool fi
             if(stream_.paired)stream_.why=Unpaired::Transfers; // More transfers in the newer frame.
             stream_.paired=false;
         } // Else a small transfer past the older frame's last: run as it is.
+        if(!stream_.paired) { // No in-between picture.
+            main_hold_->open();
+            stream_.answer->notPaired();
+        }
         const auto run_begin=Clock::now();
         stream_.split.blend+=std::chrono::duration<double>(run_begin-blend_begin).count();
         if(mid)blended_.each([&](std::span<const std::uint32_t> words){stream_.vif1->run(words,to_gs,to_gs);}); // In pieces (vu/vif1_blend.h).

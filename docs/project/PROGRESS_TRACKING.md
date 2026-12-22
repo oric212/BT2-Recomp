@@ -1,89 +1,52 @@
 # Progress tracking
 
-## Where each kind of information belongs
+## Which document holds what
 
-| File | Purpose | Update timing |
+One fact lives in one place; the others link to it.
+
+| Document | Holds | Update |
 | --- | --- | --- |
-| `docs/PROG.md` | Where things stand: what works, current work, recent changes, known problems, numbers | After a measured checkpoint or status change |
-| `docs/progress/ACTIVE_PASS.md` | The handoff: the last pass, what waits for the user, how to run things | Start of a pass, meaningful transitions and interruptions |
-| `docs/progress/YYYY-MM.md` | Completed pass records, previous checkpoints and detailed evidence | Append after verification; preserve history |
-| Subsystem plans | Design, evidence requirements and bounded implementation steps | When the plan or evidence changes |
+| [Handoff](../progress/ACTIVE_PASS.md) | The state now: the pass's open work, missing checks, what waits for the user | At every pass's end and before an interruption |
+| [Implementation plan](IMPLEMENTATION_PLAN.md) | Decisions, and the order of work ("Next") | When an item is done, added or reordered |
+| [PROG.md](../PROG.md) | What works, recent changes, known problems, numbers | After a verified change of any of them |
+| `docs/progress/YYYY-MM.md` | What each pass did, found and measured | One entry a pass, appended; history is kept |
+| `docs/plans/<subsystem>/` | A subsystem's current design, evidence and results | When the design or the evidence changes |
+| [Versions compared](../reference/VERSION_COMPARISON.md) | Dropped and late frames and input lag, by release | At each release, and after a measured change of them |
+| [Recipes](../guides/RECIPES.md) | Runs worth repeating, ids, lessons | When a run is worth repeating or a mistake should not be |
+| [Tools](../guides/TOOLS.md) | Each tool and `BT2_` variable, a line or two | With the tool |
+| [Runtime layout](../guides/RUNTIME_LAYOUT.md) | What each source file is for | With the file |
+| `README.md` | What a player needs; no progress tracker (the user) | When a player sees the change |
 
-`PROG.md` is the source of truth for current verified progress. Keep it concise; move completed detail into the
-monthly log. The handoff describes the current state for the next pass and is rewritten, not appended to; preserve
-a pass's outcome in the monthly log first. README links and other references are relative Markdown links for GitHub.
+**Rewrite, don't append** ([AGENTS.md](../../AGENTS.md#documentation)): only the monthly history grows. What a plan or guide no longer needs
+goes to the month's entry if it is worth keeping, else away. Keep entries short: the result, its date and its scope. PROG.md carries only
+the current measurements.
 
-## PROG.md
+## Every pass
 
-Written for a reader who wants the state in a minute (rewritten 2026-12-14, the user's decision; the generated status
-map and `tools/docs/render_status.py` were removed then): one line on where things stand, what works and how it was
-checked, what is being worked on, recent changes as one line each, known problems, numbers with their date and setup,
-and how the port stands in for each PS2 part. Detail goes to the plans and the monthly log; replace stale entries
-rather than adding beside them. No weighted completion estimate is used.
-
-## Grades and verification
-
-**Grades in PROG.md (2026-11-16, the user's decision; written as words since 2026-12-14): by evidence.**
-
-- **compared:** with the original in PCSX2 (or byte for byte with what it writes), for the scope its note states.
-- **played:** played, watched or listened to by the user (on several PCs), not compared with the original.
-- **automated:** reached by automated runs only; nobody has played it.
-- Work not done is named as such (incomplete, blocking, not reached).
-
-A part takes the strongest grade its main behaviour has; a weaker grade for a part of it goes in the note.
-
-**States of a change during a pass:**
-
-- **Implemented, unverified:** local changes exist; required checks remain. List the exact missing checks in the handoff.
-- **Verified in isolation:** a bounded test passed. Record its scope; this does not establish full startup coverage.
-- **Verified in startup:** the full native startup probe executed the behavior, with the applicable capture comparison
-  and build/tests passing.
-- **Blocked:** identify the actual boundary and missing evidence, access or design requirement.
-
-Only verified evidence changes a grade. Include measurement date, test scope, report location and the measured
-boundary. Pending changes may be named beside the checkpoint but carry an explicit unverified label. Counts of unique
-entries, call events, provisional map entries and fully restored gameplay functions are different metrics; do not
-infer a completion percentage from function counts.
-
-## Every pass, including an interrupted pass
-
-1. Read `PROG.md` and the handoff. Record the pass goal and starting checkpoint.
-2. Follow the "continue" rule in AGENTS.md: work through the implementation plan's next steps. Update pending changes
-   and remaining checks as work progresses.
-3. Before an interruption, record enough file paths, evidence and commands to resume. Do not rely on chat history or
-   transient terminal session IDs. A question during implementation does not close the pass.
-4. Run the required checks; record what passed and what remains. Keep last-known-good numbers if the latest changes
-   have not been run successfully.
-5. After verification, refresh `PROG.md`, append the monthly outcome and rewrite the handoff. Record the source
-   commit or report used to measure results.
-6. Clean pass-generated residue as AGENTS.md describes.
-7. Review encoding, links and staged files, then commit and push. Do not include unverified implementation in a
+1. **Start:** read the handoff; note the goal.
+2. **During:** keep missing checks in the handoff when the pass may be interrupted: files, evidence and commands to resume, never chat history.
+3. **End:** the gate, then the month's entry, the plan, PROG.md, "Next" and the handoff. Clean up, check encoding and links, review the
+   staged files, commit and push. Keep the last good numbers if the latest change has not run successfully. No unverified code in a
    documentation-only commit.
 
-## The README
+## Grades
 
-The root `README.md` is written for players: what the port gives, requirements, install, controls, where things are,
-help, how it works, credits. It carries no progress tracker (the user's decision, 2026-12-08); progress and
-measurements stay in `PROG.md`. Update the README when something a player sees changes (a release, a feature,
-requirements, a known problem).
+In PROG.md, by evidence (the user). A part takes the strongest grade its main behavior has; weaker ones for a part of it go in the note.
+
+- **compared:** with the original in PCSX2, or byte for byte with what it writes, for the scope its note states.
+- **played:** played, watched or listened to by the user, not compared.
+- **automated:** reached by automated runs only.
+
+During a pass a change is **unverified** (name the missing checks), **verified in isolation** (a bounded test; name its scope), **verified in
+startup** (the full startup run, with its comparisons, builds and tests), or **blocked** (name the boundary and what is missing). Only
+verified evidence changes a grade. No completion percentages: counts of functions, calls and map entries are different things.
 
 ## Machine-readable measurements
 
-`progress/latest.json` is a sanitized numeric snapshot of a startup measurement, with date, scope, code verification
-state, boundary and SHA-256 of the private source report. It contains no RAM, function-address lists, asset data or raw
-report strings; the full probe report stays ignored. The hash identifies the measured report; it does not mean the
-implementation is committed or fully verified. After an actual startup measurement, publish only its allowlisted
-counters:
+`docs/progress/latest.json` is a numeric snapshot of a startup measurement: allowlisted counters only, no game data.
 
 ```powershell
-python tools/docs/export_startup_progress.py --report work/bt2-generation/entry-stop.json --measured-on YYYY-MM-DD
-python tools/docs/export_startup_progress.py --report work/bt2-generation/entry-stop.json --measured-on YYYY-MM-DD --check
+python tools/docs/export_startup_progress.py --report work/bt2-generation/entry-stop.json --measured-on YYYY-MM-DD [--verification verified] [--check]
 ```
 
-Pass `--verification verified` only when the pass has passed its required gates. The exporter measures a startup
-checkpoint; it does not certify build/tests, infer subsystem completion, or run the game.
-
-Reference: [Chronicle's progress workflow](https://github.com/TheMoonPeople/Chronicle/blob/master/.github/workflows/progress.yml)
-publishes generated per-region objdiff reports; its [report generator](https://github.com/TheMoonPeople/Chronicle/blob/master/scripts/build/progress_report.py)
-separates executable/overlay categories. Their decompilation matching percentages do not measure BT2 runtime
-completeness. No reference implementation was copied.
+`--verification verified` only after the pass's gate. It measures a startup checkpoint, not builds, tests or completeness.

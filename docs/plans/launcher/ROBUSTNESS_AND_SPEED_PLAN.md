@@ -118,8 +118,8 @@ refusing too many pairs, `sameScene`) and 7 camera cuts. Each shows one picture 
 the user), and pair more of those frames; then count these holds in the drop log.
 
 **Pairing more fight frames (2026-12-08, the user: "go ahead"):** the scene-change limit raised from 5% to 9% and the
-lists' line-up limit from 1,024 to 4,096 ([60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), 4h). The user's next
-fight: 3.3% of fight frames without an in-between picture (6.3%), "feels better", one tear seen (open, 4h).
+lists' line-up limit from 1,024 to 4,096 ([60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md)). The user's next
+fight: 3.3% of fight frames without an in-between picture (6.3%), "feels better", one tear seen (fixed since: [per-piece plan](../graphics/PER_PIECE_BLEND_PLAN.md)).
 
 **D6 looked into (2026-12-08, the user chose the shader stalls first):**
 
@@ -326,7 +326,7 @@ mode".
     while at least 29 of the last 32 were ready (`keepsUp`). So a few slow pictures turn a whole stretch into 30,
     which looks like a drop.
   - 208 fight frames had no pair.
-  - This is item 4g of the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), still open.
+  - What is left of it: [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), step 10.
 - **30 fps.** Fights had no slow fields on the record. The drops are at screen changes:
   - entering a fight, 50 ms
   - after a menu confirm, 43 ms
@@ -348,7 +348,7 @@ mode".
 | D1 | **A drop log in every player run,** cheap enough to stay on. Each field over its time is logged with its cause: the game thread's time; for each in-between picture, its cost and why it was left out (not ready, `keepsUp`, no pair, video memory); the GPU time; waits for textures or uploads; the present that missed its refresh. `user/last-run.log` ends with a summary: drops a minute, and the 10 worst with the screen or stage and the settings. It goes into the report (R2). | A unit test of the counters. A headless fight shows the known 98% and the screen-change hitches. |
 | D2 | **The user's play, measured.** One run at the user's settings, on the content where they saw drops, read with D1. Each drop gets one cause: the game thread, the in-between work, the graphics card, streaming, a shader's first use, or the presenter. Each fix below starts only when D2 points to it. | D1's summary, before and after each fix, on the same content. |
 | D3 | **60 fps without whole stretches at 30.** Replace the all-or-nothing `keepsUp` rule. A picture that is not ready is skipped alone, and the cadence goes back to 60 as soon as there is room. This is the fork's governor, which steps back up (P1). Then make each picture cheaper (P1, P2), and consider a second in-between worker (the fork's smooth-motion plan, step 3). | The share shown and the longest run of 30 in a fight, before and after. The 60 fps check mode stays exact, and the gate's battle hash does not change. |
-| D4 | **30 fps: the hitches at screen changes.** Finish step 3 of the responsiveness plan: profile the slow fields (`BT2_SAMPLE_PROFILE`), make picture decoding faster with SIMD, and make the loop guard and the byte scan faster (P3). The work cannot be spread over more fields, because that would change the game's timing. Only faster code helps. | `BT2_FIELD_LOG` on the gate's path: the slow fields' times before and after. The gate's comparisons and battle hash do not change. |
+| D4 | **30 fps: the hitches at screen changes.** Finish the responsiveness plan's step 7: profile the slow fields (`BT2_SAMPLE_PROFILE`), make picture decoding faster with SIMD, and make the loop guard and the byte scan faster (P3). The work cannot be spread over more fields, because that would change the game's timing. Only faster code helps. | `BT2_FIELD_LOG` on the gate's path: the slow fields' times before and after. The gate's comparisons and battle hash do not change. |
 | D5 | **The graphics card as the limit.** If D2 shows it on heavy stages at 16x, an opt-in "Hold the frame rate" setting lowers super-sampling one step while the GPU falls behind, and raises it again when there is room (P5, for the main renderer). | GPU times (`BT2_GPU_PASS_TIMES`) on the heaviest stage at 16x, and the share of fields on time with the setting on. |
 | D6 | **Streaming and first use.** If D2 shows waits for HD textures or new shaders, load the textures a scene needs before it starts, and keep the pipeline cache on disk (P4). | D1's wait counters in a fresh run against a second run. |
 | D7 | **The presenter.** If D2 shows pictures ready but shown a refresh late, compare fullscreen with a window, variable refresh on and off, and the compositor's effect, and fix the present timing. | The presents' intervals (as in the responsiveness plan's evenness count) in the user's mode. |
@@ -356,7 +356,7 @@ mode".
 
 **D2 per picture (2026-12-14), the CPU fight at the user's settings:** the seconds at 55 to 58 pictures were fight
 frames without an in-between picture, not late fields: small spare transfers after a list (fixed) and camera cuts
-(kept). Numbers in the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), "The seconds at 55 to 58, per picture".
+(kept). Numbers in the [December history](../../progress/2026-12.md).
 **D8 in the user's super-attack fight (2026-12-14):** no late fields and no waits for in-between pictures; the hitches
 were camera cuts held 50 to 75 ms, the in-between thread pairing a cut's lists before naming the cut (up to 41 ms).
 Cuts are now found from the scene's camera first (same plan, same section). D8's steps 2 and 3 stay as protection

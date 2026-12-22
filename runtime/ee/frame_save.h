@@ -1,4 +1,4 @@
-// A save of the whole game's state at a fight frame's boundary (run-ahead, docs/plans/ee/RUN_AHEAD_PLAN.md, step 2):
+// A save of the whole game's state at a fight frame's boundary (run-ahead, docs/plans/ee/RUN_AHEAD_PLAN.md, "Ways not taken"):
 // guest memory, the scratchpad, VU0 and VU1, the main thread's registers and the runtime's records the game can
 // see (threads, semaphores, interrupts, timers, DMA, VIF1 and GS registers, the SIF and the native services' small
 // records), so that the game can be put back there and run the same frame again.

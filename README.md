@@ -103,12 +103,13 @@ Never share your `data` folder: it holds your game.
 | --- | --- | --- |
 | **Processor** | Core i5-6500, Ryzen 3 1200 | Core i7-7700, Core i3-12100, Ryzen 5 2600 |
 | **Graphics** | GeForce GTX 1050 Ti, Radeon RX 570, Arc A380 | GeForce RTX 3070, Radeon RX 6700 XT |
-| **Video memory** | 2 GB | 4 GB |
+| **Video memory** | 2 GB | 8 GB |
 | **Memory** | 4 GB | 8 GB |
 | **Storage** | 3.2 GB | 12 GB with the texture pack |
 
-These are estimates for Windows, not tests on those parts. If fights are not smooth, lower the super-sampling first: at 4x, a GeForce RTX 3060 or
-Radeon RX 6600 XT should do.
+The memory figures come from measurements on one PC: 1 GB of video memory in use with the original picture, 5.4 GB with every setting on. The
+processors and graphics cards are estimates for Windows, not tests on those parts. If fights are not smooth, lower the super-sampling first: at 4x, a
+GeForce RTX 3060 or Radeon RX 6600 XT should do.
 
 ## Controls
 

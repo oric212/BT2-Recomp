@@ -18,21 +18,12 @@ enhancements that never change how the game plays.
 | Enhancements | Off by default, set in the launcher and the in-game menu. The fight's speed, physics and results stay exactly the original's (the user, 2026-10-20); a slow PC loses extras, never game speed. |
 | Hardware use | Work that does not feed back into the game runs on threads of its own; RAM and VRAM hold what avoids waits. Emulated work becomes native where a measurement shows it pays (2026-10-25); per-frame costs are weighed against a hook at the game's own function first (2026-12-13). The game's own computation stays the game's. |
 
-## Rules
+Working rules: [AGENTS.md](../../AGENTS.md). For performance work also:
 
-- **Native service over emulation,** at the highest boundary BT2's evidence supports; emulate only what the game
-  drives directly (EE DMA, GIF and VIF packets, VU1, the IPU, the EE kernel).
-- **What BT2 needs, in the simplest native form;** one implementation per behavior; generalize verified cases instead
-  of handlers gated on guest PCs, stack offsets or call counts; remove what a replacement makes obsolete.
-- **Results the game sees match the original** (EE memory, files, replies, frames, sound), compared byte for byte where
-  possible. **Fail explicitly** at a checked boundary; never fake success.
-- **Tests** for each service request type and each generalized behavior; grades as [PROG.md](../PROG.md) defines them.
-- **Performance** is measured on Release builds with representative workloads, as time per frame or share of run time.
-  A timing change is kept only when a measurement shows it helps; an exact change that does not help is not kept.
-- **Stutters are fixed by cause, not by flip** (the user, 2026-12-15): the benchmark shows where the time goes; the fix
-  is the general behavior behind it.
-- **Threads:** a renderer is used by one thread at a time; the game's thread waits for a GS thread only for a result
-  it needs. Threading changes are checked unpaced and in the window, and under AddressSanitizer when they crash.
+- **A timing change stays only when a measurement shows it helps,** as time per frame or share of run time.
+- **Stutters are fixed by cause, not by flip** (the user, 2026-12-15).
+- **Threads:** a renderer is used by one thread at a time; the game's thread waits for a GS thread only for a result it needs. Check
+  threading changes unpaced and in the window, and under AddressSanitizer when they crash.
 
 ## Milestones
 
@@ -53,61 +44,22 @@ Release v1.0 was published 2026-12-21. History: [October](../progress/2026-10.md
 
 ## Next
 
-**Priority since 2026-12-09 (the user):** how the game feels (frame times, input lag, even pictures at 60 and 30 fps),
-then the glitches players reported. In order:
+**Priority** (the user, 2026-12-09): how the game feels (frame times, input lag, even pictures at 60 and 30 fps), then the glitches players
+reported. What is open right now: the [handoff](../progress/ACTIVE_PASS.md).
 
-1. **The user plays the deferred GS readbacks** (done 2026-12-15, [readback plan](../plans/graphics/GS_READBACK_PLAN.md),
-   "Deferred readbacks"): whether the 2 or 3 hitches 1 to 3 s into each fight are gone. The benchmark replays
-   windowed and silent like the live session (`BT2_MASTER_VOLUME=0` with the fast-loading fix); use it for every
-   timing change below.
-2. **Stutters by cause, revised 2026-12-20** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The GPU's
-   load measured"): the half clock of 2026-12-15 does not reproduce (the card's clock read from its driver: high
-   throughout; fight 4's start 11 to 12.5 ms a frame), and the GPU works 44% of each frame with both renderers (an
-   overlay's 90% adds the two queues). Of the replay's late pictures, two thirds are the in-between picture's
-   processor work (blend and second GS thread 2 to 5 times their usual time), a fifth GPU work queued late. In that
-   order: (a) the in-between picture's processor work on its late frames, (b) GPU work ordered by when it is due,
-   (c) the GPU's measured costs (native passes 3.7 ms, palettes 1.5, the second renderer's duplicated uploads).
-   Native fights ([plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md), "Revision of 2026-12-20") only where a
-   step cuts a measured cost. The user's decision on this order is open.
-3. **In-between pictures 2 to 5 ms late mid-fight** (about 14 a minute in the benchmark). GPU memory calls no longer
-   wait under Granite's memory lock (2026-12-15, [60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "GPU memory
-   calls without waits": each fight's longest gap). Left: heavy frames' in-between work (the GS thread's time follows
-   the frame's draw data), GPU work or copies finishing late. Measured as a whole on the benchmark's replay, by cause.
-4. **No stutter in super attacks at 60 fps** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), D8): camera
-   cuts found from the camera first (2026-12-14); waiting for the user's next super-attack fight. Left: never waiting
-   at all (step 2), only if a heavy stretch still shows its first late flip.
-5. **Cheaper in-between pictures** ([native fight rendering plan](../plans/graphics/NATIVE_FIGHT_RENDERING_PLAN.md)):
-   10.8 ms each; item 2's native 3D (its step 6) takes the fighters' vertices off the second GS thread. Left: the 1.95 MB of texture uploads repeated each frame; the BT3 port's way (replaying the main
-   renderer's processed draws with blended vertices) is not planned.
-6. **Input lag** ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md), step 7): run-ahead
-   ([plan](../plans/ee/RUN_AHEAD_PLAN.md)), a game frame (33 ms) off every press in fights. Steps 1 to 6 done at 30 and 60 fps
-   (`BT2_RUN_AHEAD=1`: pictures 32 and 29 ms sooner, the fight unchanged, a quarter of fight fields late). Next: the user's
-   play, then the setting (step 7). Menu pauses: the user wants another approach than the two
-   offered (same plan, "Menu pauses when an entry changes").
-7. **Screens without variable refresh** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Smooth on a 144 Hz
-   display without VRR"): each in-between picture blended for the refresh it is shown on.
-8. **Players' reports** ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)): the destroyed Namek's flicker at
-   60 fps; base Goku stretched once; the widescreen guard-break glow. Stops in a player's play are mapped with
-   `discovery_loop.py --player-stop`.
-9. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed, then R8 on.
-10. **Picture:** rendering above 16x for 4K (image quality plan step 8); upscaled versions of the effects' textures the
-    HD pack lacks ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the menu video's first field
-    ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).
-11. **Later:** online's Dragon Rush prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md));
-    the exhaustive battle sweep. **The user's decisions:** a matchmaking server, rollback; releases follow the
-    [release plan](../plans/launcher/RELEASE_PLAN.md).
+1. **Low input lag as one setting, with even pictures** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md)): built; the
+   user's play.
+2. **Late pictures left at 60 fps** ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), step 10): the three long gaps first.
+3. **Screens without variable refresh** (the same plan, step 11): each in-between picture blended for the refresh it is shown on.
+4. **Cheaper pictures,** for weaker cards (the same plan, steps 13 and 14).
+5. **Players' reports:** thin slivers of lava on the destroyed Namek at 60 fps; base Goku stretched once; the widescreen guard-break glow
+   ([HD textures plan](../plans/graphics/HD_TEXTURES_PLAN.md)). Stops in a player's play: `discovery_loop.py --player-stop`.
+6. **Robustness** ([plan](../plans/launcher/ROBUSTNESS_AND_SPEED_PLAN.md)): R7, a player's session replayed, then R8 on.
+7. **Picture:** above 16x for 4K ([image quality plan](../plans/graphics/IMAGE_QUALITY_PLAN.md), step 8); upscaled effect textures the HD pack lacks
+   ([plan](../plans/graphics/TEXTURE_UPSCALING_PLAN.md)); the menu video's first field ([plan](../plans/video/NATIVE_PICTURE_DECODE_PLAN.md)).
+8. **Later:** menu pauses, another way than the two offered ([responsiveness plan](../plans/ee/RESPONSIVENESS_PLAN.md)); online's Dragon Rush
+   prompts and lock-on in play ([online plan](../plans/online/ONLINE_BATTLE_PLAN.md)); the exhaustive battle sweep. Releases follow the
+   [release plan](../plans/launcher/RELEASE_PLAN.md).
 
-Not planned again: 120 fps (built and removed 2026-12-14), redrawing only what moves (measured and dropped 2026-12-14).
-
-## Working method
-
-- **"Continue"** runs a goal-driven pass as [AGENTS.md](../../AGENTS.md) defines, through "Next" in order: inspect,
-  gather evidence, implement the native replacement or general behavior, test and compare, rerun Release, next item.
-  A new subsystem gets its plan in `docs/plans/<subsystem>/` first.
-- **Evidence:** local captures, the tools and the [reference architecture](../reference/REFERENCE_ARCHITECTURE.md);
-  adapt reference behavior, never copy implementations or decompiled game code. Keep facts, hypotheses and unknowns
-  apart; keep unknown names neutral.
-- **Content:** game content in ignored `rom/` or `game_data/`, analysis in `work/` or `research/`, generated code in
-  `game/generated/`; never commit proprietary content.
-- **End of a pass:** the gate (only for a change that is kept), [PROG.md](../PROG.md), the handoff and the monthly
-  history, a review of the staged files, commit and push.
+**Not planned again:** 120 fps (built and removed 2026-12-14), redrawing only what moves (dropped 2026-12-14), the BT3 port's way of replaying the
+main renderer's draws with blended vertices.

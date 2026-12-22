@@ -1,4 +1,4 @@
-// Fast loading (docs/plans/ee/RESPONSIVENESS_PLAN.md step 4): silent loading waits run as fast as the machine
+// Fast loading (docs/plans/ee/RESPONSIVENESS_PLAN.md, step 6): silent loading waits run as fast as the machine
 // allows, as fast forward does, so the game's state per field stays the same and only the wall clock is shorter.
 // Asked once per field, after it: a field loads when it read the disc, asked for a file or waited at one of the
 // game's load-wait idle points. A stretch starts at such a field that was silent with no button held, and goes
