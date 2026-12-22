@@ -312,7 +312,8 @@ What was measured with these: [performance findings](../reference/PERFORMANCE_FI
 ### Frame drops
 
 Every paced run ends with "Frame drops:" lines (`host/drop_log.h`): late fields and where they were, in-between pictures not ready,
-uneven gaps between pictures, slow GPU pictures and the ten worst fields. A player's are in `user/last-run.log`.
+slow GPU pictures, the ten worst fields and the ten worst uneven gaps between pictures (where, between which pictures, the graphics
+card's time). The gap where a fight's 60 fps pictures begin or end lies between 30 and 60 fps and is counted apart. A player's are in `user/last-run.log`.
 
 **The flight recorder** (`host/flight_recorder.h`) keeps the last 1,200 fields: time, lateness, what the game did, both controllers and
 the pictures. A crash, a stop or F8 in play writes it as `record-<date>-<time>.txt`. `BT2_FLIGHT_RECORD=<folder>` writes it at a test

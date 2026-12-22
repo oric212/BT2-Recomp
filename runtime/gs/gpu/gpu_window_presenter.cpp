@@ -512,9 +512,8 @@ void GpuWindowPresenter::run() {
             const auto flipped=std::chrono::steady_clock::now();
             {
                 // Between two pictures of a 60 fps fight (host/drop_log.h).
-                const auto between=[](char kind){return kind=='B' || kind=='E' || kind=='C';};
-                if(!request.free_run && last_flipped_.time_since_epoch().count() && (between(request.kind) || between(last_kind_)))
-                    drop_log.gap(std::chrono::duration<double,std::milli>(flipped-last_flipped_).count());
+                if(!request.free_run && last_flipped_.time_since_epoch().count())
+                    drop_log.gap(std::chrono::duration<double,std::milli>(flipped-last_flipped_).count(),last_kind_,request.kind,gpu_ms);
                 last_flipped_=flipped;last_kind_=request.kind;
             }
             last_present_=present_at==at?flipped:at;

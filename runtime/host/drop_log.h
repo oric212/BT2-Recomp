@@ -47,7 +47,7 @@ public:
     void field(const Field& f) {
         std::lock_guard hold(lock_);
         const auto c=std::size_t(context(f));
-        ++fields_[c];
+        ++fields_[c];last_field_=f.field;last_flip_=f.flip;
         if(f.late_ms<=late_ms)return;
         ++late_[c];
         if(f.late_ms>=field_ms)++whole_[c];
@@ -63,15 +63,25 @@ public:
         if(gpu_ms>field_ms)++slow_pictures_;
         slowest_picture_ms_=std::max(slowest_picture_ms_,gpu_ms);
     }
-    // The time between two pictures presented in a row in a 60 fps fight (one of them an in-between picture, or the
-    // frame repeated in its place): a field each when even. The limits are those of tools/perf/latency_report.py --fights.
-    void gap(double ms) {
+    // The time between two pictures presented in a row, `before` and `now` their kinds (gpu_window_presenter.h), in a 60 fps
+    // fight: a field each when even. The limits are those of tools/perf/latency_report.py --fights. Where the 60 fps
+    // pictures begin or end, the rate changes between 30 and 60 and the gap lies between the two (21 to 29 ms at a fight's
+    // start in replays): no picture is missing, so these are counted apart. Two frames' own pictures in a row ('M', at a
+    // camera cut) are a gap like any other. `gpu_ms`: the graphics card's time for the picture that ended the gap.
+    void gap(double ms,char before,char now,double gpu_ms) {
+        const auto sixty=[](char k){return k=='B' || k=='E' || k=='C' || k=='M';};
+        if(!sixty(before) && !sixty(now))return;
         std::lock_guard hold(lock_);
+        if(!sixty(before) || !sixty(now)) {++rate_changes_;longest_change_ms_=std::max(longest_change_ms_,ms);return;}
         const double off=ms>field_ms?ms-field_ms:field_ms-ms;
         ++gaps_;
         if(off>2.0)++uneven_gaps_;
         if(ms>1.5*field_ms)++long_gaps_;
         longest_gap_ms_=std::max(longest_gap_ms_,ms);
+        if(off<=2.0)return;
+        worst_gaps_.push_back({ms,gpu_ms,last_field_,last_flip_,before,now});
+        std::sort(worst_gaps_.begin(),worst_gaps_.end(),[](const Gap& a,const Gap& b){return a.ms>b.ms;});
+        if(worst_gaps_.size()>worst_kept)worst_gaps_.pop_back();
     }
     std::uint64_t pacedFields() const {std::lock_guard hold(lock_);std::uint64_t n=0;for(const auto f:fields_)n+=f;return n;}
     std::uint64_t lateFields() const {std::lock_guard hold(lock_);std::uint64_t n=0;for(const auto f:late_)n+=f;return n;}
@@ -108,6 +118,16 @@ public:
                           static_cast<unsigned long long>(long_gaps_),longest_gap_ms_);
             text+=line;
         }
+        if(rate_changes_) {
+            std::snprintf(line,sizeof line,"Frame drops, 60 fps pictures beginning or ending: %llu times, the longest gap there %.1f ms (between 30 and 60 fps, no picture missing).\n",
+                          static_cast<unsigned long long>(rate_changes_),longest_change_ms_);
+            text+=line;
+        }
+        for(const auto& g:worst_gaps_) {
+            std::snprintf(line,sizeof line,"Frame drops, uneven gap: %.1f ms near field %llu (flip %u), %s then %s, the graphics card took %.1f ms.\n",
+                          g.ms,static_cast<unsigned long long>(g.field),g.flip,pictureName(g.before),pictureName(g.now),g.gpu_ms);
+            text+=line;
+        }
         if(pictures_) {
             std::snprintf(line,sizeof line,"Frame drops, graphics card: %llu of %llu pictures took it longer than a field (the slowest %.1f ms).\n",
                           static_cast<unsigned long long>(slow_pictures_),static_cast<unsigned long long>(pictures_),slowest_picture_ms_);
@@ -122,10 +142,14 @@ public:
     }
 
 private:
+    struct Gap {double ms,gpu_ms;std::uint64_t field;unsigned flip;char before,now;};
+    static const char* pictureName(char kind) {return kind=='M'?"a frame's own picture":kind=='C'?"a repeat at a cut":"an in-between picture";}
     mutable std::mutex lock_;
     std::array<std::uint64_t,std::size_t(Context::Count)> fields_{},late_{},whole_{};
     std::array<std::uint64_t,std::size_t(InBetween::Count)> in_between_{};
     std::uint64_t gaps_=0,uneven_gaps_=0,long_gaps_=0;double longest_gap_ms_=0;
+    std::uint64_t rate_changes_=0;double longest_change_ms_=0;std::vector<Gap> worst_gaps_;
+    std::uint64_t last_field_=0;unsigned last_flip_=0; // For where a gap was.
     std::uint64_t pictures_=0,slow_pictures_=0;double slowest_picture_ms_=0;
     std::vector<Field> worst_;
 };

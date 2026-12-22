@@ -64,9 +64,15 @@ int main() {
         DropLog log;
         log.field({.field=1});
         check(!has(log.summary(),"on screen")); // No 60 fps pictures: no line.
-        for(unsigned n=0;n<3596;++n)log.gap(DropLog::field_ms+(n%2?0.9:-0.9)); // Even within 1 ms.
-        log.gap(DropLog::field_ms-3);log.gap(DropLog::field_ms+3);log.gap(26.0);log.gap(33.4);
+        for(unsigned n=0;n<3596;++n)log.gap(DropLog::field_ms+(n%2?0.9:-0.9),n%2?'M':'E',n%2?'E':'M',5); // Even within 1 ms.
+        log.gap(DropLog::field_ms-3,'E','M',5);log.gap(DropLog::field_ms+3,'M','E',5);log.gap(26.0,'M','E',21.5);
+        log.field({.field=70,.flip=35});
+        log.gap(33.4,'M','M',5); // A camera cut: two frames' own pictures in a row.
+        log.gap(30.3,'F','E',5);log.gap(24.0,'M','F',5);log.gap(500.0,'F','F',5); // A fight's start, its end; a menu's pictures are not counted.
         check(has(log.summary(),"3600 gaps, 4 more than 2 ms off a field (4.0 a minute), 2 longer than 1.5 fields, the longest 33.4 ms"));
+        check(has(log.summary(),"beginning or ending: 2 times, the longest gap there 30.3 ms"));
+        check(has(log.summary(),"uneven gap: 33.4 ms near field 70 (flip 35), a frame's own picture then a frame's own picture, the graphics card took 5.0 ms"));
+        check(has(log.summary(),"uneven gap: 26.0 ms near field 1 (flip 0), a frame's own picture then an in-between picture, the graphics card took 21.5 ms"));
     }
     std::cout<<"Drop log checks passed\n";
 }
