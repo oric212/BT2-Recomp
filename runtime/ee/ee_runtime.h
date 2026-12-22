@@ -575,15 +575,21 @@ public:
     // Each VIF1 transfer's words before it runs, taken whole (60 fps recording): the hook may swap the vector for
     // a spare buffer and returns where the same words now lie; the transfer runs from there.
     std::function<std::span<const std::uint32_t>(std::vector<std::uint32_t>&)> take_vif1_transfer;
+    // While set (a frame run again, never shown; probe/run_ahead.h), the display lists and GIF chains are taken with every effect the
+    // game sees (channel registers, completion) but drawn by nobody: VIF1, VU1 and the GS keep what the first run left.
+    // Transfers in normal mode (the GS readback's set-up) run as ever.
+    bool drawing_skipped=false;
     bool vif1_running=false; // While a VIF1 transfer runs: what reaches the GS sink is VU1's and VIF1's output.
     // While one of the fight's frame functions runs (0x102F30, 0x102E80, called from the fight loop 0x103000; counted by
     // the probe's hooks): its 400-line wait makes a fight frame, and the HUD it builds is the fight's (ee/hud_widescreen.h).
     unsigned fight_step=0;
     std::function<void()> on_field_end; // At each VBLANK, before anything of the next field runs (state hash); never changes guest state.
     std::function<PadInput()> on_pad_input; // Live controller input, asked once per field; unset for scripted runs.
-    // While set (a frame run ahead, probe/run_ahead.h), the controllers stay as the game last read them: neither the live
-    // input nor a pad script is asked.
-    bool pad_input_held=false;
+    // Asked first at each field (run-ahead, probe/run_ahead.h): true when it has set the controllers' input itself; then
+    // neither the live input nor a pad script is asked.
+    std::function<bool(NativePadState&)> pad_input_instead;
+    void readPadInput(NativePadState& state); // One field's reading: the pad script or the live input into `state`.
+    NativePadState* openedPads() {return native_pad_.get();} // The controller service's state; null before it starts.
     std::function<PadInput()> on_pad2_input; // Live input of a controller in port 2, asked before on_pad_input (none: port 2 empty, or BT2_PAD2_SCRIPT).
     // Buttons pressed for the player in port 1 this field (a PadScript bit each, as PadInput::pressed), asked once per field
     // after the controller's own input; added to what the game reads, not to the controller's state (quick start,
@@ -903,7 +909,6 @@ private:
     bool nativeCardCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server);
     bool nativePadCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server);
     NativePadState& nativePadState();
-    void readPadInput(NativePadState& state);
     std::shared_ptr<NativePadState> native_pad_;
     bool nativeHeapCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server);
     bool handleNativeRawDma(std::uint8_t* rdram,R5900Context* context);

@@ -85,7 +85,7 @@ void FrameSave::save(EeRuntime& rt,const R5900Context& main) {
     saved_=true;
 }
 
-void FrameSave::restore(EeRuntime& rt,R5900Context& main) {
+void FrameSave::restore(EeRuntime& rt,R5900Context& main,bool drawing) {
     if(!saved_)throw std::logic_error("FrameSave::restore without a save");
     auto& r=*records_;
     // The guest threads' native stacks are those of the save only if the same threads exist (the boundary's rule).
@@ -102,11 +102,13 @@ void FrameSave::restore(EeRuntime& rt,R5900Context& main) {
     BT2_FRAME_SAVE_FIELDS(BT2_FRAME_SAVE_BACK)
 #undef BT2_FRAME_SAVE_BACK
     rt.audio_mixer.music_percent=music;rt.audio_mixer.speech_percent=speech;rt.audio_mixer.extra_percent=extra;rt.audio_mixer.master_percent=master;
+    if(drawing) {
     rt.gs_sink.state=r.gs;rt.vif1.r=r.vif;
     auto& vu=rt.vif1.vu;
     vu.data=r.vu_data;
     if(vu.program!=r.vu_program) {vu.program=r.vu_program;++vu.program_generation;} // Its caches follow the generation.
     vu.vf=r.vf;vu.vi=r.vi;vu.acc=r.acc;vu.q=r.q;vu.i=r.i;vu.clip=r.clip;vu.pc=r.pc;vu.top=r.top;vu.itop=r.itop;vu.kick_hash=r.kick_hash;vu.instructions=r.instructions;vu.runs=r.runs;vu.kicks=r.kicks;vu.native_runs=r.native_runs;vu.hand_written_runs=r.hand_written_runs;
+    }
     main=r.main;
     const auto back=[](EeExecutionOwner& owner,const Worker& w) {owner.context=w.context;owner.returns=w.returns;owner.depth=w.depth;owner.expected=w.expected;};
     if(r.sound)back(*rt.sound_execution_,*r.sound);

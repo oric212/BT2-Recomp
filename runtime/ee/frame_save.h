@@ -21,7 +21,7 @@ public:
     ~FrameSave();
     // Needs guest memory to be watched (watched_memory::enabled()); throws otherwise.
     void save(EeRuntime& runtime,const R5900Context& main);
-    void restore(EeRuntime& runtime,R5900Context& main);
+    void restore(EeRuntime& runtime,R5900Context& main,bool drawing=true); // drawing: VIF1, VU1 and the GS registers too.
     bool saved() const {return saved_;}
     // Pages of guest memory copied by the last save and the last restore (4 KiB each).
     std::size_t savedPages() const {return saved_pages_;}

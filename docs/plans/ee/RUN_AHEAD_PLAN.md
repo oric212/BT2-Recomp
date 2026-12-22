@@ -17,6 +17,8 @@ what the screen shows; then the game is put back to the frame before. In order, 
 Whatever the game would show one frame after a press now comes one frame sooner. Fights only (the user plays them for
 the feel; menus and films need nothing). Opt-in at first (`BT2_RUN_AHEAD=1`), a setting once it holds.
 
+Since 2026-12-22 a frame runs twice only when the input changed (Results, "Each frame once").
+
 ## What a save holds
 
 | State | Where | Size and how |
@@ -111,7 +113,7 @@ held back in ahead frames). Next: step 5 (the renderer's GS memory), then step 6
 
 1. After a real frame, the state is saved (`FrameSave`, now with the sound mix and the sampler's voices) and the
    renderer keeps its GS memory (a GPU copy, queued on its thread). The next frame runs ahead: unpaced, silent (no
-   field of sound is mixed for it), and with the pad held as the real frame read it (`EeRuntime::pad_input_held`: no
+   field of sound is mixed for it), and with the pad held as the real frame read it (now `EeRuntime::pad_input_instead`: no
    pad script step and no new live input is taken in a frame ahead, so the real frame reads the same input).
 2. At the frame ahead's wait its picture is shown, on the GS thread at the field's usual moment: the picture its own
    list drew, displayed as at its own flip (the game would show it at the flip after next). The state is restored, the renderer's GS memory put
@@ -150,8 +152,56 @@ which looked like a picture not yet complete at the wait; with the submit (as ev
 | Late fields | 1,120 of 3,785 fight fields late by more than 1 ms (without run-ahead 5): as at 30 fps (847 there in this pass), the game's thread runs two frames in a field's time; the pictures do not show it, the sound may (the window runs were silent). |
 | Save, restore | 0.95 ms and 1.21 ms a frame. |
 
-Next: the setting (step 7), after the user's play; fewer late fields (a cheaper save and restore) if the sound shows
-them.
+**Each frame once (2026-12-22; the user: less input lag must not cost frame drops or slowdowns).** The user watched the first
+version beside v1.0 and found v1.0 smoother. It ran every fight frame twice, and on their recorded fight 43% of the fight's
+fields came late by over 1 ms (v1.0: 4 of 6,687). The pictures' times on screen did not show a difference; the design was
+replaced for the late fields. What the references do:
+
+| Reference | Its way |
+| --- | --- |
+| RetroArch, run-ahead | Every frame twice or more: the first version here. |
+| RetroArch, preemptive frames (`runahead.c`) | A state saved every frame; frames run again only when the input changed, without video or sound. |
+| The BT3 port's rollback (`bt3r`, "render skip") | A frame run again drops its VIF1 and GIF work at the DMA; the game still sees every completion. |
+| NetherRealm's rollback (GDC 2018, from a write-up) | Parts of the work left out of frames run again; the restore made cheaper. |
+
+None of them limits a rerun that does not fit in the frame's time. The design now (`probe/run_ahead.*`):
+
+1. At the fight's wait the state is saved and the next frame runs ahead, its sound kept.
+2. At its own wait its picture is shown, then its fields are played: each waits for its deadline, is heard and reads the pad.
+3. Input as the frame had it: the frame stays as the game's own. No restore, no second run.
+4. Input changed: the save is put back and the frame's logic runs again, drawing nothing (`EeRuntime::drawing_skipped`),
+   if that and the next frame ahead fit before the next deadline. A frame that read GS memory back is drawn again.
+5. If they do not fit, the frame stands and the next one gets the input (a button let go meanwhile too): that press is as
+   late as without run-ahead, and no field is late.
+
+| What (Release; the user's first recorded fight to flip 4,500, their settings, window) | v1.0 | First version | Now |
+| --- | --- | --- | --- |
+| Fight fields late by over 1 ms, 60 fps (v1.0 and first version to flip 5,300) | 3 and 4 of 6,687 | 2,860 of 6,608 | 1 of 5,106 |
+| The same at 30 fps | 0 (7 with this code's run-ahead off) | 2,747 of 6,608 | 12 of 5,106 |
+| Fight pictures sooner than v1.0's, 60 / 30 fps (median) | | 23 / 28 ms | 32 / 36 ms |
+| Frames whose input changed: run again / put into the next frame | | | 396 / 404 (30 fps 397 / 403) |
+
+The pictures' times are not the input lag: a press gains only when its frame is run again. **Press to screen** (Start pressed on
+scripted fields of a `BT2_START_BATTLE` fight, from the field that reads it to the first main picture sent to the window that shows
+the pause menu closing; 11 presses a rate, 6 on a game frame's first field and 5 on its last; v1.0's side is calculated: the
+frame that shows the press in a run without run-ahead, and v1.0's median time from flip to picture):
+
+| Mean, ms | v1.0 (calculated) | Now (measured) | Presses a frame sooner |
+| --- | --- | --- | --- |
+| 60 fps, all | 78.8 | 61.5 | 6 of 11 |
+| 30 fps, all | 61.6 | 38.1 | 8 of 11 |
+
+An earlier run with all 11 presses on a frame's last field gained in 1 of 11 (60 fps) and 2 of 11 (30 fps): the gain is in the
+first field's presses (12 of 12), and a last field's press is mostly as late as in v1.0. The time from sending a picture to the
+panel and the controller's own delay are not in these numbers.
+
+At 30 fps the late fields are few but not v1.0's none: not yet at the user's bar.
+
+The scripted fight, headless (every rerun done): with
+`BT2_RUN_AHEAD_REDRAW=1` the baseline's hash; without it 109 s of sound and 30 of 30 pictures identical to a run without
+run-ahead (11 reruns only).
+
+Next: the user's play; a cheaper save, restore and rerun, so that fewer changes wait a frame; then the setting (step 7).
 
 ## Not in scope
 

@@ -37,9 +37,9 @@ All 11,139 functions of the main program and the 494 of `DBZP.BIN` are compiled 
    without. Left: in-between pictures whose work finishes late, and one or two gaps of 26 to 36 ms in some fights.
 2. **Input lag.** 69 ms from press to screen at 60 fps and 77 ms at 30 fps (measured 2026-12-09; PCSX2: 108 ms). 60 fps
    pictures are shown about 4 ms later since, for fewer late ones. Run-ahead works in fights at 30 and 60 fps (2026-12-22,
-   opt-in: `BT2_RUN_AHEAD=1`): pictures 32 ms sooner after a press at 30 fps and 29 ms at 60 fps (median, on screen), the
-   same pictures and the same fight as without, and steadier pacing; but a quarter of fight fields come late by more than
-   1 ms (the game runs two frames in one field's time). Not played by the user yet ([plan](plans/ee/RUN_AHEAD_PLAN.md)).
+   opt-in: `BT2_RUN_AHEAD=1`): a scripted press reaches the window in 61.5 ms on average at 60 fps (v1.0, calculated: 78.8)
+   and 38.1 ms at 30 fps (61.6). Presses in a game frame's first field gain about 33 ms, most in its last field nothing. Late fight
+   fields: 1 of 5,106 at 60 fps, 12 at 30 fps (v1.0: 3 or 4, and none, of 6,687). Not played by the user yet ([plan](plans/ee/RUN_AHEAD_PLAN.md)).
 3. **Screens without variable refresh:** 60 pictures a second on a 144 Hz screen are held 2 or 3 refreshes each. Planned.
 4. **GPU load,** for weaker cards: the in-between renderer still repeats the main one's uploads and palettes.
 

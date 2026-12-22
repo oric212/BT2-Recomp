@@ -632,9 +632,10 @@ Variants and checks:
   chain and where the other guest threads are parked; the run ends with "Run-ahead measure:". Headless runs give the
   game's thread's time without the pacer's spinning wait.
 - **`BT2_RUN_AHEAD=1`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), Windows; fights at 30 and 60 fps, off in
-  free run and online) runs each fight frame one frame ahead and shows its picture (at 60 fps with its in-between one); the run ends with "Run-ahead:"
-  (frames run ahead, pictures shown, given up, GS memory put back, save and restore times). **`BT2_RUN_AHEAD_GS=readbacks`**
-  puts the renderer's GS memory back only after frames that read it back (a study: the pictures then differ). With
+  free run and online) runs the fight a frame ahead and shows its picture (at 60 fps with its in-between one); a frame runs
+  again, undrawn, only when the input changed. The run ends with "Run-ahead:" (frames run ahead, pictures shown, runs again,
+  times input went into the next frame to stay on time, save and restore times). **`BT2_RUN_AHEAD_REDRAW=1`** draws the
+  frames run again too, for the exact comparison with the gate's hash (`battle_run.py`; its verified count is then higher). With
   `BT2_LATENCY_LOG`, a line `pad,<field>,<us>,<buttons>` is written at each pad script step, to measure press to picture
   in a run.
 - **`BT2_RERUN_CHECK=<flip>[:<count>]`** ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md), step 2; headless tool runs,

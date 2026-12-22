@@ -313,7 +313,6 @@ int main(int argc, char** argv) {
         fast_loading.on = pacer && std::getenv("BT2_FAST_LOADING") && std::string_view(std::getenv("BT2_FAST_LOADING")) == "1";
         if (wav || pacer || field_log.is_open())
             runtime.on_audio_field = [&wav, &runtime](std::span<const std::int16_t> pcm) {
-                if (run_ahead::ahead()) return; // A frame run ahead: not paced, not heard (probe/run_ahead.h).
                 if (field_log.is_open() || fast_loading.on) {
                     int peak = 0;for (const auto sample : pcm) peak = std::max(peak, std::abs(int(sample)));
                     field_audio_peak = std::max(field_audio_peak, peak);
@@ -1121,13 +1120,13 @@ int main(int argc, char** argv) {
                         const unsigned slot = turn++ % GpuGsBackend::held_slots; // 60 fps and Low input lag's slots are unused meanwhile.
                         const unsigned crt = runtime.gs_crt_request[1];
                         gpu_mirror.queue([registers, crt, flip, slot, field_start, period, t0] {
-                            static UsualMoment ready;
+                            static UsualMoment ready; // Up to two fields: a frame ahead after one run again ends in the next field.
                             gpu_mirror.submit();
                             const auto [width, height] = gpu_mirror.vsync(registers, crt, flip);
                             if (!width) return;
                             gpu_mirror.holdPicture(slot);
-                            const auto after = std::clamp<Clock::duration>(Clock::now() - field_start, Clock::duration::zero(), period);
-                            const auto at = field_start + std::max(after, std::min<Clock::duration>(ready.note(after), period));
+                            const auto after = std::clamp<Clock::duration>(Clock::now() - field_start, Clock::duration::zero(), 2 * period);
+                            const auto at = field_start + std::max(after, std::min<Clock::duration>(ready.note(after), 2 * period));
                             gpu_mirror.presentHeldAt(slot, at, 'A');
                             noteShown(flip, at);
                             if (auto& latency_log = latencyLog(); latency_log.is_open()) {
@@ -1139,7 +1138,8 @@ int main(int argc, char** argv) {
                         if (player) player->shown();
                         viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, flip);
                         return true;
-                    }});
+                    },
+                    [] {return pacer && !pacer->freeRun() ? std::chrono::duration<double, std::milli>(pacer->deadline() - std::chrono::steady_clock::now()).count() : 1e9;}});
             }
             // The latency log also notes each pad script step when it is read (an in-game press's time; with run-ahead
             // only the real frames read the script): "pad,<field>,<microseconds>,<buttons>".

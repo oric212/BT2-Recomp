@@ -116,7 +116,7 @@ void EeRuntime::readPadInput(NativePadState& state) {
 
 void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
     auto& state=nativePadState();
-    if(!pad_input_held)readPadInput(state);
+    if(!pad_input_instead || !pad_input_instead(state))readPadInput(state);
     if(!state.open || ++state.fields_open<pad_detection_fields)return;
     if(!state.transfers) {
         // Detection complete: the socket table reports the connected device.
