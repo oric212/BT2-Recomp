@@ -31,9 +31,9 @@ state: [PROG.md](../PROG.md); the order of work: [implementation plan](../projec
    attack): in every v1.0 replay at the same place. The rest: in-between pictures finished late on the GPU or asked for late. Ruled out:
    the graphics card's clock and load, core sharing, thread priority, glow. No single cause
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "The margin at 5 ms").
-3. **Input lag:** run-ahead (`BT2_RUN_AHEAD=1`, [plan](../plans/ee/RUN_AHEAD_PLAN.md)) runs each frame once since 2026-12-22 and a
-   frame again, undrawn, only for changed input that fits in its time: late fields as v1.0's at 60 fps, 12 against none at 30 fps. Left: those; the user's play; about half
-   the input changes wait a frame (as in v1.0): a cheaper save, restore and rerun; then the setting.
+3. **Input lag:** run-ahead (`BT2_RUN_AHEAD=1`, [plan](../plans/ee/RUN_AHEAD_PLAN.md)) draws each fight picture as soon as its list is
+   built: nothing runs twice, every press gains about 30 ms, late fields no more than v1.0's. Left: the user's play, then the
+   setting; Linux not tried.
 4. **GPU load:** the in-between renderer reusing the main one's uploads and palettes
    ([60 fps plan](../plans/graphics/HIGH_FRAME_RATE_PLAN.md), "Next for a whole frame's GPU cost").
 

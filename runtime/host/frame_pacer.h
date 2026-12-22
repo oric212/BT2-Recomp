@@ -37,6 +37,10 @@ public:
     bool free_run=false;     // Fast forward: nothing is waited for; pacing starts afresh when it ends.
     bool loading_run=false;  // Fast loading (host/loading_skip.h): the same, while the game loads in silence.
     bool starting_run=false; // Quick start (probe/quick_start.h): the same, from the start to the main menu.
+    // The end of a wait that keeps the core awake (waitUntil): longer under run-ahead, whose logic starts right after a field
+    // in which the whole processor was nearly idle.
+    static constexpr std::chrono::microseconds usual_wake{6000},run_ahead_wake{10000};
+    std::chrono::microseconds wake=usual_wake;
     bool freeRun() const {return free_run || loading_run || starting_run;}
 
 #ifdef _WIN32
@@ -123,8 +127,11 @@ private:
             // (a yield can lose it for a whole time slice, past the deadline); fewer processors keep the sleeping wait,
             // which leaves the core to the port's other threads. BT2_PACER_SLEEP=1: the sleeping wait everywhere;
             // BT2_PACER_SPIN_US=<n>: another spin window.
+            // Run-ahead (2026-12-22, the user's recorded fight, Balanced plan): with 6 ms the logic now and then took two to
+            // three times as long, the thread running all the while: 16 to 39 fight fields late; with 10 or 17 ms none.
             static const bool spins=!std::getenv("BT2_PACER_SLEEP") && std::thread::hardware_concurrency()>=8;
-            static const auto spin_window=std::chrono::microseconds(std::getenv("BT2_PACER_SPIN_US")?std::stol(std::getenv("BT2_PACER_SPIN_US")):6000);
+            static const long set_window=std::getenv("BT2_PACER_SPIN_US")?std::stol(std::getenv("BT2_PACER_SPIN_US")):-1;
+            const auto spin_window=set_window>=0?std::chrono::microseconds(set_window):wake;
             if(spins && left<=spin_window) {spinOnce();continue;}
             const auto sleep=spins?left-spin_window:left-std::chrono::microseconds(200); // Up to the spin, or near the target.
 #ifdef _WIN32

@@ -326,6 +326,7 @@ int main(int argc, char** argv) {
                     if (quick_title && runtime.padButtonsHeld()) quick_title = pacer->free_run = false; // The player takes over.
                     if (sixty_fps::field_picture) sixty_fps::field_picture(); // An in-between picture, at this field's deadline.
                     if (low_lag::field_picture && !run_ahead::hidingFlips()) low_lag::field_picture(); // The next picture, when this field flipped.
+                    pacer->wake = run_ahead::hidingFlips() ? FramePacer::run_ahead_wake : FramePacer::usual_wake;
                     pacer->wait(); // The field that ends here (with low input lag also a field that flipped).
                     // The drop log: this field, unless it ran free (fast forward, fast loading, quick start).
                     static std::uint64_t calls_before = 0, loads_before = 0, macroblocks_before = 0;
@@ -771,13 +772,10 @@ int main(int argc, char** argv) {
                                                                std::string_view(sixty) == "replay");
                 in_between->scan_replay = std::string_view(sixty) == "check"; // "In-between" pictures drawn all the way to the newer frame.
                 if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
-                // Under run-ahead only the frames shown are recorded (the frames ahead; probe/run_ahead.h).
                 runtime.take_vif1_transfer = [&runtime](std::vector<std::uint32_t>& words) {
-                    if (run_ahead::requested() && !run_ahead::recording()) return std::span<const std::uint32_t>(words);
                     return in_between->takeVif1Transfer(words);
                 };
                 runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) {
-                        if (run_ahead::requested() && !run_ahead::recording()) return;
                     in_between->gsInput(data, runtime.vif1_running);
                 };
                 sixty_fps::counting = true;
@@ -873,7 +871,7 @@ int main(int argc, char** argv) {
                 std::string folder;std::map<unsigned, DisplayFrame> pictures;unsigned same = 0, different = 0, saved = 0;
                 ~EarlyCheck() {if (!folder.empty()) std::cerr << std::dec << "Early fight frames check: " << same << " pictures equal to the flip's, " << different << " not." << std::endl;}
             } early_check;
-            // A 60 fps fight frame's early pictures (sixty_fps::early, and run-ahead's frames ahead): the main renderer's picture
+            // A 60 fps fight frame's early pictures (sixty_fps::early, and run-ahead's): the main renderer's picture
             // of a frame whose list is complete (the game shows it two flips later) is held, and the in-between renderer
             // finishes the in-between picture before it and presents both a field apart, at the usual moment after
             // `field_end` (the list's field's end; for run-ahead the field's start) unless later than `limit` after it.
@@ -1072,20 +1070,20 @@ int main(int argc, char** argv) {
                     at = end + 1;
                 }
             }
-            // BT2_RUN_AHEAD=1: fights run a frame ahead of what is shown (probe/run_ahead.h).
+            // BT2_RUN_AHEAD=1: a fight's pictures are drawn as soon as their lists are built (probe/run_ahead.h).
             if (run_ahead::requested()) {
                 if (rerun_check::on()) throw std::runtime_error("BT2_RUN_AHEAD and BT2_RERUN_CHECK are each a run of their own");
-                // The last frame ahead's display registers and flip: its in-between job's, closed at the next save.
+                // The last shown picture's display registers and flip: its in-between job's, closed at the next fight wait.
                 static run_ahead::Registers ahead_display{};static unsigned ahead_flip = 0;static bool ahead_shown = false;
                 run_ahead::install(runtime, {
                     [] {return !(pacer && pacer->freeRun()) && !std::getenv("BT2_NET");},
-                    // The slot after the last flip's (60 fps keeps a slot at each flip, three in turn): not the one the
-                    // in-between thread may still take.
-                    [&runtime] {const unsigned slot = (runtime.gs_display_flips + 1) % GpuGsBackend::kept_slots;gpu_mirror.keepOwnStateLater(slot);return slot;},
-                    [](unsigned slot) {gpu_mirror.takeOwnStateLater(slot);},
-                    // 60 fps: the frame ahead recorded last closes; the next one is recorded from the state kept now.
-                    [&runtime](unsigned slot) {
+                    // 60 fps: the recording up to the fight's wait closes over the GS memory kept at the wait before; the next
+                    // is recorded from the one kept now, in the slot after the last flip's (60 fps keeps a slot at each flip,
+                    // three in turn): not the one the in-between thread may still take.
+                    [&runtime] {
                         if (!in_between) return;
+                        const unsigned slot = (runtime.gs_display_flips + 1) % GpuGsBackend::kept_slots;
+                        gpu_mirror.keepOwnStateLater(slot);
                         try {
                             static const bool exact = std::getenv("BT2_SIXTY_FPS_SNAPSHOT") != nullptr;
                             if (exact) {
@@ -1095,7 +1093,7 @@ int main(int argc, char** argv) {
                             const unsigned flip = ahead_shown ? ahead_flip : runtime.gs_display_flips;
                             in_between->start(true, runtime.vif1, ahead_shown ? ahead_display : runtime.gs_privileged, runtime.gs_crt_request[1], flip, slot);
                             in_between_flip = flip;in_between_started = false;
-                            sixty_fps::direct = false; // Pictures go out at the frames ahead's waits (present).
+                            sixty_fps::direct = false; // Pictures go out when their lists are drawn (present).
                             in_between_fight = true;ahead_shown = false;
                         } catch (const std::exception& e) {stop_in_between(e);}
                     },
@@ -1112,7 +1110,7 @@ int main(int argc, char** argv) {
                         const Clock::time_point field_start = pacer->deadline() - pacer->period(), t0 = Clock::now();
                         const Clock::duration period = pacer->period();
                         // 60 fps: its in-between picture at the usual moment after the field's start (finished up to two fields
-                        // after it: the frame ahead ends late in a field), its own picture a field later.
+                        // after it: the list comes late in the field), its own picture a field later.
                         if (show_early_sixty && show_early_sixty(registers, field_start, 2 * period, flip)) return true;
                         // Scanned out and presented from the main renderer's GS thread after the frame's packets, at the same
                         // moment of every field (as Low input lag's pictures): the game's thread waits for neither.
@@ -1120,7 +1118,7 @@ int main(int argc, char** argv) {
                         const unsigned slot = turn++ % GpuGsBackend::held_slots; // 60 fps and Low input lag's slots are unused meanwhile.
                         const unsigned crt = runtime.gs_crt_request[1];
                         gpu_mirror.queue([registers, crt, flip, slot, field_start, period, t0] {
-                            static UsualMoment ready; // Up to two fields: a frame ahead after one run again ends in the next field.
+                            static UsualMoment ready; // Up to two fields: the list comes late in its field.
                             gpu_mirror.submit();
                             const auto [width, height] = gpu_mirror.vsync(registers, crt, flip);
                             if (!width) return;
@@ -1138,11 +1136,10 @@ int main(int argc, char** argv) {
                         if (player) player->shown();
                         viewer.presentedElsewhere(low_lag::picture_size.first, low_lag::picture_size.second, flip);
                         return true;
-                    },
-                    [] {return pacer && !pacer->freeRun() ? std::chrono::duration<double, std::milli>(pacer->deadline() - std::chrono::steady_clock::now()).count() : 1e9;}});
+                    }});
             }
-            // The latency log also notes each pad script step when it is read (an in-game press's time; with run-ahead
-            // only the real frames read the script): "pad,<field>,<microseconds>,<buttons>".
+            // The latency log also notes each pad script step when it is read (an in-game press's time):
+            // "pad,<field>,<microseconds>,<buttons>".
             if (latencyLog().is_open())
                 runtime.on_pad_step = [](unsigned field, const PadInput& input) {
                     std::lock_guard hold(latency_lock);
@@ -1151,7 +1148,7 @@ int main(int argc, char** argv) {
                 };
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
-                // Run-ahead: in its fights the frames ahead's pictures are shown, the flips none (probe/run_ahead.h).
+                // Run-ahead: in its fights pictures are shown when their lists are drawn, at the flips none (probe/run_ahead.h).
                 if (run_ahead::requested()) {
                     run_ahead::flipped(runtime.gs_privileged);
                     if (run_ahead::hidingFlips()) {gpu_mirror.flip();return;}
@@ -1535,7 +1532,7 @@ int main(int argc, char** argv) {
                 // other screens wait the same way for 30 pictures a second and are not fights (2026-12-13).
                 if (ee->fight_step) {++sixty_fps::fight_waits;sixty_fps::last_fight_field = ee->vblank_deliveries;}
                 if (ee->fight_step && rerun_check::on()) rerun_check::fightWait(*ee, *context);
-                else if (ee->fight_step && run_ahead::requested()) run_ahead::fightWait(*ee, *context); // probe/run_ahead.h
+                else if (ee->fight_step && run_ahead::requested()) run_ahead::fightWait(*ee); // probe/run_ahead.h
                 else if (ee->fight_step && run_ahead_measure::on()) run_ahead_measure::fightWait(*ee); // probe/run_ahead_measure.h
                 if (ee->gs_display_flips >= from_flip) ee->timer1.writeCount(0x190);
                 original_wait(rdram, context, base);

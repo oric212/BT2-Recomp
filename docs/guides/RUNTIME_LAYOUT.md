@@ -247,7 +247,7 @@ Features used by the player's game:
 - `quick_start.*`: "Quick start", which reaches the main menu by the game's own skips (`BT2_QUICK_START`).
 - `run_ahead_measure.*`: what a run-ahead save at each fight frame would hold (`BT2_RUN_AHEAD_MEASURE`).
 - `rerun_check.*`: each fight frame run twice from a save, the two results compared (`BT2_RERUN_CHECK`).
-- `run_ahead.*`: run-ahead in fights: the frame ahead's picture shown, the state put back (`BT2_RUN_AHEAD`).
+- `run_ahead.*`: run-ahead in fights: each picture drawn as soon as its display list is built (`BT2_RUN_AHEAD`).
 - `online_session.*`: sets up an online battle (`BT2_NET`) and plays both controller ports from it.
 
 Tools for test runs only:

@@ -7,17 +7,26 @@ frame of that: about 33 ms off every press.
 
 ## What it is
 
-At each fight frame the game runs one frame further than it shows, with the current input, and that further frame is
-what the screen shows; then the game is put back to the frame before. In order, at frame boundary N:
+**Now (2026-12-22, `probe/run_ahead.*`, `BT2_RUN_AHEAD=1`): each picture is drawn as soon as the frame's logic has built its list.**
+A fight frame, traced on the user's recorded fight (1,382 frames, all alike):
 
-1. **Save** the whole game's state (below).
-2. **Run frame N + 1** with the current input; its picture is the one shown; its sound is not played.
-3. **Restore** the save, and run frame N + 1 again "for real" next time, with whatever input then holds.
+| Moment (median) | What |
+| --- | --- |
+| 0 ms | The fight's wait (`0x28C790`). |
+| to 0.3 ms | Two fields end; after each the controllers are read. |
+| 0.4 ms | The flip. |
+| 1.0 ms | The display list the frame **before** built is sent. |
+| then about 7 ms | The frame's logic, with those controller readings; it builds the next list. |
 
-Whatever the game would show one frame after a press now comes one frame sooner. Fights only (the user plays them for
-the feel; menus and films need nothing). Opt-in at first (`BT2_RUN_AHEAD=1`), a setting once it holds.
+So at the wait the next picture's list is complete, a game frame before the game sends it, and nothing up to the list depends on
+what the player does in the two fields. The port runs that prelude at once (its fields' sound kept, the controllers as last
+read), shows the picture when its list is drawn, and then lets the two fields pass in the game's time: each is heard at its
+deadline, then the controllers are read and written into the blocks the prelude's fields wrote. The logic then runs once with
+what the game would have read. Nothing is guessed, saved, put back or run twice, and both readings of a frame gain.
 
-Since 2026-12-22 a frame runs twice only when the input changed (Results, "Each frame once").
+The first two versions (Results) saved the game's state, ran a whole frame ahead and ran it again: the logic they repeated never
+was part of the picture they showed. The sections "What a save holds", "Cost" and "Steps" describe those versions; the save
+remains for the rerun check (`BT2_RERUN_CHECK`).
 
 ## What a save holds
 
@@ -201,7 +210,29 @@ The scripted fight, headless (every rerun done): with
 `BT2_RUN_AHEAD_REDRAW=1` the baseline's hash; without it 109 s of sound and 30 of 30 pictures identical to a run without
 run-ahead (11 reruns only).
 
-Next: the user's play; a cheaper save, restore and rerun, so that fewer changes wait a frame; then the setting (step 7).
+Replaced the same day (below).
+
+**Each picture at its list (2026-12-22; the user: "make every press gain, also make the slowdowns better than 1.0, consult bt3 as
+well").** The BT3 port (`bt3r`) skips the drawing of a frame it runs again and copies all of memory for its saves; it still runs the
+frame again. The trace above showed that no rerun is needed ("What it is").
+
+| What | Result |
+| --- | --- |
+| Exactness | The gate's scripted fight with it on: the baseline's hash, runs and instructions, nothing extra. The user's recorded fight headless to flip 3,300 (off and on, 30 and 60 fps): 86.7 s of sound without a different sample, equal VU1 runs and instructions, 21 of 21 pictures. |
+| Press to screen (as above: 11 presses a rate, 6 on a frame's first reading, 5 on its last; v1.0's side calculated) | 60 fps 48.5 ms on average (v1.0 78.8), 30 fps 32.5 ms (61.6). All 22 presses 25 to 33 ms sooner. |
+| Late fight fields (over 1 ms), the whole recorded fight, of 6,687 | 60 fps 0, 1, 0 (v1.0 3, 4); 30 fps 0, 0 (v1.0 0). |
+| Picture gaps more than 2 ms off, flips 1,960 to 5,250 | 60 fps 27, 28, 16 of 6,579 (v1.0 26, 22); 30 fps 28, 22 of 3,289 (v1.0 55). |
+| Gaps over 1.5 fields | 60 fps 6, 6, 2 (v1.0 3, 1), the longest 33.5 ms (27.3): nearly all one in-between picture whose GPU work took about 11 ms or more, the late pictures of the [60 fps plan](../graphics/HIGH_FRAME_RATE_PLAN.md), cause not known. 30 fps 1, 0 (v1.0 0), 54.5 ms. |
+
+**The processor's wake-up.** At first 8 to 39 fight fields were late, the thread running all the while and the logic taking two to
+three times as long. The logic now starts right after a field in which the whole processor was nearly idle; Windows' Balanced plan
+probably slows it there. With the wait's last 10 ms spent awake instead of 6 (`FramePacer::run_ahead_wake`, only while run-ahead is
+on in a fight) none were (17 ms: none; 6 ms again in between: 16). A higher priority for the game's thread changed nothing and was
+not kept.
+
+Windows' write watch is no longer needed, so nothing known keeps it from Linux; not tried there.
+
+Next: the user's play, then the setting (step 7).
 
 ## Not in scope
 

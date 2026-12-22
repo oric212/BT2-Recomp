@@ -116,7 +116,8 @@ void EeRuntime::readPadInput(NativePadState& state) {
 
 void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
     auto& state=nativePadState();
-    if(!pad_input_instead || !pad_input_instead(state))readPadInput(state);
+    const bool written=state.open && state.fields_open+1>=pad_detection_fields;
+    if(!on_pad_field || !on_pad_field(state.transfers,state.transfers2,written))readPadInput(state);
     if(!state.open || ++state.fields_open<pad_detection_fields)return;
     if(!state.transfers) {
         // Detection complete: the socket table reports the connected device.
@@ -124,17 +125,23 @@ void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
         for(unsigned n=0;n<dbc_detected_table.size();++n)write32(rdram,state.table+n*4,dbc_detected_table[n]);
         if(state.second)write32(rdram,state.table+4,1);
     }
-    const auto buffer=state.buffers[state.transfers%2];checkMemory(rdram,buffer,128);
+    writePadBlocks(state,state.transfers,state.transfers2);
+    ++state.transfers;++native_pad_transfers;
+    if(state.open2)++state.transfers2;
+}
+
+void EeRuntime::writePadBlocks(NativePadState& state,unsigned first,unsigned second) {
+    auto* const rdram=memory_.data();
+    const auto buffer=state.buffers[first%2];checkMemory(rdram,buffer,128);
     // Presses made for the player go into what the game reads this field only (the buttons are active low).
     const std::uint16_t own=state.pad.buttons;
     if(pad_presses)state.pad.buttons&=std::uint16_t(~pad_presses());
-    const auto block=nativePadBlock(state.pad,state.transfers);
+    const auto block=nativePadBlock(state.pad,first);
     state.pad.buttons=own;
     for(unsigned n=0;n<block.size();++n)write32(rdram,buffer+n*4,block[n]);
-    ++state.transfers;++native_pad_transfers;
     if(state.open2) {
-        const auto buffer2=state.buffers2[state.transfers2%2];checkMemory(rdram,buffer2,128);
-        const auto block2=nativePadBlock(state.pad2,++state.transfers2);
+        const auto buffer2=state.buffers2[second%2];checkMemory(rdram,buffer2,128);
+        const auto block2=nativePadBlock(state.pad2,second+1);
         for(unsigned n=0;n<block2.size();++n)write32(rdram,buffer2+n*4,block2[n]);
     }
 }

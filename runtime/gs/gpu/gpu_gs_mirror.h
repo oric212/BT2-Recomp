@@ -56,10 +56,9 @@ public:
     void keepState(unsigned slot) {const auto hold=use();gpu_.keepState(slot);}
     // `primary`'s kept state must be complete (made at its last flip).
     void takeState(const GpuGsMirror& primary,unsigned slot) {const auto hold=use();gpu_.takeState(primary.gpu_,slot);}
-    // Run-ahead (probe/run_ahead.h): the renderer's GS memory kept and put back on its GS thread, after the data pushed
-    // so far; the game's thread does not wait.
+    // Run-ahead (probe/run_ahead.h): the renderer's GS memory kept on its GS thread, after the data pushed so far; the
+    // game's thread does not wait.
     void keepOwnStateLater(unsigned slot) {queue([this,slot]{gpu_.keepOwnState(slot);});}
-    void takeOwnStateLater(unsigned slot) {queue([this,slot]{gpu_.takeOwnState(slot);});}
     void submit() {const auto hold=use();gpu_.submit();} // The work so far, without ending the frame (gpu_gs_backend.h).
     void readFifo(std::span<std::uint8_t> out) {const auto hold=use();gpu_.readFifo(out);} // Local->host data, GPU-only mode.
     void deferReadbacks() {const auto hold=use();gpu_.deferReadbacks();}

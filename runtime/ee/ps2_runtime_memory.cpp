@@ -68,7 +68,7 @@ void EeRuntime::frameGifChainStart(std::uint32_t value) {
     const auto chain=walkSettledChain(g.tadr,"GIF"); // Deferred GS readbacks there written first.
     std::vector<std::uint8_t> data;
     for(const auto& c:chain.segments)data.insert(data.end(),c.data.begin(),c.data.end());
-    if(!data.empty() && !drawing_skipped)gs_sink.transfer(data);
+    if(!data.empty())gs_sink.transfer(data);
     const auto& last=chain.segments.back();
     std::uint64_t last_tag;std::memcpy(&last_tag,memory_.data()+last.tag,8);
     g.madr=last.data.empty()?g.madr:std::uint32_t(last.data.data()+last.data.size()-memory_.data());
@@ -94,11 +94,10 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     };
     const auto codes=vif1.codes,directs=vif1.directs;const auto direct_qwords=vif1.direct_qwords;
     const Vu1::Kick to_gs=[this](std::span<const std::uint8_t> data) {FrameProfile::Scope timed(frame_profile.gs),of_vu1(frame_profile.vu1_gs);gs_sink.transfer(data);};
-    if(on_vif1_transfer && !drawing_skipped)on_vif1_transfer(words);
-    if(on_vif1_list && !drawing_skipped)on_vif1_list(v.tadr,chain.segments.back().tag,words);
-    if(!drawing_skipped)try {
-        const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words):std::span<const std::uint32_t>(words);
-        FrameProfile::Scope timed(frame_profile.vif1);vif1.check(list);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(list,to_gs,to_gs);}
+    if(on_vif1_transfer)on_vif1_transfer(words);
+    if(on_vif1_list)on_vif1_list(v.tadr,chain.segments.back().tag,words);
+    const std::span<const std::uint32_t> list=take_vif1_transfer?take_vif1_transfer(words):std::span<const std::uint32_t>(words);
+    try {FrameProfile::Scope timed(frame_profile.vif1);vif1.check(list);vif1_running=true;struct Done {bool& flag;~Done(){flag=false;}} done{vif1_running};vif1.run(list,to_gs,to_gs);}
     catch(const Vif1Unsupported& u) {
         std::uint32_t tag=v.tadr;
         for(const auto& [first,address]:tags)if(first<=u.index)tag=address;
@@ -110,6 +109,7 @@ void EeRuntime::frameVif1Start(std::uint32_t value) {
     v.tadr=chain.next_tadr;v.tags+=unsigned(chain.segments.size());v.codes+=vif1.codes-codes;
     v.directs+=vif1.directs-directs;v.direct_qwords+=vif1.direct_qwords-direct_qwords;
     v.chcr=value&~0x100u;dma_cis|=2;++v.starts; // CIS1.
+    if(on_vif1_list_drawn)on_vif1_list_drawn();
 }
 
 void EeRuntime::countDisplayFlip() {
