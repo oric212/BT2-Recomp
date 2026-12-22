@@ -713,6 +713,8 @@ int main(int argc, char** argv) {
         // paraLLEl-GS draws every picture; the GS command sink checks the packets and follows the registers.
         // BT2_GPU_GS, when set, must be "on" (the GPU renderer is the only one).
         static GpuGsMirror gpu_mirror;
+        // The mirror outlives the game's memory, which its HD textures' thread reads.
+        struct LoadsFollowed {~LoadsFollowed() {gpu_mirror.stopFollowingLoads();}} loads_followed_until_here;
         if (const char* gpu_mode = std::getenv("BT2_GPU_GS"); gpu_mode && std::string_view(gpu_mode) != "on")
             throw std::runtime_error("BT2_GPU_GS must be on: the GPU renderer is the only renderer");
         {
@@ -1181,6 +1183,8 @@ int main(int argc, char** argv) {
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
                 // Run-ahead: in its fights pictures are shown when their lists are drawn, at the flips none (probe/run_ahead.h).
+                static const bool loads_followed = (gpu_mirror.followLoads(runtime.memory()), true);(void)loads_followed;
+                gpu_mirror.noteLoads(std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls + runtime.load_poll_idles + runtime.file_load_idles + runtime.asset_poll_idles, in_between != nullptr && sixty_fps::fight_waits > 0);
                 if (run_ahead::requested()) {
                     run_ahead::flipped(runtime.gs_privileged);
                     if (run_ahead::hidingFlips()) {

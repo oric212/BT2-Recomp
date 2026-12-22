@@ -113,22 +113,19 @@ void hdTexturePackLoading(GpuGsBackend& gpu) {
     halves.finish();
     require(!pack.closest(0x77,0x1a53,halves).key && pack.variants_too_far==1,"none near enough");
     require(!pack.closest(0x78,0x1a53,colours(240,10,0)).key,"a texture without variants");
-    // Files drawn in an earlier session are there at their first draw, a name the pack lacks stays in the list, and the
-    // session's own files come first in it.
-    const auto list=folder/"used.txt";
-    std::ofstream(list)<<"99-00001a54"<<char(10)<<"not a name"<<char(10)<<"77-2-00001a53"<<char(10);
-    std::vector<std::string> names_written;
+    // A texture found in the game's loads: its files are there at the first draw, and so are its variants' colours.
     {
         GpuGsBackend other;other.initShared(gpu);GsTextureNames other_names;
         other.enableHdTextures(folder,64<<20,other_names);
         auto& next=*other.hdTexturePack();
-        next.rememberUsed(list,64<<20);next.waitLoaded();
-        const auto before=next.find({0x77,2,0x1a53,true});
-        require(before.image && next.used_before==1 && next.late==0,"a file of an earlier session, loaded ahead");
-        next.find(good);next.waitLoaded();require(next.find(good).image,"a file new in this session");
+        next.expect(0x77,0x1a53);next.expect(0x99,0x1a54);next.waitLoaded();
+        require(next.expected==2 && !next.closest(0x77,0x1a53,colours(240,10,0)).loading,"a texture's variants loaded ahead");
+        require(next.find({0x77,2,0x1a53,true}).image && next.late==0,"no wait at its first draw");
+        // The game's memory can go away before the pack: nothing reads it once stopFollowing returned.
+        auto ram=std::make_unique<std::vector<std::uint8_t>>(8<<20);
+        next.followLoads(*ram);next.noteLoads(1,false);next.stopFollowing();ram.reset();
+        next.noteLoads(2,false);next.waitLoaded();
     }
-    {std::ifstream in(list);std::string name;while(std::getline(in,name))names_written.push_back(name);}
-    require(names_written==std::vector<std::string>{"1a-2b-00001a53","77-2-00001a53","99-00001a54"},"the list written anew");
     std::error_code error;std::filesystem::remove_all(folder,error);
 }
 

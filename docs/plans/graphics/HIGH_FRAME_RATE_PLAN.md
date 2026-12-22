@@ -72,26 +72,23 @@ the late pictures left,** then the open steps in order.
 An in-between picture is presented when such pictures are usually ready: the 99th percentile of recent ones plus a margin (`host/usual_moment.h`).
 The frame's own follows a field later. A late one shows as an uneven gap.
 
-**Now:** 16 gaps more than 2 ms off a field over fights 1 to 3, where v1.0 had 29 and 58; 5.6 a minute over all seven ([all
-numbers](../../reference/VERSION_COMPARISON.md)). What brought it there:
+**Now:** over all seven recorded fights (10 minutes, one run) no gap between regular pictures is longer than 18.2 ms; two are more than 2 ms off: a camera cut, and
+one too short. v1.0 had 29 and 58 in fights 1 to 3 ([all numbers](../../reference/VERSION_COMPARISON.md)). What brought it there:
 
 | Cause | Fix |
 | --- | --- |
 | The finished in-between picture's scanout waited on the graphics queue behind the main renderer's whole picture, due a field later: up to 17 ms late | The main renderer's input is held until the in-between picture is copied to the window (`drawBeforeMain`, `GsRenderThread::hold`). The order changes no picture. |
-| The usual moment rose at once when a picture came late, itself an uneven gap | It rises gently (`UsualMoment`, `Rise::Gentle`) |
-| The tail of ordinary pictures | Margin 7 ms; 6 ms for run-ahead's pictures at 30 fps ("The margin", below) |
+| The usual moment rose at once when a picture came late, itself an uneven gap | It rises gently (`UsualMoment`, `Rise::Gentle`), half a millisecond a picture at most |
+| The tail of ordinary pictures, 2 to 5.5 ms late | Margin 11 ms; 6 ms for run-ahead's pictures at 30 fps ("The margin", below) |
 | A late picture pushed the next ones | The frame's picture keeps its planned moment, at least half a field after a late one |
 | Pairing took 9 to 19 ms when a fighter was drawn a second time | Pieces without a partner align as one unit; a list inside the other pairs in one pass |
 | A glow's 1,720 triangles tried against each other: 8 to 51 ms, 60 fps rested for 6 s | Positions read once, candidates taken outward from the triangle's place: 1.5 to 2.1 ms |
+| HD files first drawn in a fight held the renderer up to 4 ms | Loaded ahead from what the game loads ([HD textures](HD_TEXTURES_PLAN.md), step 12) |
+| The renderers' shared table of texture hashes was emptied at its limit: 5 ms at once | A table of a fixed size, one entry replaced at a time |
 | Pipelines compiled in a fight's first frames | The benchmark's missing ones added to `pipeline_list.inc` (`BT2_PIPELINE_RECORD`) |
 
-**Left (step 10),** in this order:
-
-1. Regular frames near 17 ms, camera cuts aside (the user). The seven fights with the fixes below, one run: 17 uneven gaps in fights 1 to 5 (43 before), the
-   longest 22.2 ms; each is one in-between picture the graphics card finished 3 to 6 ms late, at other moments in other runs. A delay of 17 ms (flip
-   4,311, 37.1 ms) came in one run of seven.
-2. HD textures drawn for the first time (flip 2,350, 20 to 23 ms): gone with the files of earlier sessions loaded at the start. A first fight, or a new
-   fighter, still meets them: find them in what the game loads before the fight ([HD textures](HD_TEXTURES_PLAN.md)).
+**Left (step 10):** one picture the graphics card finished 17 ms late (flip 4,311, 37.1 ms) in one run of eight, cause unknown. Hiding it would take
+about 10 ms more input lag. Nothing else regular is over 18.2 ms.
 
 **Camera cuts:** when the game sends a cut's list a field late, the new picture goes out when it is drawn, 33.5 ms after the one before; with the old picture
 repeated first it took 50 (fight 3, flip 10,634). The rest is the game's own time, left as it is (the user).
@@ -105,16 +102,18 @@ fewer in-between pictures at fight starts.
 
 ### The margin
 
-`BT2_EARLY_MARGIN_US` compares. On all 7 fights, before the in-between picture was drawn first (two runs each):
+`BT2_EARLY_MARGIN_US` sets it. It is 11 ms. What a longer one leaves was computed from a seven-fight run at 7 ms (40,497 regular gaps), each picture's
+lateness less the extra time:
 
-| Margin | Gaps more than 2 ms off, a minute | Over 1.5 fields | Pictures shown later by |
+| Margin | Longest regular gap | Over 18 ms | Over 19 ms |
 | --- | --- | --- | --- |
-| 3 ms | 12.7, 13.2 | 7, 4 | |
-| 5 ms | 4.7, 8.9 | 2, 3 | about 2.3 ms |
-| 7 ms | 6.3, 7.7 | 5, 9 | about 4.4 ms |
+| 7 ms | 22.3 ms | 18 | 12 |
+| 9 ms | 20.3 ms | 7 | 5 |
+| 11 ms | 19.3 ms | 4 | 1 |
+| 13 ms | 19.3 ms | 4 | 1 |
 
-7 ms gained nothing then, because what was left was GPU work out of order. With that fixed it is the setting in use; run-ahead more than pays
-for its lag.
+What 11 ms left there was the moment's own steps, now half a millisecond at most. Measured with both: 18.2 ms, 3 over 18, none over 19. The price against
+7 ms is 3.5 to 4.4 ms of input lag at 60 fps; run-ahead still gains about 24 on v1.0.
 
 ## Memory in fights (step 7)
 

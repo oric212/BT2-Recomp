@@ -1,10 +1,12 @@
 // PCSX2-compatible texture names (gs/textures/gs_texture_names.h): which bytes are hashed in which order,
 // the palette as read at CSA, the format word, and the names of textures drawn after image transfers.
 #include "gs/textures/gs_texture_names.h"
+#include "gs/textures/loaded_textures.h"
 #include "gs/cpu/gs_command_sink.h"
 #include "gs/textures/palette_painter.h"
 #define XXH_INLINE_ALL
 #include "xxhash.h"
+#include <set>
 #include <cstdlib>
 #include <cmath>
 #include <cstring>
@@ -541,6 +543,26 @@ int main() {
         require(*TextureColours::detailDistance(dark,bright)<*TextureColours::detailDistance(dark,plain));
         const auto flat=body(60,58,16); // Two levels apart: drawn plain.
         require(*TextureColours::detailDistance(flat,plain)<*TextureColours::detailDistance(flat,bright));
+    }
+    {
+        // A file's texture found in memory before it is drawn (loaded_textures.h): a 64 x 32 transfer holding a 128 x 64 T8 texture and
+        // two 64 x 128 T4 ones in halves; named as when drawn, once, and again only when its data changed.
+        std::vector<std::uint8_t> ram(65536);
+        const std::uint64_t packet[]{0x1000000000008003ull,0xE,0,0x51,64|std::uint64_t(32)<<32,0x52,0,0x53,0x0800000000008000ull|(64*32*4/16),0};
+        const std::size_t at=0x1230;std::memcpy(ram.data()+at,packet,sizeof packet);
+        for(unsigned i=0;i<64*32*4;++i)ram[at+80+i]=std::uint8_t(i*7+i/256);
+        GsTextureNames drawn;drawn.reg(0x50,std::uint64_t(1)<<48);drawn.reg(0x51,0);drawn.reg(0x52,packet[4]);drawn.reg(0x53,0);
+        drawn.image({ram.data()+at+80,64*32*4});
+        const auto whole=drawn.name(2ull<<14|0x13ull<<20|7ull<<26|6ull<<30,0),half=drawn.name(16|2ull<<14|0x14ull<<20|6ull<<26|7ull<<30,0);
+        require(whole && half);
+        std::set<std::uint64_t> asked;
+        LoadedTextures loaded({whole->format,half->format,0x2213},[&](const LoadedTextures::Texture& t){asked.insert(t.texture);return t.texture==whole->texture;});
+        const auto found=loaded.scan(ram);
+        require(found.size()==1 && found[0].texture==whole->texture && found[0].format==whole->format && loaded.images()==1);
+        require(asked.contains(half->texture) && asked.size()==3); // The part the pack lacks is not returned; no texture larger than the transfer.
+        require(loaded.scan(ram).empty());
+        ram[at+80]^=1;require(loaded.scan(ram).empty());
+        ram[at+80]^=1;require(loaded.scan(ram).size()==1);
     }
     std::cout<<"Texture name checks passed."<<std::endl;
 }

@@ -37,8 +37,8 @@ Since v1.0, not released:
 | Date | Change |
 | --- | --- |
 | 2026-12-22 | "Low input lag" shows every fight picture a game frame sooner: about 30 ms less from press to screen, at 30 and 60 fps. |
-| 2026-12-22 | More even fights: the picture due first is drawn first; at 30 fps 4 uneven gaps where v1.0 had 55. |
-| 2026-12-22 | HD textures used before are loaded as the game starts, so a fight neither waits for them nor shows the original first. |
+| 2026-12-22 | More even fights: at 60 fps no regular gap over 18.2 ms in ten minutes; at 30 fps 4 uneven gaps where v1.0 had 55. |
+| 2026-12-22 | HD textures are loaded while the game loads a fight, so it neither waits for them nor shows the original first. |
 
 In v1.0, since v0.6:
 
@@ -63,7 +63,7 @@ Everything, with its measurements: [December](progress/2026-12.md), [November](p
 
 ## Known problems
 
-- **Late pictures now and then in 60 fps fights:** 7 to 14 uneven gaps a minute in v1.0, about 5 in the code after it.
+- **Late pictures now and then in 60 fps fights:** 7 to 14 uneven gaps a minute in v1.0, 0.2 in the code after it.
 - **Screens without variable refresh:** on a 144 Hz screen the 60 pictures a second are held 2 or 3 refreshes each.
 - **Weaker graphics cards:** 60 fps fights draw every frame's uploads and palettes twice.
 - **The destroyed Namek at 60 fps:** thin slivers of lava at the screen's edge may remain in fast camera moves.

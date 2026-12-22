@@ -6,7 +6,7 @@ How to run things: [recipes](../guides/RECIPES.md). Done work: [December](2026-1
 ## State
 
 - **Branch:** `master`. Last release: v1.0, 2026-12-21 (the user chose the number). Keep the branch `linux`: its notes link to it.
-- **Last gate:** 2026-12-22, with the one Low input lag setting: 31 of 31 comparisons, the scripted fight on its hash `aeff76be1011da3b`.
+- **Last gate:** 2026-12-22, with HD textures loaded ahead and the 11 ms margin: 31 of 31 comparisons, the scripted fight on its hash `aeff76be1011da3b`.
 - **Priority** (the user): frame times, input lag and even pictures at 60 and 30 fps, by cause and not one stutter at a time; then players'
   glitches. Less input lag must not cost frame drops or slowdowns.
 
@@ -16,17 +16,14 @@ Built and through the gate ([run-ahead plan](../plans/ee/RUN_AHEAD_PLAN.md)); so
 
 - Run-ahead is part of "Low input lag" (`BT2_LOW_INPUT_LAG=1`); no second setting.
 - 60 fps: the in-between picture, due first, is drawn before the frame's own (`GsRenderThread::hold`); a camera cut repeats the frame
-  before; pictures are shown 7 ms (60 fps) or 6 ms (30 fps) after their usual ready time, and that time rises gently.
-- HD textures drawn in earlier sessions are loaded at the start (`BT2_HD_USED`; the player's list is `hd-textures-used.txt`).
-
-Numbers against every version: [versions compared](../reference/VERSION_COMPARISON.md).
-
-- A window closed in a fight ends the game (it froze with Low input lag on, commit c04efd0); the texture list is saved at every normal exit.
+  before; pictures are shown 11 ms (60 fps) or 6 ms (30 fps) after their usual ready time, and that time rises gently.
+- HD textures are loaded ahead from what the game loads ([step 12](../plans/graphics/HD_TEXTURES_PLAN.md)); there is no list of earlier sessions.
+- A window closed in a fight ends the game.
 - 4 GB of video memory: 2.6 GB at 1x, 3.0 at 4x with HD textures and 60 fps, on a card said to have 3.3 GB free (`BT2_GPU_MEMORY_LIMIT`).
 
-**Next** (the user): HD textures found in what the game loads before a fight, instead of a list from earlier sessions; regular 60 fps gaps near 17 ms.
+The seven fights at 60 fps: no regular gap over 18.2 ms, no late game frame ([versions compared](../reference/VERSION_COMPARISON.md)).
 
-**Missing:** the seven fights on the final code; the player's program in play; Linux; a real 4 GB card.
+**Missing:** the player's program in play; 30 fps over a whole fight on the final code; Linux; a real 4 GB card.
 
 ## Waiting for the user
 

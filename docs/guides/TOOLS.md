@@ -227,7 +227,6 @@ Native passes: `ink-edges`, `ink-band` (the outline), `glow`, `fighters` (with 6
 
 | Variable or tool | What it does |
 | --- | --- |
-| `BT2_HD_USED=<file>` | Loads the pack's files this list names at the start, and writes the list anew at the end (the game's: `hd-textures-used.txt` beside its settings). |
 | `BT2_HD_SHOW_MISSING=1` | Draws every texture the pack lacks in magenta. |
 | `BT2_TEXTURE_DUMP=<folder>` | Writes each texture the pack lacks as a TGA. Not together with the one above. |
 | `BT2_TEXTURE_NAMES=<file>` | Writes the PCSX2 name of every texture drawn. `python tools/graphics/textures/texture_name_check.py <file> <pack folder>...` counts how many each pack has. |
@@ -341,7 +340,7 @@ first.
 | Variable or tool | What it does |
 | --- | --- |
 | `BT2_SAMPLE_PROFILE=<path>` | Samples the game's thread; `BT2_SAMPLE_FROM=<flip>`, `BT2_SAMPLE_TO=<flip>` and `BT2_SAMPLE_INTERVAL_US=<n>` limit it. |
-| `BT2_SAMPLE_THREAD=<name>:<path>[;...]` | The same for `gs`, `in-between`, `in-between-gs` or `presenter`. |
+| `BT2_SAMPLE_THREAD=<name>:<path>[;...]` | The same for `gs`, `in-between`, `in-between-gs` or `presenter`; with `BT2_SAMPLE_TIMES=1` also `<path>.times`, each sample with its time. |
 | `BT2_SAMPLE_GS_THREADS=<prefix>` | The same for all GS threads at once. |
 | `python tools/perf/profile_report.py <profile> build/probe/Release/bt2-entry-probe.map [--top N]` | Lists functions by share of samples. |
 | `python tools/perf/profile_lines.py <profile> build/probe/Release/bt2-entry-probe.exe` | Lists source lines. |
@@ -378,7 +377,7 @@ fight's uneven gaps. `BT2_EARLY_TIMES_LOG=<file>` writes a CSV line per in-betwe
 | `BT2_RUN_AHEAD=0\|1` | Early drawing in fights off, or on by itself. Not set, it follows Low input lag. |
 | `BT2_IN_BETWEEN_FIRST=0` | Draws a 60 fps frame's two pictures side by side; by default the in-between one, due first, is drawn first. |
 | `BT2_CUT_REPEAT=0` | No repeated picture at camera cuts. |
-| `BT2_EARLY_MARGIN_US=<n>` | How long after its usual ready time an in-between picture is shown (default 7,000). |
+| `BT2_EARLY_MARGIN_US=<n>` | How long after its usual ready time an in-between picture is shown (default 11,000). |
 | `BT2_SIXTY_FPS_EARLY=0`, `BT2_EARLY_FRAMES=0` | No early pictures in 60 fps or 30 fps fights without run-ahead. |
 | `BT2_EARLY_CHECK=<folder>` | Compares each early 30 fps fight picture with the one at its flip. |
 | `BT2_LATE_KEEPS_GRID=0` | Times a frame's own picture from when the in-between one was really shown. |

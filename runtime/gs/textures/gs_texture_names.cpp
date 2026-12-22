@@ -67,7 +67,8 @@ std::uint64_t mix(std::uint64_t h,std::uint64_t v) {h=(h^v)*0x9E3779B97F4A7C15ul
 }
 
 // The shared table: a texture's hash and used palette range by its TEX0 fields, TEXA's part and its
-// pages' content identities. Bounded: emptied when it grows past its limit (it fills again as it is used).
+// pages' content identities. Of a fixed size: a key has one of two places, and a new one takes the place used longer ago (a map
+// emptied at its limit took 5 ms at once, in the middle of a fight; 2026-12-22).
 struct GsTextureNames::SharedHashes {
     struct Key {
         std::uint64_t tex0,texa,content;
@@ -75,9 +76,23 @@ struct GsTextureNames::SharedHashes {
     };
     struct KeyHash {std::size_t operator()(const Key& k) const {return std::size_t(mix(mix(k.tex0,k.texa),k.content));}};
     struct Value {std::uint64_t hash;unsigned lowest,highest;};
-    static constexpr std::size_t limit=1u<<17;
+    struct Slot {Key key{};Value value{};std::uint32_t used=0;}; // used 0: empty.
+    static constexpr std::size_t slots=1u<<17;
     std::mutex lock;
-    std::unordered_map<Key,Value,KeyHash> table;
+    const Value* find(const Key& key) {
+        auto* at=&table[KeyHash{}(key)%(slots/2)*2];
+        for(auto* s=at;s<at+2;++s)if(s->used && s->key==key) {s->used=tick();return &s->value;}
+        return nullptr;
+    }
+    void keep(const Key& key,const Value& value) {
+        auto* at=&table[KeyHash{}(key)%(slots/2)*2];
+        auto* s=at[0].used && at[0].key==key?at:at[1].used && at[1].key==key?at+1:at[0].used<=at[1].used?at:at+1;
+        *s={key,value,tick()};
+    }
+private:
+    std::uint32_t tick() {if(!++now)now=1;return now;}
+    std::vector<Slot> table=std::vector<Slot>(slots);
+    std::uint32_t now=0;
 };
 
 void GsTextureNames::shareHashesWith(GsTextureNames& other) {
@@ -794,9 +809,9 @@ std::uint64_t GsTextureNames::textureHash(std::uint64_t tex0,std::uint64_t texa,
     if(shared_) {
         pages([&](unsigned page){content=mix(content,mix(page,page_content_[page]));});
         std::lock_guard<std::mutex> hold(shared_->lock);
-        if(const auto found=shared_->table.find({key.first,key.second,content});found!=shared_->table.end()) {
+        if(const auto* found=shared_->find({key.first,key.second,content})) {
             ++shared_hits;
-            const auto& v=found->second;
+            const auto& v=*found;
             if(lowest)*lowest=v.lowest;
             if(highest)*highest=v.highest;
             hashed_[key]={v.hash,generation_,v.lowest,v.highest};
@@ -881,8 +896,7 @@ std::uint64_t GsTextureNames::textureHash(std::uint64_t tex0,std::uint64_t texa,
     hashed_[key]={hash,generation_,low,high};
     if(shared_) {
         std::lock_guard<std::mutex> hold(shared_->lock);
-        if(shared_->table.size()>=SharedHashes::limit)shared_->table.clear();
-        shared_->table[{key.first,key.second,content}]={hash,low,high};
+        shared_->keep({key.first,key.second,content},{hash,low,high});
     }
     return hash;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "gs/textures/texture_colours.h"
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -7,6 +8,7 @@
 #include <filesystem>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -30,9 +32,9 @@ namespace Vulkan {class Device;}
 //   5 ms each, about 90 ms at a stage's preview, which the music heard); one not ready by then is drawn as the
 //   original without the original being kept (texture_replacement_pending), so the replacement shows from
 //   the first draw after it is loaded.
-// - Used before (rememberUsed): the files drawn in earlier sessions are loaded from the start, behind everything a
-//   renderer asks for, so a fight's first use of them waits for nothing (an effect's ten new files in one frame held the
-//   GS thread 4 ms: an uneven picture at the same place in every replay, 2026-12-22).
+// - Loaded ahead (followLoads): the textures in what the game has loaded (gs/textures/loaded_textures.h) are read behind everything a
+//   renderer asks for, with their lit variants' colours, so their first draw waits for nothing (an effect's ten new files in one
+//   frame held the GS thread 4 ms: an uneven picture at the same place in every replay, 2026-12-22).
 // - Lit variants (step 9): the game relights the fighters' palettes all the time and the pack holds a
 //   few lit variants of each body texture (files of one texture and format under different palettes).
 //   For a palette it has no file for, closest gives the variant whose colours are nearest; each variant's
@@ -58,9 +60,14 @@ public:
     // is still on it. Images are kept by file, so the names that find one file share its image.
     struct Found {const Image* image=nullptr;bool loading=false;};
     Found find(const Key& name);
-    // Loads the files `list` names (drawn in earlier sessions, last drawn first) behind the files asked for, up to
-    // `ahead_bytes`; when the pack closes, writes the list anew with this session's files first.
-    void rememberUsed(const std::filesystem::path& list,std::uint64_t ahead_bytes);
+    // Follows the game's memory from now on: while it loads, a thread of its own looks for the pack's textures in it, and their files
+    // are loaded ahead. noteLoads, at each flip: a count that grows with the game's loads; in a fight, where the music is read all the
+    // time, it looks less often. stopFollowing, before the memory goes away (the pack can outlive it).
+    void followLoads(std::span<const std::uint8_t> ram);
+    void noteLoads(std::uint64_t count,bool fight);
+    void stopFollowing();
+    // All files of a texture, its variants included, loaded ahead of its first draw.
+    void expect(std::uint64_t texture,std::uint32_t format);
     // A new frame (each flip): the time first uses may wait for the loader starts again.
     void startFrame();
     // The lit variant closest in colour (texture_colours.h) to a texture of the pack's texture hash and
@@ -82,7 +89,7 @@ public:
     // Draws left original: a drawn palette the game overwrote later in the frame, before a copy of it as drawn came back
     // (gs_texture_names.h).
     unsigned palettes_unknown=0;
-    unsigned used_before=0; // Files loaded from the list of earlier sessions.
+    unsigned expected=0,scans=0;double scan_seconds=0; // Files loaded ahead, and the scans of the game's memory for them.
     unsigned read_ahead=0; // Variants' images made when their colours were read, before their first draw.
     // Waits until the loader has nothing left to do (tests, measurements).
     void waitLoaded();
@@ -113,12 +120,9 @@ private:
     std::unordered_map<const std::filesystem::path*,Colours> colours_; // Variants' colours, kept (small).
     struct Entry;
     std::unordered_map<const std::filesystem::path*,Entry*> cache_; // By the file in index_ (its nodes stay put).
-    struct Job {const std::filesystem::path* file;bool colours;bool before=false;}; // Make the image, or read the colours (and image) of a variant; `before`: drawn in an earlier session.
+    struct Job {const std::filesystem::path* file;bool colours;bool ahead=false;}; // Make the image, or read the colours (and image) of a variant; `ahead`: not asked for yet.
     std::deque<Job> wanted_,variants_wanted_; // Files the renderers asked for, then variants; each in the order asked.
-    std::deque<Job> before_; // Files drawn in earlier sessions, read when nothing else is wanted.
-    std::vector<Key> used_names_;std::filesystem::path used_list_;std::uint64_t ahead_bytes_=0; // The list as read, and where it goes.
-    static constexpr std::size_t used_names_limit=8192;
-    void writeUsed(); // At the end, without the threads.
+    std::deque<Job> ahead_;std::uint64_t ahead_bytes_=0; // Expected files, read when nothing else is wanted, and what this run of them took.
     struct Read {Job job;std::optional<Dds> dds;std::vector<TextureColours> colours;};
     std::deque<Read> read_; // Read by the readers, for the loader.
     std::mutex lock_;std::condition_variable changed_;bool stop_=false,busy_=false;unsigned reading_=0;
@@ -129,5 +133,9 @@ private:
     void read(); // A reader thread.
     void run(); // The loader thread.
     void evict(); // Under lock_.
-    std::vector<std::thread> readers_;std::thread loader_; // Last: they start in the constructor.
+    // The loads' follower: scans while they go on, and until `quiet_flips` after the last.
+    static constexpr unsigned quiet_flips=30;static constexpr auto scan_pause=std::chrono::milliseconds(100),scan_pause_in_fight=std::chrono::milliseconds(2000);
+    void follow();
+    std::span<const std::uint8_t> ram_;std::uint64_t loads_=0;unsigned since_load_=quiet_flips;bool scan_wanted_=false,in_fight_=false,stop_following_=false;
+    std::vector<std::thread> readers_;std::thread loader_,follower_; // Last: they start in the constructor.
 };

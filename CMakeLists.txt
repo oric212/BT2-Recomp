@@ -128,6 +128,7 @@ set(BT2_EE_HOT_SOURCES
     runtime/ee/ps2_fpu.cpp
     runtime/gs/cpu/gs_command_sink.cpp
     runtime/gs/textures/gs_texture_names.cpp
+    runtime/gs/textures/loaded_textures.cpp
     runtime/gs/textures/palette_painter.cpp
     runtime/gs/textures/texture_colours.cpp
     runtime/ee/guest_interface.cpp
@@ -160,7 +161,7 @@ set(BT2_XXHASH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/work/dependencies/xxhash-e626a72
 if(NOT EXISTS "${BT2_XXHASH_DIR}/xxhash.h")
     message(FATAL_ERROR "Run tools/graphics/textures/fetch_xxhash.py first.")
 endif()
-set_source_files_properties(runtime/gs/textures/gs_texture_names.cpp runtime/gs/gpu/same_output.cpp PROPERTIES INCLUDE_DIRECTORIES "${BT2_XXHASH_DIR}")
+set_source_files_properties(runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/loaded_textures.cpp runtime/gs/gpu/same_output.cpp PROPERTIES INCLUDE_DIRECTORIES "${BT2_XXHASH_DIR}")
 
 # Native translations of VU1 microprograms, when tools/vu1/translate_programs.py has generated them
 # (local, ignored); otherwise every program is interpreted. Tests always interpret.
@@ -223,7 +224,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     bt2_target_defaults(bt2-gs-render-thread-tests)
     bt2_host_libraries(bt2-gs-render-thread-tests PRIVATE winmm) # The diagnostic sampler (host/sample_profiler.h).
     add_test(NAME gs-render-thread COMMAND bt2-gs-render-thread-tests)
-    add_executable(bt2-texture-names-tests runtime/tests/texture_names_tests.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
+    add_executable(bt2-texture-names-tests runtime/tests/texture_names_tests.cpp runtime/gs/textures/loaded_textures.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
     bt2_ee_target(bt2-texture-names-tests)
     target_include_directories(bt2-texture-names-tests PRIVATE "${BT2_XXHASH_DIR}")
     add_test(NAME texture-names COMMAND bt2-texture-names-tests)
@@ -359,7 +360,7 @@ if(BT2_BUILD_GENERATED_PROBE)
         target_link_libraries(bt2-gpu-gs PRIVATE parallel-gs)
         bt2_host_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h).
         bt2_host_libraries(bt2-gpu-gs PRIVATE dwmapi) # The display's refreshes (gs/gpu/gpu_window_presenter.cpp).
-        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
+        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/loaded_textures.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/palette_painter.cpp runtime/gs/textures/texture_colours.cpp)
         target_include_directories(bt2-gpu-gs-tests PRIVATE "${BT2_XXHASH_DIR}")
         bt2_ee_target(bt2-gpu-gs-tests)
         target_link_libraries(bt2-gpu-gs-tests PRIVATE bt2-gpu-gs)

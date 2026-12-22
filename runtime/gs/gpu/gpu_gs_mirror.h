@@ -66,6 +66,9 @@ public:
     void submit() {const auto hold=use();gpu_.submit();} // The work so far, without ending the frame (gpu_gs_backend.h).
     void readFifo(std::span<std::uint8_t> out) {const auto hold=use();gpu_.readFifo(out);} // Local->host data, GPU-only mode.
     void deferReadbacks() {const auto hold=use();gpu_.deferReadbacks();}
+    void followLoads(std::span<const std::uint8_t> ram) {gpu_.followLoads(ram);}
+    void noteLoads(std::uint64_t count,bool fight) {gpu_.noteLoads(count,fight);}
+    void stopFollowingLoads() {gpu_.stopFollowingLoads();} // As noteFight.
     void noteFight(bool fight,bool loading) {gpu_.noteFight(fight,loading);} // gpu_gs_backend.h; thread-safe, no drain.
     bool takeDeferredReadback(std::span<std::uint8_t> out) {const auto hold=use();return gpu_.takeDeferredReadback(out);}
     // GS memory as drawn so far (4 MB; the comparison with PCSX2, docs/plans/validation/PCSX2_COMPARISON_PLAN.md, step 7).

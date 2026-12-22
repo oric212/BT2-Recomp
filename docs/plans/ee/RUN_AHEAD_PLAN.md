@@ -54,9 +54,8 @@ run-ahead). A higher thread priority changed nothing.
 
 **The last uneven moments at 30 fps** (step 6), each a longer gap and a shorter one after it:
 
-- **Flip 2,351:** an effect drew ten HD textures for the first time, and the renderer's thread waited 4 ms for their files. The files drawn in earlier
-  sessions are now loaded as the game starts (`HdTexturePack::rememberUsed`, `BT2_HD_USED`): none was late at its first draw (113 before), and the gap fell from
-  41 to 44 ms to 37. Without HD textures it is 35. A session that meets a texture for the first time still waits.
+- **Flip 2,351:** an effect drew ten HD textures for the first time, and the renderer's thread waited 4 ms for their files. A fight's files are now
+  loaded from what the game loads before it ([HD textures](../graphics/HD_TEXTURES_PLAN.md), step 12), and the gap is 33.6 ms.
 - **Flip 2,218:** a camera cut; the game itself sends that frame's list late, with and without HD textures. Left.
 
 ## Measured (Release, the user's settings, windowed)
@@ -65,12 +64,12 @@ The user's first recorded fight, one number a run. Gaps over flips 1,960 to 5,25
 
 | What | v1.0 | Now |
 | --- | --- | --- |
-| Press to screen, 60 fps (mean of 11 presses; v1.0's calculated) | 78.8 ms | 50.7 ms |
+| Press to screen, 60 fps (mean of 11 presses; v1.0's calculated) | 78.8 ms | about 55 ms (50.7 before the [longer margin](../graphics/HIGH_FRAME_RATE_PLAN.md)) |
 | Press to screen, 30 fps | 61.6 ms | 31.0 ms |
 | Presses that gained | | 22 of 22 |
-| Late fight fields (over 1 ms), 60 fps, of 6,687 | 3, 4 | 0, 0, 0 |
+| Late fight fields (over 1 ms), 60 fps, of 6,687 | 3, 4 | 0, 0, 0, 0 |
 | Late fight fields, 30 fps | 0 | 0, 0 |
-| Gaps more than 2 ms off, 60 fps, of about 6,582 | 27, 22 | 2, 2 |
+| Gaps more than 2 ms off, 60 fps, of about 6,582 | 27, 22 | 0 |
 | Gaps more than 2 ms off, 30 fps, of 3,291 | 55 | 4 |
 
 The seven recorded fights at 60 fps are in the [version comparison](../../reference/VERSION_COMPARISON.md): 16 uneven gaps where v1.0 had 29 and 58 (fights 1 to 3), and 3 late fields

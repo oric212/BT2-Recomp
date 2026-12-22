@@ -9,7 +9,7 @@
 // presenter's pictures back for about 12 s, through a fight's intro (the user: its camera slow, then catching up,
 // 2026-12-14).
 // With a wide margin (Rise::Gentle, fights' pictures) it rises gently too, a quarter millisecond a picture or an eighth of
-// the way: the pictures are still ready before it meanwhile, and a rise at once was itself an uneven gap of 2 to 8 ms
+// the way, half a millisecond at most: the pictures are still ready before it meanwhile, and a rise at once was itself an uneven gap of 2 to 8 ms
 // whenever a scene got heavier (6 of the last 8 at 60 fps in the user's fight, 2026-12-22).
 // Used by Low input lag's pictures, the 60 fps fights' early in-between pictures, predicted fight frames and the GPU
 // presenter's pictures (gpu_window_presenter.h, usualCompletion).
@@ -22,7 +22,7 @@
 class UsualMoment {
 public:
     using Duration=std::chrono::steady_clock::duration;
-    static constexpr Duration fall_per_picture=std::chrono::microseconds(250),gentle_fall=std::chrono::milliseconds(4);
+    static constexpr Duration fall_per_picture=std::chrono::microseconds(250),gentle_fall=std::chrono::milliseconds(4),gentle_rise=std::chrono::microseconds(500);
     enum class Rise {AtOnce,Gentle};
     explicit UsualMoment(Duration margin=std::chrono::milliseconds(1),Rise rise=Rise::AtOnce):margin_(margin),rise_(rise) {}
     // One more picture, ready `after` the reference moment; returns the usual moment with it counted.
@@ -35,7 +35,7 @@ public:
         // The first second of pictures sets the moment; later ones move it.
         const bool gentle=rise_==Rise::Gentle && next_>30;
         if(count_==1 || (target>moment_ && !gentle))moment_=target;
-        else if(target>moment_)moment_=std::min(target,moment_+std::max(fall_per_picture,(target-moment_)/8));
+        else if(target>moment_)moment_=std::min(target,moment_+std::clamp<Duration>((target-moment_)/8,fall_per_picture,gentle_rise));
         else moment_=std::max(target,moment_-fall);
         return moment_;
     }

@@ -11,6 +11,8 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <chrono>
+#include <cstdio>
 #include <windows.h>
 #include <mmsystem.h>
 #include <atomic>
@@ -61,6 +63,7 @@ public:
         stop_=true;sampler_.join();CloseHandle(target_);
         // One line per place: module file name, offset in it, samples, and for a place outside the
         // program the offset of the program's code that called into it (0 when none was found).
+        if(unwind_faults_)std::fprintf(stderr,"Sample profiler: %u stacks could not be walked\n",unwind_faults_);
         std::map<std::tuple<std::string,std::uint64_t,std::uint64_t>,unsigned> places;
         for(const auto& sample:samples_) {
             HMODULE module=nullptr;
@@ -74,11 +77,36 @@ public:
         }
         std::ofstream out(path_);
         out<<"samples "<<samples_.size()<<"\n";
+        // BT2_SAMPLE_TIMES=1: also <path>.times, each sample's time (steady clock, us) and its place in the program (0: outside).
+        if(std::getenv("BT2_SAMPLE_TIMES")) {
+            std::ofstream times(path_+".times");
+            for(const auto& s:samples_) {
+                const bool own=s.at>=program_begin_ && s.at<program_end_;const auto place=own?s.at:s.caller;
+                times<<s.us<<' '<<std::hex<<(place?place-program_begin_:0)<<std::dec<<(own?"":" outside")<<"\n";
+            }
+        }
         for(const auto& [place,count]:places)out<<std::get<0>(place)<<' '<<std::hex<<std::get<1>(place)<<std::dec<<' '<<count<<' '<<std::hex<<std::get<2>(place)<<std::dec<<"\n";
     }
 
 private:
-    struct Sample {std::uint64_t at,caller;};
+    struct Sample {std::uint64_t at,caller;std::int64_t us;};
+    // To the first frame inside the program. False when the walk itself faulted: a driver's code can leave registers its unwind data does not
+    // describe, and the frame read from them is then not memory.
+    static bool unwind(CONTEXT& context,std::uint64_t begin,std::uint64_t end) {
+        __try {
+            for(unsigned depth=0;depth<24 && context.Rip && !(context.Rip>=begin && context.Rip<end);++depth) {
+                DWORD64 base=0;
+                auto* function=RtlLookupFunctionEntry(context.Rip,&base,nullptr);
+                if(!function) { // A leaf: the return address is on top of the stack.
+                    context.Rip=*reinterpret_cast<const DWORD64*>(context.Rsp);context.Rsp+=8;
+                } else {
+                    void* handler_data=nullptr;DWORD64 frame=0;
+                    RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,context.Rip,function,&context,&handler_data,&frame,nullptr);
+                }
+            }
+            return true;
+        } __except(EXCEPTION_EXECUTE_HANDLER) {return false;}
+    }
     static constexpr std::size_t capacity=4'000'000;
     void run() {
         timeBeginPeriod(1); // Millisecond sleeps: about a thousand samples per second.
@@ -96,20 +124,9 @@ private:
             if(SuspendThread(target_)==DWORD(-1))continue;
             CONTEXT context{};context.ContextFlags=CONTEXT_CONTROL|CONTEXT_INTEGER;
             if(GetThreadContext(target_,&context)) {
-                Sample sample{context.Rip,0};
+                Sample sample{context.Rip,0,std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()};
                 // Outside the program: unwind to the first frame inside it.
-                for(unsigned depth=0;depth<24 && !(context.Rip>=program_begin_ && context.Rip<program_end_);++depth) {
-                    DWORD64 base=0;
-                    auto* function=RtlLookupFunctionEntry(context.Rip,&base,nullptr);
-                    if(!function) { // A leaf: the return address is on top of the stack.
-                        if(IsBadReadPtr(reinterpret_cast<const void*>(context.Rsp),8))break;
-                        context.Rip=*reinterpret_cast<const DWORD64*>(context.Rsp);context.Rsp+=8;
-                    } else {
-                        void* handler_data=nullptr;DWORD64 frame=0;
-                        RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,context.Rip,function,&context,&handler_data,&frame,nullptr);
-                    }
-                    if(!context.Rip)break;
-                }
+                if(!unwind(context,program_begin_,program_end_)) {++unwind_faults_;context.Rip=0;}
                 if(sample.at!=context.Rip && context.Rip>=program_begin_ && context.Rip<program_end_)sample.caller=context.Rip;
                 samples_.push_back(sample);
             }
@@ -119,7 +136,7 @@ private:
     }
     std::string path_;bool own_window_=false;HANDLE target_=nullptr;
     std::uint64_t program_begin_=0,program_end_=0;
-    std::vector<Sample> samples_;
+    std::vector<Sample> samples_;unsigned unwind_faults_=0;
     std::atomic<bool> stop_{false};std::thread sampler_;
 };
 #else

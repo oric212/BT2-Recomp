@@ -197,7 +197,6 @@ int runGame(const fs::path& root,const fs::path& settings_path,const Settings& s
     // The picture settings the renderer takes at its start: HD textures (when a pack is there) and super-sampling.
     const fs::path pack=settings.hd_textures?folders.texturePack():fs::path{};
     setPathSwitch("BT2_HD_TEXTURES",pack);
-    setPathSwitch("BT2_HD_USED",pack.empty()?fs::path{}:settings_path.parent_path()/"hd-textures-used.txt"); // gs/gpu/hd_texture_pack.h
     setSwitch("BT2_HD_BUTTONS",settings.playstation_buttons?nullptr:"xbox");
     setSwitch("BT2_SUPER_SAMPLING",std::to_string(settings.super_sampling).c_str());
     setSwitch("BT2_GAME_PATCHES",settings.widescreen?"widescreen":nullptr); // ee/game_patches.h

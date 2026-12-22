@@ -71,6 +71,10 @@ public:
     // At each flip of the main renderer: whether the frame was a fight frame and whether the game waited for a load. GPU
     // memory is reserved at the load before a fight and its free blocks given back after it (gpu_memory_reserve.h).
     void noteFight(bool fight,bool loading);
+    // HD textures loaded ahead from what the game loads (hd_texture_pack.h, followLoads); nothing without a pack.
+    void followLoads(std::span<const std::uint8_t> ram);
+    void noteLoads(std::uint64_t count,bool fight);
+    void stopFollowingLoads();
     bool takeDeferredReadback(std::span<std::uint8_t> out);
     // Submits queued work at a frame boundary (each flip) and advances the frame context: endFrame, then changeFrame,
     // which alone needs every other renderer on the device to stand still with no command buffer open.

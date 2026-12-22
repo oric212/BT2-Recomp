@@ -11,7 +11,7 @@ unreleased code of 2026-12-22. Other PCs were not measured.
 | v0.5 | 12-10 | worse than v0.6 (below) | 69 ms | 104 ms |
 | v0.6 | 12-14 | 26, 27 | 69 ms | 77 ms |
 | v1.0 | 12-21 | 7, 14 | about as v0.6 | about as v0.6 |
-| **Next** | | **4** | **28 ms less than v1.0** | **31 ms less than v1.0** |
+| **Next** | | **0.2** | **about 24 ms less than v1.0** | **31 ms less than v1.0** |
 
 PCSX2, measured the same way as v0.1 to v0.6: 108 ms at 30 fps.
 
@@ -27,18 +27,17 @@ same moments: 4.2 minutes, about 15,050 pictures.
 
 | | v0.6 (two runs) | v1.0 (two runs) | Next (one run) |
 | --- | --- | --- | --- |
-| Pictures within 1 ms of their time | 98.80%, 98.69% | 99.55%, 99.39% | **99.85%** |
-| Uneven: more than 2 ms off | 106, 110 | 29, 58 | **16** |
-| Dropped: a gap longer than one and a half pictures | 18, 10 | 2, 5 | **2** |
-| Longest gap (16.7 ms is even) | 66.9, 66.7 ms | 35.4, 36.0 ms | 37.1 ms |
+| Pictures within 1 ms of their time | 98.80%, 98.69% | 99.55%, 99.39% | **99.97%** |
+| Uneven: more than 2 ms off | 106, 110 | 29, 58 | **1** |
+| Dropped: a gap longer than one and a half pictures | 18, 10 | 2, 5 | **1**, a camera cut |
+| Longest gap (16.7 ms is even) | 66.9, 66.7 ms | 35.4, 36.0 ms | 33.1 ms, a camera cut; **18.1 ms** without it |
 | Time spent at 30 fps instead of 60 | 5.7, 5.8 s | none | none |
-| Game frames late by over 1 ms, in fights, of 14,932 | 17, 25 | 1, 19 | **1** |
+| Game frames late by over 1 ms, in fights, of 14,932 | 17, 25 | 1, 19 | **0** |
 
 - The seconds at 30 fps are left out of v0.6's other rows.
-- **All seven fights, Next only** (10.1 minutes): 57 uneven of 36,342 (5.6 a minute), 4 dropped, 3 late game frames of 35,988. v0.6 and v1.0 were never
-  recorded on fights 4 to 7.
-- Next's longest gap is one picture in the middle of fight 1 that the graphics card finished 17 ms late; five other runs of that moment, two of them
-  v1.0's, do not have it. The second (33.3 ms) is at a camera cut in fight 3, where v1.0 had its longest.
+- **All seven fights, Next only** (10.1 minutes): 2 uneven of 36,333: a camera cut in fight 3, where v1.0 had its longest too, and a gap in fight 2 that was too short; no late
+  game frame of 35,992. The longest gap between regular pictures is **18.2 ms**. v0.6 and v1.0 were never recorded on fights 4 to 7.
+- Scene changes at a fight's start and end are not counted for any version.
 
 **30 fps fights** (the first recorded fight, 3,291 pictures):
 
@@ -59,22 +58,23 @@ numbers do not compare with the tables above:
 
 ## Input lag, measured the second way
 
-The change after v1.0 was measured with another test, so these two columns compare with each other only: from the moment the game reads the press to the
+The change after v1.0 was measured with another test, so these columns compare with each other only: from the moment the game reads the press to the
 picture leaving for the screen, the mean of 11 presses a rate.
 
 | | v1.0 (calculated) | Next | |
 | --- | --- | --- | --- |
-| 60 fps fights | 78.8 ms | **50.7 ms** | 28 ms less |
+| 60 fps fights | 78.8 ms | **about 55 ms** | about 24 ms less |
 | 30 fps fights | 61.6 ms | **31.0 ms** | 31 ms less |
 
-Every one of the 22 presses gained. v1.0's side is calculated from its logged picture times and the frame that first shows the press.
+Every one of the 22 presses gained. v1.0's side is calculated from its logged picture times and the frame that first shows the press. At 60 fps
+Next was measured at 50.7 ms before each picture was held 4 ms longer for evenness; the same pictures then came 3.5 to 4.4 ms later (`lagdiff.py`).
 
 ## What was not measured
 
 - v0.1 to v0.3: uneven, dropped and late frames.
 - v1.0's input lag, directly; fights 4 to 7 on v0.6 and v1.0.
 - Fullscreen: all of this was in a window.
-- Next after its last change (HD textures used before are loaded at the start), beyond fight 1's first 20 seconds.
+- Next at 30 fps after its last changes, beyond fight 1's first 20 seconds. Its 60 fps numbers are one run.
 
 ## Sources
 

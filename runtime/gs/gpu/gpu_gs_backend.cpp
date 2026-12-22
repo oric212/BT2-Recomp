@@ -500,6 +500,9 @@ void GpuGsBackend::privileged(unsigned index,std::uint64_t value) {
 
 void GpuGsBackend::submit() {state_->gs.flush();}
 
+void GpuGsBackend::followLoads(std::span<const std::uint8_t> ram) {if(state_->pack)state_->pack->followLoads(ram);}
+void GpuGsBackend::noteLoads(std::uint64_t count,bool fight) {if(state_->pack)state_->pack->noteLoads(count,fight);}
+void GpuGsBackend::stopFollowingLoads() {if(state_ && state_->pack)state_->pack->stopFollowing();}
 void GpuGsBackend::noteFight(bool fight,bool loading) {if(state_->reserve)state_->reserve->flip(fight,loading);}
 
 void GpuGsBackend::awaitFrameChange() {
@@ -614,8 +617,6 @@ void GpuGsBackend::enableHdTextures(const std::filesystem::path& folder,std::uin
     }
     state_->pack=std::make_shared<HdTexturePack>(*state_->device,folder,budget_bytes,playstation_buttons,overrides);
     if(state_->reserve)state_->reserve->expectTextures(budget_bytes);
-    // The files earlier sessions drew, loaded from the start: a quarter of the budget, at most 1 GB.
-    if(const char* used=std::getenv("BT2_HD_USED"))state_->pack->rememberUsed(used,std::min<std::uint64_t>(budget_bytes/4,1ull<<30));
     replaceTextures(names);
     if(std::getenv("BT2_PALETTE_CHECK"))names.palette_truth=[this]{return readVram();}; // Diagnostics: the painted palettes checked.
 }
@@ -737,5 +738,5 @@ std::string GpuGsBackend::hdTextureSummary() const {
     return "HD textures: "+std::to_string(p.names())+" in the pack ("+std::to_string(p.duplicates)+" duplicate names), "
         +std::to_string(p.found)+" draws replaced, "+std::to_string(p.missing)+" without a replacement; "+std::to_string(p.variants_chosen)+" drawn palettes by a lit variant, "
         +std::to_string(p.variants_too_far)+" with none near enough, "+std::to_string(p.palettes_unknown)+" draws of a palette drawn and overwritten left original, "+std::to_string(p.read_ahead)+" variants read ahead; "+std::to_string(p.loaded)+" loaded, "
-        +std::to_string(p.used_before)+" from earlier sessions, "+std::to_string(p.late)+" not ready at their first draw, "+std::to_string(p.evicted)+" dropped for the budget, "+std::to_string(p.refused)+" files refused; peak "+std::to_string(p.peak_bytes>>20)+" MB of a budget of "+std::to_string(p.budget()>>20)+" MB; reading "+std::to_string(int(p.read_seconds*1000))+" ms (all readers), making images "+std::to_string(int(p.image_seconds*1000))+" ms";
+        +std::to_string(p.expected)+" ahead from the game's loads ("+std::to_string(p.scans)+" scans, "+std::to_string(int(p.scan_seconds*1000))+" ms), "+std::to_string(p.late)+" not ready at their first draw, "+std::to_string(p.evicted)+" dropped for the budget, "+std::to_string(p.refused)+" files refused; peak "+std::to_string(p.peak_bytes>>20)+" MB of a budget of "+std::to_string(p.budget()>>20)+" MB; reading "+std::to_string(int(p.read_seconds*1000))+" ms (all readers), making images "+std::to_string(int(p.image_seconds*1000))+" ms";
 }
